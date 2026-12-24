@@ -5963,9 +5963,15 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(no_connect
-		(at 157.48 718.82)
-		(uuid "2e850828-6d9d-44ad-b58f-bc4517f20147")
+	(global_label "REQUEST_TAP_MCU"
+		(shape bidirectional)
+		(at 157.48 718.82 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "18425b4a-213b-45fc-9540-c49aae1e27ad")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 157.48 718.82 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 	)
 	(no_connect
 		(at 124.46 779.78)
@@ -6772,6 +6778,61 @@
 		(uuid "3cb62de1-7401-4298-a563-d94fc26da0af")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 304.8 562.6099999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 342.9 558.8 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "3f49e70e-ec4d-4d2c-a4f8-ff3d68626609")
+		(property "Reference" "R221"
+			(at 344.93199999999996 558.8 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "1k"
+			(at 344.93199999999996 561.3399999999999 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 342.9 558.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 342.9 558.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "e100fc6d-4b73-4849-b18c-45720298aa12"))
+		(pin "2" (uuid "9a844e3c-ce56-43ab-84d2-448f66100183"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/359ed1d7-78f3-4566-8821-fc13c6e55412"
+					(reference "R221") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "REQUEST_TAP"
+		(shape bidirectional)
+		(at 342.9 554.99 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "c1285af0-f90c-4cd1-8d6c-1bb6be0afb12")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 342.9 554.99 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "REQUEST_TAP_MCU"
+		(shape bidirectional)
+		(at 342.9 562.6099999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "b95a9c1a-6bd2-4915-ab21-33364187c3c5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 342.9 562.6099999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)

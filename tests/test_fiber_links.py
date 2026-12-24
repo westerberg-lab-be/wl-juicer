@@ -429,14 +429,14 @@ def test_the_gap_figures_are_the_decoders():
 
 
 def test_the_longest_lit_gap_with_doses_queued():
-    """Rotor in step: 34.5 + 1 + 1 steps, 54.1 ms. Still rotor: 34.5 + 1 + 96 steps, 194.9 ms.
-    Both with the 65 us a start waits for a request it meets (Step 9t fix round 2)."""
-    assert F.longest_lit_gap_in_step() == pytest.approx(54.14e-3, abs=0.02e-3)
-    assert F.longest_lit_gap_stalled() == pytest.approx(194.89e-3, abs=0.02e-3)
+    """Rotor in step: 34.5 + 1 + 1 steps, 54.2 ms. Still rotor: 34.5 + 1 + 96 steps, 194.9 ms.
+    Both with the 82 us a start waits for a request it meets (Step 9t fix round 2)."""
+    assert F.longest_lit_gap_in_step() == pytest.approx(54.16e-3, abs=0.01e-3)
+    assert F.longest_lit_gap_stalled() == pytest.approx(194.91e-3, abs=0.01e-3)
 
 
 def test_ready_clears_the_in_step_gap_with_margin():
-    """Ready = lit > 60 ms: 4.9 ms over the in-step bound after a reader's 1 ms timestamps; and
+    """Ready = lit > 60 ms: 4.8 ms over the in-step bound after a reader's 1 ms timestamps; and
     far over the 20.4 ms configuration pulses."""
     assert F.ready_margin() > 4e-3
     assert F.READY_LIT > F.CFG_PULSE_MAX + F.READER_RESOLUTION
@@ -458,7 +458,7 @@ def test_the_resync_rule_clears_the_stalled_start():
     """Queue empty = lit > 350 ms: 154.1 ms over the longest lit run with a dose owed (a stalled
     start, 194.9 ms) after a reader's 1 ms. It was 29.3 ms while a re-arm could hold doses (319.7
     ms, until Step 9t); 350 ms stays, since the peers agreed it."""
-    assert F.resync_margin() == pytest.approx(154.11e-3, abs=0.02e-3)
+    assert F.resync_margin() == pytest.approx(154.09e-3, abs=0.01e-3)
     assert F.RESYNC_LIT - F.longest_lit_gap_stalled() - F.READER_RESOLUTION > 4e-3
 
 
@@ -495,7 +495,7 @@ def test_the_rule_never_fires_while_a_request_is_owed(stalled):
     assert not fired, fired[:5]
 
 
-@pytest.mark.parametrize("stalled, bound", [(False, 54.1e-3), (True, 194.9e-3)])
+@pytest.mark.parametrize("stalled, bound", [(False, 54.2e-3), (True, 194.9e-3)])
 def test_a_request_inside_the_inhibit_waits_for_it(stalled, bound):
     """Re-review 3, r3-1: a request 10 ms after the last dark cannot start its dose until the
     re-trigger inhibit ends (<= 51.1 ms), so the line goes dark at the queued-dose bound from the

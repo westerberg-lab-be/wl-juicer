@@ -130,7 +130,7 @@ def test_the_modes_and_pulls_are_the_briefs():
     assert outs == {"ARM_SW_MCU", "QUIET_SW_MCU", "QUEUE_OVERFLOW_CLR_N_MCU", "CFG_PULSE_MCU",
                     "PRESET_CLK_MCU", "PRESET_LOAD_MCU", "TP_BENCH_MCU"}
     pulls = {n: r["pull"] for n, r in rows.items() if r["pull"] != "NONE"}
-    assert pulls == {"ARM_GATE_TAP_MCU": "DOWN", "MCU_SWDIO": "UP", "MCU_SWCLK": "DOWN"}
+    assert pulls == {"ARM_GATE_TAP_MCU": "DOWN", "REQUEST_TAP_MCU": "DOWN", "MCU_SWDIO": "UP", "MCU_SWCLK": "DOWN"}
     assert {n for n, r in rows.items() if r["mode"] == "ANALOG"} == {
         "VBAT_ADC", "PACK_A_ADC", "PACK_B_ADC", "ABD_IN"}
     assert not [n for n in rows if "QUIET" in n and n != "QUIET_SW_MCU"]

@@ -137,8 +137,8 @@ SEQUENCER_SHEETFILE = "sheets/sequencer.kicad_sch"
 # PLAN 2026-11-07 TASK 9: STEP_TAP and ARM_GATE_TAP join as PRODUCED (this sheet's share
 # 15 -> 17). Each is one unit of a +3V3 SN74LVC3G34 buffer placed here, beside the net it taps
 # (_place_taps()), and the supervisor's sheet consumes it through a 1k series resistor as
-# STEP_TAP_MCU / ARM_GATE_TAP_MCU. QUIET_TAP waits for the air sensor (deferred 2026-12-05);
-# the buffer's third unit is kept for it.
+# STEP_TAP_MCU / ARM_GATE_TAP_MCU. STEP 9t fix round 3 (ruling R-L113) adds REQUEST_TAP on the
+# buffer's third unit, which had been kept for QUIET_TAP (the air sensor, deferred 2026-12-05).
 # ---------------------------------------------------------------------------
 CONTRACT_NETS = {
     "REWARD_IN", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N",      # consumed
@@ -149,8 +149,9 @@ CONTRACT_NETS = {
     "STEP_TAP", "ARM_GATE_TAP",                                     # produced, Task 9
     "REQ_BUSY_N",                                                   # produced, Step 9t fix round 2
     "ARM_NO_REQ",                                                   # consumed, the same (U8, interface)
+    "REQUEST_TAP",                                                  # produced, Step 9t fix round 3
 }
-assert len(CONTRACT_NETS) == 19
+assert len(CONTRACT_NETS) == 20
 
 # TASK 9c: nets this sheet must NEVER label. The supervisor MCU lives on
 # sensors.kicad_sch and every net it touches there is named `<something>_MCU`; the
@@ -636,8 +637,8 @@ def _place_queue_guard(sch, refs):
         GATED_UP    = NAND(QUEUE_ROOM, REWARD_COUNT_P)  -- fix round 4; was an AND
 
     STEP 9t FIX ROUND 2: where this docstring says REWARD_EDGE_P or REWARD_EDGE_N, read
-    REWARD_COUNT_P and its inverse, the count pulse _place_request_hold_off() makes: ~24us, starting
-    ~21us after the request, never while DOWN is LOW.
+    REWARD_COUNT_P and its inverse, the count pulse _place_request_hold_off() makes: ~29us, starting
+    ~26us after the request, never while DOWN is LOW.
 
     THE SUPPRESSION POLARITY -- FIX ROUND 4, AND THE ROUND-3 VERSION WAS WRONG TWICE.
     Round 3 wrote `GATED_UP = AND(REWARD_EDGE_N, QUEUE_ROOM)` and defended forcing the
@@ -1017,7 +1018,7 @@ def _place_monostables(sch, refs):
     rising edge, one increment", exactly and only. (The ~10us of both 22k/1nF units, and
     the overflow detector's 1nF one: C_EXT is not > 10 nF, so Table 7's K = 0.45 does not
     apply; Nexperia Rev 10 Fig 7's typical curve, read between its 10k and 50k lines at
-    1 nF, gives ~10us at 22k. Typical, 25 C; nothing on this sheet needs it closer.)
+    1 nF, gives ~10us at 22k (K = 0.45; about 12 us, since K is nearer 0.55 at 1 nF: Step 9t fix round 3). Typical, 25 C; nothing on this sheet needs it closer.)
 
     SAME PACKAGE, unit B -- LOAD pulse. Triggered on DOSE_ACTIVE's own rising edge
     (the same event that starts a dose), ~Q gives a ~10us active-LOW pulse on
@@ -5799,8 +5800,9 @@ def _place_taps(sch, refs):
         before +3V3 costs nothing.
       * Propagation: Sec.6.6, tpd 1.4-4.1 ns at 3.3 V +- 0.3 V (5.1 ns to 125 C). Against a
         675 Hz STEP and a gate level, nothing.
-      * Unused input: Sec.6.3 note 1, "held at VCC or GND". The 3A/3Y unit is QUIET's tap
-        when the air sensor is taken up; until then 3A is tied to GND and 3Y no-connected.
+      * Unused input: none since Step 9t fix round 3 (ruling R-L113). 3A/3Y was kept for QUIET's
+        tap; it now carries REWARD_IN to the MCU, which counts requests against doses. If the air
+        sensor is taken up, QUIET's tap needs a buffer of its own.
     The output is the MCU's own +3V3, so PD2 and PB14 never see more than VDD: Task 14 may
     use PB14's internal pull-down (DS12991 Table 21 note 2 limits it only above VDD + 0.3 V).
 
@@ -5820,6 +5822,13 @@ def _place_taps(sch, refs):
     tap miscounts, and the bench's exact count (parent spec Sec.12, "The STEP tap counts
     commanded motion": 100 doses, exactly 100 revolutions) is what catches it.
 
+    THE REQUEST TAP (REWARD_IN -> 3A -> 3Y = REQUEST_TAP). It reads REWARD_IN where the queue does,
+    ahead of WAIT, BUSY and the counter, so none of their faults can touch the count. REWARD_IN is
+    U205's HCT14 output (4 mA) and gains one LVC input (+-5 uA, 3.5 pF) and R222, 100k to GND at the
+    buffer's 3A pin (50 uA). An open trace then reads "no request", which stops the box, and not a
+    floating input whose noise would pass for requests. Nothing past the buffer can reach
+    REWARD_IN: 3A is an input whatever 3Y, the 1k or PA8 does, powered or not (Ioff, above).
+
     Placed LAST on this sheet, after the damping diodes, so no earlier reference moves; the
     drive and sensors sheets' numbering, seeded past this one, shifts by one U, one C and one R
     (firmware plan Task 9's "Done" note has the map).
@@ -5828,6 +5837,7 @@ def _place_taps(sch, refs):
     units = (
         (1, "1", "7", "STEP", "STEP_TAP"),            # 1A -> 1Y
         (3, "3", "5", "ARM_GATE_X", "ARM_GATE_TAP"),  # 2A -> 2Y
+        (2, "6", "2", "REWARD_IN", "REQUEST_TAP"),    # 3A -> 3Y, Step 9t fix round 3
     )
     for unit, in_p, out_p, in_net, out_net in units:
         y = Y_TAP_BUF + (unit - 1) * TAP_DY
@@ -5837,14 +5847,6 @@ def _place_taps(sch, refs):
         sch.label(in_net, px, py)
         px, py = pin_pos(X_TAP_BUF, y, pins[out_p])
         sch.label(out_net, px, py)
-    # 3A -> 3Y: reserved for QUIET_TAP (deferred with the ABD05); input held at GND.
-    y = Y_TAP_BUF + TAP_DY
-    pins = sch.place("74xGxx", "74LVC3G34", ref, TAP_BUF_VALUE, X_TAP_BUF, y, unit=2,
-                     footprint=FOOTPRINT_SM8)
-    px, py = pin_pos(X_TAP_BUF, y, pins["6"])
-    sch.label("GND", px, py)
-    px, py = pin_pos(X_TAP_BUF, y, pins["2"])
-    sch.no_connect(px, py)
     pwr_y = Y_TAP_BUF + 3 * TAP_DY + GRID(5.08)
     pwr = sch.place("74xGxx", "74LVC3G34", ref, TAP_BUF_VALUE, X_TAP_BUF, pwr_y, unit=4,
                     footprint=FOOTPRINT_SM8)
@@ -5855,6 +5857,8 @@ def _place_taps(sch, refs):
                   footprint=FOOTPRINT_C_SMALL)
     pull = two_pin(sch, "Device", "R", "R", "100k", X_TAP_BUF + SAT_DX, Y_TAP_BUF + 2 * TAP_DY,
                    "ARM_GATE_X", "GND", footprint=FOOTPRINT_R)
+    req_pull = two_pin_at(sch, "R", f"R{LATE_REF_BASE + 22}", "100k", X_TAP_BUF + SAT_DX,
+                          Y_TAP_BUF + TAP_DY, "REWARD_IN", "GND", FOOTPRINT_R)
     # Task 9 review 1, M-2 (ruling F-R19): the pull-down's placement is a layout constraint, so
     # it is on the sheet, where layout reads, and not only in this docstring. The designators
     # are the ones just placed, so the note cannot name a part that has moved.
@@ -5862,11 +5866,13 @@ def _place_taps(sch, refs):
         "SUPERVISOR TAPS (firmware plan Task 9). PLACEMENT RULE for layout:",
         f"{pull} (100k, ARM_GATE_X to GND) sits AT {ref} pin 3 (2A), on the buffer side of any trace that can open.",
         f"Placed near the AND gate instead, an open between {pull} and {ref} floats an LVC input and the gate tap can read open.",
-        "The 1k series resistors on the supervisor's sheet (STEP_TAP, ARM_GATE_TAP) may sit anywhere.",
+        f"The same for {req_pull} (100k, REWARD_IN to GND) at {ref} pin 6 (3A): an open trace then reads no request, and the box stops.",
+        "The 1k series resistors on the supervisor's sheet (STEP_TAP, ARM_GATE_TAP, REQUEST_TAP) may sit anywhere.",
     ], X_TAP_BUF + 2 * SAT_DX, Y_TAP_BUF)
     refs["tap_buffer_u"] = ref
     refs["tap_buffer_decouple_c"] = cap
     refs["arm_gate_tap_pull_down_r"] = pull
+    refs["request_tap_pull_down_r"] = req_pull
 
 
 # STEP 9n. References for parts added after the boards' documents had settled on the numbers:
@@ -6317,17 +6323,17 @@ def _place_request_hold_off(sch, refs):
     """STEP 9t FIX ROUND 2 (ruling R-L111): a request and a dose start never clock the queue at once.
 
     THE FAULT. U11 counts a request on UP and a dose on DOWN, and TI's note B (SCLS122) wants each
-    clock HIGH while the other counts. Both were ~10 us LOW pulses started by unrelated events. A
-    request inside the 10 us before a dose start was lost, and one inside the 10 us after it took
+    clock HIGH while the other counts. Both were ~12 us LOW pulses started by unrelated events. A
+    request inside the 12 us before a dose start was lost, and one inside the 12 us after it took
     the dose's own count away, so the animal was owed one dose too many.
 
     THE CURE, three pulses in a fixed order, all with 1 nF:
 
-        WAIT   U20 unit 2   REWARD_IN rising     47k   21 us    REQ_WAIT_N
-        BUSY   U16 unit 1   REQ_WAIT_N falling   100k  45 us    REWARD_EDGE_P / REQ_BUSY_N
-        LOAD   U16 unit 2   DOSE_ACTIVE rising   22k   10 us    PRESET_LOAD_N, the DOWN clock, unchanged
+        WAIT   U20 unit 2   REWARD_IN rising     47k   26 us    REQ_WAIT_N
+        BUSY   U16 unit 1   REQ_WAIT_N falling   100k  55 us    REWARD_EDGE_P / REQ_BUSY_N
+        LOAD   U16 unit 2   DOSE_ACTIVE rising   22k   12 us    PRESET_LOAD_N, the DOWN clock, unchanged
 
-        REWARD_COUNT_P = REWARD_EDGE_P AND REQ_WAIT_N      the gate placed here: HIGH from 21 to 45 us
+        REWARD_COUNT_P = REWARD_EDGE_P AND REQ_WAIT_N      the gate placed here: HIGH from 26 to 55 us
         ARM_NO_REQ     = ARM AND REQ_BUSY_N                U8's spare section (interface sheet)
         DOSE_START_Y   = ARM_NO_REQ AND DOSE_ACTIVE_BAR    U25 unit 2, which read ARM
 
@@ -6347,16 +6353,17 @@ def _place_request_hold_off(sch, refs):
     rise, so a set pulse is absent or at least 1.9 us long, against the 0.22 us the latch needs.
     It delays a dose start by 2.6 to 5.6 us.
 
-    THE ORDER HOLDS OVER TOLERANCE (hardware/spice/request_hold_off.py, ngspice): LOAD 7.8 to 12.5
-    us, WAIT 16.5 to 27.0, BUSY 34.4 to 58.7, each at its own worst corner. The three share one C
-    value and one part type, so a K that is off at 1 nF moves them together.
-    TWO REQUESTS: the lit-width filter cannot give two REWARD_IN edges closer than 32 us (its RC
-    and U205's 0.4 V of hysteresis), which is longer than WAIT, so every edge has its own count.
+    THE ORDER HOLDS OVER TOLERANCE (hardware/spice/request_hold_off.py, ngspice): LOAD 9.1 to 16.0
+    us, WAIT 19.3 to 34.6, BUSY 40.2 to 75.4, each at its own worst corner. The '123's K is 0.55 at
+    1 nF, not 0.45 (Philips Fig 10; fix round 3); it moves all three together.
+    TWO REQUESTS: a command is at least 1 ms, so each has its own count. Stray light can give two
+    edges 32 us apart (the lit-width filter's closest). Two edges inside one WAIT are not counted at
+    all, and edges closer than BUSY hold dose starts off while they last. Neither gives a dose.
     A FULL QUEUE: nothing can change the count between REWARD_COUNT_P's rise and its fall, so the
     overflow latch and the counter always agree. The one exception of fix round 1 is gone.
     A STOP during any of the three clears the count (QUEUE_CLR) and ends the dose (DOSE_END_N).
-    WHAT IT COSTS. A request reaches the count 34 to 59 us after REWARD_IN, not 10, inside
-    fiber_links.EDGE_PATH_ALLOWANCE. A dose start that meets a request waits up to 65 us for it.
+    WHAT IT COSTS. A request reaches the count 40 to 76 us after REWARD_IN, not 10, inside
+    fiber_links.EDGE_PATH_ALLOWANCE. A dose start that meets a request waits up to 82 us for it.
 
     THE PART: SN74LVC1G08DBVR, SOT-23-5 (TI SCES217): 1 = A, 2 = B, 3 = GND, 4 = Y, 5 = VCC, as the
     installed 74xGxx:74LVC1G08 symbol has them. One package more (48 -> 49).
@@ -6377,7 +6384,7 @@ def _place_request_hold_off(sch, refs):
     two_pin_at(sch, "C", c_start, "1nF", x - SAT_DX, y + SAT_DY, "DOSE_START_RC", "GND", FOOTPRINT_C_SMALL)
     note_block(sch, [
         f"REQUEST HOLD-OFF (Step 9t fix round 2, R-L111). {u}: REWARD_COUNT_P = REWARD_EDGE_P AND REQ_WAIT_N.",
-        "A request waits 21 us (U20 unit 2) for any load pulse to end, then counts at 45 us (U16 unit 1).",
+        "A request waits 26 us (U20 unit 2) for any load pulse to end, then counts at 55 us (U16 unit 1).",
         "REQ_BUSY_N holds dose starts off meanwhile (U8, ARM_NO_REQ). So U11's UP and DOWN never overlap.",
         f"{r_start} / {c_start} into U30 (a Schmitt): a dose start is refused whole or taken whole.",
     ], X_WAIT + SAT_DX, Y_WAIT)

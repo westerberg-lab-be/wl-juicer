@@ -12,14 +12,17 @@ WAIT's end to BUSY's end.
 THE MODEL, and its limit. No maker publishes a SPICE model of the 74HC123. Each unit here is its
 timing node: C charged through R toward VCC, from a lower to an upper threshold that are fixed
 fractions of VCC, with the pin's leakage and the board's stray capacitance on it. The thresholds
-are set so that the ideal width is K R C with K = 0.45 (TI CD74HC123, SCHS142, 5 V), and moved
-together to give the part-to-part spread.
+are set so that the ideal width is K R C, and moved together to give the spread.
 
-WHAT IS STATED: K = 0.45; 38.2 to 51.8 us over -55 to 125 C where K R C is 45 us (SCHS142's output
+K AT 1 nF IS NOT 0.45 (fix round 3, review F-2). 0.45 holds above 10 nF only. The Philips sheet
+(74HC123, Rev. 03, 11 May 2004, Fig 10) plots width against C at 5 V: its curves, read as vectors, give
+1.17 to 1.28 times their own 9.5 nF value at 1 nF, for 2, 10, 50 and 100 kohm. So K is 0.45 times
+that, 0.55 in the middle. Typical curves of another year's sheet; the placed part is Nexperia's.
+
+WHAT IS STATED: 38.2 to 51.8 us over -55 to 125 C where K R C is 45 us (SCHS142's output
 pulse width row), so +-15.1 % for the part and temperature; input leakage 1 uA, -40 to 85 C (the
 same sheet); R 1 % and 100 ppm/K; C 5 % C0G and 30 ppm/K; the rail 4.788 to 5.184 V.
-WHAT IS ASSUMED: 0 to 20 pF of stray; K the same function of C for both units. K at 1 nF can differ
-from K at 10 nF, but all three pulses use 1 nF, so that moves them together and keeps their order.
+WHAT IS ASSUMED: 0 to 20 pF of stray; the same spread at 1 nF as at 10 nF.
 Every corner is taken independently for the three pulses, which is worse than one board can be.
 """
 from __future__ import annotations
@@ -35,7 +38,9 @@ from pathlib import Path
 NGSPICE = shutil.which("ngspice")
 C_EXT = 1e-9
 PULSES = {"LOAD": 22e3, "WAIT": 47e3, "BUSY": 100e3}
-K, K_SPREAD = 0.45, 0.151
+K_10NF, K_SPREAD = 0.45, 0.151
+K_RATIO = (1.17, 1.28)                   # K at 1 nF over K at 10 nF: Philips Fig 10
+K = K_10NF * sum(K_RATIO) / 2            # 0.55
 R_TOL = 0.01 + 100e-6 * 60
 C_TOL = 0.05 + 30e-6 * 60
 LEAK = 1e-6
@@ -48,8 +53,8 @@ def deck(r_nom: float) -> tuple[str, int]:
     """Every corner of one pulse as its own RC in one deck."""
     lines, n = ["* 74HC123 timing nodes"], 0
     for v, dk, dr, dc, leak, stray in itertools.product(
-            RAIL, (-K_SPREAD, K_SPREAD), (-R_TOL, R_TOL), (-C_TOL, C_TOL), (-LEAK, LEAK), (0.0, STRAY)):
-        high = 1 - (1 - LOW) * math.exp(-K * (1 + dk))
+            RAIL, (K_RATIO[0] * (1 - K_SPREAD), K_RATIO[1] * (1 + K_SPREAD)), (-R_TOL, R_TOL), (-C_TOL, C_TOL), (-LEAK, LEAK), (0.0, STRAY)):
+        high = 1 - (1 - LOW) * math.exp(-K_10NF * dk)
         lines += [f"V{n} v{n} 0 {v}", f"R{n} v{n} x{n} {r_nom * (1 + dr)}",
                   f"C{n} x{n} 0 {C_EXT * (1 + dc) + stray} ic={LOW * v}", f"I{n} x{n} 0 {leak}",
                   f".meas tran w{n} when v(x{n})={high * v} rise=1"]

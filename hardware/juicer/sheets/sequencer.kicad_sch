@@ -28307,19 +28307,25 @@
 			)
 		)
 	)
-	(global_label "GND"
+	(global_label "REWARD_IN"
 		(shape bidirectional)
 		(at 251.45999999999998 574.04 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "8d725a4f-bda2-4552-9b8a-400529661a94")
+		(uuid "12c94170-c7ae-4439-9f4a-e13ded965b1d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 251.45999999999998 574.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(no_connect
-		(at 279.4 574.04)
-		(uuid "e3a59b5d-e3de-4808-b1ed-a5f73b5d9d12")
+	(global_label "REQUEST_TAP"
+		(shape bidirectional)
+		(at 279.4 574.04 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0d2ee2f6-9a1e-40f1-ae0f-0b71519212cd")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 279.4 574.04 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 	)
 	(symbol
 		(lib_id "74xGxx:74LVC3G34")
@@ -28486,6 +28492,61 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
+	(symbol
+		(lib_id "Device:R")
+		(at 304.8 574.04 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ba29aee5-20c7-4351-bea5-303158b2f03e")
+		(property "Reference" "R222"
+			(at 306.832 574.04 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100k"
+			(at 306.832 576.5799999999999 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 304.8 574.04 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 304.8 574.04 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "09bb3d8a-74e3-4789-a998-ee418d95eda9"))
+		(pin "2" (uuid "2717d981-24d1-4eaf-be4c-c5846970c2fb"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/b5dd60a7-a10a-4cea-8ee0-f27a9e74bf03"
+					(reference "R222") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "REWARD_IN"
+		(shape bidirectional)
+		(at 304.8 570.23 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "575a4be9-e533-4f6a-8900-878b06dd20da")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 304.8 570.23 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 304.8 577.8499999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "4155498f-d724-453a-b763-4aa5130bcd81")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 304.8 577.8499999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
 	(text "SUPERVISOR TAPS (firmware plan Task 9). PLACEMENT RULE for layout:"
 		(at 342.9 558.8 0)
 		(effects (font (size 1.27 1.27)))
@@ -28501,10 +28562,15 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "bd1a9e4d-3f43-4eda-8a92-d271af4066dd")
 	)
-	(text "The 1k series resistors on the supervisor's sheet (STEP_TAP, ARM_GATE_TAP) may sit anywhere."
+	(text "The same for R222 (100k, REWARD_IN to GND) at U50 pin 6 (3A): an open trace then reads no request, and the box stops."
 		(at 342.9 574.04 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "055c7f16-4f03-4a0d-bb6e-477cd996643c")
+		(uuid "1ed2ffd8-1718-47b7-9746-a709710d3bf8")
+	)
+	(text "The 1k series resistors on the supervisor's sheet (STEP_TAP, ARM_GATE_TAP, REQUEST_TAP) may sit anywhere."
+		(at 342.9 579.12 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "2dde0d9b-6e8f-4de6-83fc-eabbfc1f8356")
 	)
 	(symbol
 		(lib_id "74xx:74LS11")
@@ -31068,10 +31134,10 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "8ee0bf45-9d8b-482f-8db2-30ad4d63310d")
 	)
-	(text "A request waits 21 us (U20 unit 2) for any load pulse to end, then counts at 45 us (U16 unit 1)."
+	(text "A request waits 26 us (U20 unit 2) for any load pulse to end, then counts at 55 us (U16 unit 1)."
 		(at 406.40000000000003 703.58 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c8709881-5e7b-4110-9af1-26f3fa9f11ab")
+		(uuid "c6faaa6b-2724-40ec-95d5-08b4065b5e33")
 	)
 	(text "REQ_BUSY_N holds dose starts off meanwhile (U8, ARM_NO_REQ). So U11's UP and DOWN never overlap."
 		(at 406.40000000000003 708.66 0)

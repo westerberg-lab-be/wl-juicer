@@ -276,6 +276,7 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
                      # series resistor and stops at the buffer's output pin, which is what
                      # keeps STEP and ARM_GATE_X out of `seen` in the test above.
                      "STEP_TAP_MCU", "ARM_GATE_TAP_MCU", "STEP_TAP", "ARM_GATE_TAP",
+                     "REQUEST_TAP_MCU", "REQUEST_TAP",
                      # Task 10: the status TX, and since Step 9o its fiber transmitter: the
                      # inverter (input pin to output pin), Q202 (gate to channel) and the LED
                      # (U207, passive) -- and the tube-reset input is read.
@@ -385,7 +386,7 @@ def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gaine
 # the walk knows that only because the buffer's symbol pins are typed input and output. The
 # controls below put a resistor where the buffer is and watch the walk reach the step path.
 
-TAPS = {"STEP_TAP": "STEP", "ARM_GATE_TAP": "ARM_GATE_X"}
+TAPS = {"STEP_TAP": "STEP", "ARM_GATE_TAP": "ARM_GATE_X", "REQUEST_TAP": "REWARD_IN"}
 
 
 def passive_between(net_a, net_b, ref="R_TAP_STANDIN"):
@@ -396,7 +397,8 @@ def passive_between(net_a, net_b, ref="R_TAP_STANDIN"):
 
 
 @pytest.mark.parametrize("tap,source,target", [
-    ("STEP_TAP", "STEP", "STEP"), ("ARM_GATE_TAP", "ARM_GATE_X", "STEP")])
+    ("STEP_TAP", "STEP", "STEP"), ("ARM_GATE_TAP", "ARM_GATE_X", "STEP"),
+    ("REQUEST_TAP", "REWARD_IN", "REWARD_IN")])
 def test_a_resistor_in_place_of_a_tap_buffer_would_reach_the_step_path(
         graph, supervisor, tap, source, target):
     """NEGATIVE CONTROL for each tap. The supervisor walk does not reach STEP today
@@ -748,6 +750,8 @@ CONTRACT = {
     # the same table's "Supervisor taps" row: "24th and 25th added 2026-12-06 by the firmware
     # plan's Task 9"
     "STEP_TAP", "ARM_GATE_TAP",
+    # Step 9t fix round 3 (ruling R-L113): REWARD_IN's tap, for the MCU's count of requests
+    "REQUEST_TAP",
     # Contract status from the GENERATORS, not from a ruling. Step 9e put HOLD in
     # gen_juicer_sequencer.CONTRACT_NETS and PACK_A/B_SENSE in gen_juicer_power.CONTRACT_NETS;
     # the only other document that counts them is the firmware plan's count note (plan
@@ -891,12 +895,12 @@ def test_the_agreement_test_sees_a_reversed_diode(tmp_path, net, graph):
         assert_netlist_is_schematic(d2, graph)
 
 
-def test_contract_nets_are_exactly_thirty(net):
+def test_contract_nets_are_exactly_thirty_one(net):
     """The main plan's table: 23 as written, the two supervisor taps (firmware plan Task 9),
-    the three Step 9e generator declarations its fix-round-1 note records, and Step 9t's two (see CONTRACT
+    the three Step 9e generator declarations its fix-round-1 note records, and Step 9t's three (see CONTRACT
     for each one's source). The count is the union verified against the generators, not a
     number to keep."""
-    assert len(CONTRACT) == 30
+    assert len(CONTRACT) == 31
     assert CONTRACT <= net.nets, sorted(CONTRACT - net.nets)
 
 

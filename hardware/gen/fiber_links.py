@@ -291,9 +291,10 @@ RESYNC_LIT = 350e-3                      # queue empty: lit longer than this (20
 
 
 # Step 9t fix round 2 (ruling R-L111): a dose start that meets a request waits until the request is
-# counted, so that the counter's two clocks never overlap: BUSY's 58.7 us at the slowest corner
-# (hardware/spice/request_hold_off.py) and the start's own RC, 5.6 us (tests/queue_sim.py START_RC).
-REQUEST_HOLD_OFF = 65e-6
+# counted, so that the counter's two clocks never overlap: BUSY's 75.4 us at the slowest corner
+# (hardware/spice/request_hold_off.py) and the start's own RC, 5.6 us (tests/queue_sim.py START_RC). 65 us until fix round 3,
+# which corrected the '123's width constant at 1 nF.
+REQUEST_HOLD_OFF = 82e-6
 
 
 def _steps(n: float) -> float:
@@ -305,7 +306,7 @@ def longest_lit_gap_in_step() -> float:
     inhibit's maximum, then up to a step to the first commanded edge, then up to a step to the
     first quadrature transition. The witness falls no earlier than DOSE_ACTIVE (the fall's
     synchroniser only delays it), so one thing more lengthens the gap: a request that arrives just as
-    the dose would start holds it off (REQUEST_HOLD_OFF). 54.1 ms (54.14; 54.08 before the hold-off)."""
+    the dose would start holds it off (REQUEST_HOLD_OFF). 54.2 ms (54.16; 54.08 before the hold-off)."""
     return REQUEST_HOLD_OFF + _steps(INHIBIT_STEPS[1] + TO_FIRST_STEP_STEPS + TO_FIRST_COUNT_STEPS)
 
 
@@ -317,7 +318,7 @@ def longest_lit_gap_stalled() -> float:
 
 
 def ready_margin() -> float:
-    """READY_LIT over the in-step bound, less a reader's timestamp resolution: 4.9 ms."""
+    """READY_LIT over the in-step bound, less a reader's timestamp resolution: 4.8 ms."""
     return READY_LIT - longest_lit_gap_in_step() - READER_RESOLUTION
 
 
@@ -331,8 +332,8 @@ def resync_margin() -> float:
 # A request sent into a box that is already lit and idle starts a dose the box did not owe at the
 # last dark. Its own onset is bounded from the REQUEST, not from the last dark.
 EDGE_PATH_ALLOWANCE = 0.1e-3             # REWARD_IN -> counted and the start released (WAIT, BUSY,
-                                         # <= 58.7 us) -> the start's RC (<= 5.6 us) -> DOSE_ACTIVE:
-                                         # <= 65 us, taken as 0.1 ms (~10 us until Step 9t fix round 2)
+                                         # <= 75.4 us) -> the start's RC (<= 5.6 us) -> DOSE_ACTIVE:
+                                         # <= 82 us, taken as 0.1 ms (~10 us until Step 9t fix round 2)
 
 
 def longest_lit_after_request(stalled: bool) -> float:
@@ -366,7 +367,7 @@ def longest_lit_with_a_dose_owed() -> float:
 
 def dark_after_inhibit(stalled: bool) -> float:
     """The latest the line goes dark, from the last dark, for a request sent inside the inhibit:
-    the queued-dose bound, in step (54.1 ms) or stalled (194.9 ms)."""
+    the queued-dose bound, in step (54.2 ms) or stalled (194.9 ms)."""
     return longest_lit_gap_stalled() if stalled else longest_lit_gap_in_step()
 
 
