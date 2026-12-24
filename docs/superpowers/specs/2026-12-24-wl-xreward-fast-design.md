@@ -87,7 +87,7 @@ For readers who want the reasons. "9y" is the concept study before this specific
 ## 1. Requirements
 | # | Requirement | Source |
 |---|---|---|
-| R1 | 1 mL in at most 1 s; 0.2 mL in about 0.2 s; smallest dose at most 0.08 mL | [O] |
+| R1 | 1 mL in at most 1 s; 0.2 mL in about 0.2 s; smallest dose at most 0.08 mL | [O] for a faster pump, [K] for these figures |
 | R2 | Pump 114DV; linear drive; no switching converter; 14.4 V packs; FPGA | [O] |
 | R3 | A light rise = one quarter turn confirmed at the shaft | [O], peers |
 | R4 | At most **20 mL** in any rolling 60 s; a person clears it with a 2 s press. In doses: 20 / weighed dose, rounded down. **Until the weighing 275** | [O] |
@@ -96,7 +96,7 @@ For readers who want the reasons. "9y" is the concept study before this specific
 | R7 | One request = one dose; held high = one dose; not ready = refused, counted, never stored | [K] |
 | R8 | Every stop empties the queue; dark at least 3.4 s after any fault, stop, disarm, power-up, PRIME or PURGE | [K], wl-sync |
 | R9 | No single fault gives more than the table in section 8; software can't start a dose | [K] |
-| R10 | PRIME and PURGE: about 20 mL a press; hold buttons and the latching PURGE stay; both active = stop | [O] |
+| R10 | PRIME and PURGE: at most **15.7 mL** a press, what 5 m of tube with a 2 mm bore holds. **Until the weighing 216 quarter turns.** Hold buttons and the latching PURGE stay; both active = stop | [O]; "2 mm" read as the bore [K] |
 | R11 | Air inside the box at most 45 °C (the head's limit) | [V] |
 | R12 | **Rotation clockwise, seen from the head's front:** the maker's advice for low pressure, tube life and low torque (p. 13). Tube holder in the inner position | [V2] [10b] |
 | R13 | Adjustable where unsure; no bench test first | [O] |
@@ -110,13 +110,15 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | 1 mL | 15 doses (0.98 mL), **0.92-0.93 s**: R1 is met | the same |
 | Largest reward | 137 doses (about 8.9 mL) | 153 doses |
 | Minute limit | 275 doses (about 17.9 mL) | 306 doses |
-| PRIME, per press | 276 quarter turns (about 18.0 mL), 16.6 s | 306, 18.4 s |
+| PRIME, per press | 216 quarter turns (about 14.1 mL), 13.0 s | 240 (about 15.7 mL), 14.4 s |
 
-- The present counts give less than the owner's mL figures, so they are safe.
+- The present counts give less than the owner's mL figures, so they are safe. They assume the largest likely dose, 0.0725 mL (without the 10 % of Pumpsil): 20, 10 and 15.7 mL divided by it, rounded down.
+- **After the weighing the counts are raised to the owner's limits** [O]. The owner sees the weighed figures first.
+- **One press fills exactly 5 m of 2 mm tube and leaves nothing in reserve.** Until the weighing it gives about 14.1 mL and doesn't quite fill it. A longer or wider line needs a second press. The chosen pump tube has a 2.4 mm bore: 5 m of that hold 22.6 mL, two presses [C].
 - The two FPGA counts are **straps on the board** (steps of 1 dose from 200 to 330), read at power-up, never set by software.
 - **Weigh** rewards of 1, 2, 3, 15 and 137 doses with water, per juicer and after every tube change; small ones many times over (1 dose × 100, 2 × 50, 3 × 33), each with the pump at rest in between.
 - **Calibration** (agreed with wl-xcon): volume = **a + b × N**, a fixed part per reward plus a part per dose. It is weighed **through each rig's own reward path, with the sender's own pacing** (about 70.8 ms on the chair rig, one waiting ahead at the kiosk), and the pacing is stored with the figures.
-- **Straps after the weighing:** 20 mL divided by the larger of `b` and `a + b`, rounded down. So neither long runs nor many single doses can pass 20 mL. Largest reward: the largest N with a + b × N at most 10 mL.
+- **Straps after the weighing:** 20 mL divided by the larger of `b` and `a + b`, rounded down. So neither long runs nor many single doses can pass 20 mL. Largest reward: the largest N with a + b × N at most 10 mL. PRIME: 15.7 mL divided by `b`, rounded down.
 - **Direction in the build:** the motor turns clockwise seen from its front shaft end. The maker's step table is for anticlockwise, so it runs backwards.
 
 ## 2. Main parts
@@ -125,13 +127,13 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | Pump head | Watson-Marlow 114DV, 013.5000.00A | 64 × 64 × 42 mm, 0.29 mL/turn with Bioprene, 400 rpm, 45 °C, 0.25 N·m [V, V2]. One maker's brochure calls the 114DV 013.6000.00A [V] |
 | Motor, encoder | Same Sky NEMA23-22-02PD-AMT112S | 4.2 A, 0.5 Ω, 1.2 mH, holding torque 170 oz-in = 1.20 N·m; shaft 6.345 mm, 20.6 ±0.5 long, flat 5.84 ±0.13 over 15 mm; encoder 0.2° typical, plug at its side [V] |
 | **Shaft adapter, motor block** | Own parts, CNC (9.1) | - |
-| Tube | Pumpsil 913.A024.016, 2.4 × 1.6 mm | Code [V]; EU 1935/2004 declaration [V2] |
+| Tube | Pumpsil 913.A024.016, **bore 2.4 mm, wall 1.6 mm** | Code [V]; EU 1935/2004 declaration [V2] |
 | Pass transistor, 2 | IXTH75N10L2 | Linear use guaranteed, 240 W for 5 s; 0.31 K/W; 150 °C; threshold 2.5-4.5 V [V] |
 | Bridge, low side, 4 | IRLZ44NPBF, on the heat bracket | Threshold 1-2 V [R] |
 | Bridge, high side, 4 | IRF4905PBF, on the board | 55 V, 0.02 Ω at 10 V, threshold 2-4 V, gate ±20 V, 62 K/W without heat sink [V]: about 0.4 W, 25 K, no heat sink [C] |
 | Series resistor, 2 | Vishay RH0501R000FE02, 1 Ω, 50 W | 5 × rated power for 5 s; 71 × 29 × 15.5 mm; 50 W only on a 305 mm square panel [V]. Here 6 W, 24 W with a fault |
 | **Sense resistors, 2 × 2** | **WSL2512R4000FEA, 0.40 Ω, 1 W, two in parallel per phase** | Metal strip; derate to 80 % at 0.5 Ω [V]. Load 1.25 W per pair while running, 2.5 W for 25 ms [C]. Replaces CSRN2512, whose maker refuses the download |
-| Limiter transistor, 2 | MMBT3904LT1G | Turn-on voltage 0.65-0.85 V at 10 mA, saturated [V]; model card from memory (3.4) |
+| Limiter transistor, 2 | MMBT3904LT1G | Turn-on voltage 0.65-0.85 V at 10 mA, saturated [V]; simulated with onsemi's own model (3.4) |
 | FPGA | LCMXO2-1200HC-4TG100C | 64 kbit block memory, own flash, internal oscillator only 5.5 % accurate, outputs off with a weak pull-down when blank [V, 2013 edition] |
 | Clock of the FPGA | ECS-2520MV-250-BN, 25 MHz | ±50 ppm all in, 1.6-3.6 V, output can be switched off by pin 1: tie it high [V] |
 | **Clock of the microcontroller** | **ECS-2520MV-080-BN, 8 MHz, its own part** | Same sheet, ±50 ppm. Never shared with the FPGA: a shared one would hide its own error. The internal oscillator is off by up to 1.75 % [10c], which could lock a healthy juicer |
@@ -253,7 +255,7 @@ The last-but-one row is thin, but it is the worst of everything. With Pumpsil, c
 | below 0.09 | Something is wrong in the test: repeat it |
 | 0.09-0.30 | Keep 3.5 A and 20 ms |
 | 0.30-0.38 | Ramp 30 ms; then 4.2 A after the pack test |
-| 0.38-0.48 | 4.2 A **and** a pack with at least 12 A published |
+| 0.38-0.48 | **Stop and ask.** It needs 4.2 A **and** a pack with at least 12 A published, and none from a named maker was found (section 2) |
 | above 0.48 | **Stop. Another motor or tube before the board is ordered** |
 
 | Highest slow turning torque, N·m | Setting |
@@ -267,8 +269,9 @@ The test doesn't show the torque at 250 rpm; these limits leave about 20 % for i
 | Case | Pass junction | Bracket |
 |---|---|---|
 | 1 mL | 58 °C | 45 °C |
-| PRIME (18.4 s), or two 10 mL rewards in a row | 82-83 °C | 50 °C |
-| 20 PRIMEs, 10 s apart | 114 °C | 79 °C: thermal switch opens |
+| PRIME (14.4 s) | 81 °C | 48 °C |
+| Two 10 mL rewards in a row | 83 °C | 50 °C |
+| 20 PRIMEs, 10 s apart | 109 °C | 75 °C: the thermal switch may open |
 | Standing at start current, 20 s | 101 °C | 52 °C |
 
 Low-side bridge transistors lose 2-4 W per phase and belong on the bracket. The series resistors take 6 W each while running, 24 W with a shorted pass transistor; they sit on the floor plate, away from the bracket.
@@ -318,14 +321,16 @@ Decided by the owner, 2026-12-24: it sounds while juice is pumped, and is for st
 - **The pump itself makes a sound at every reward too, and no knob turns that down.** Listen for it in the same test.
 
 **It can't affect a dose**
-- Nothing goes to the FPGA in the circuit. **In the wiring one path exists: a speaker wire that touches the PRIME wire** works like a shorted PRIME wire (about 18-20 mL, once; section 8). So: separate plugs far apart, the speaker's cable to the right-hand side of the box, the buttons' to the left, and the sounder's ends insulated.
+- Nothing goes to the FPGA in the circuit. **In the wiring one path exists: a speaker wire that touches the PRIME wire** works like a shorted PRIME wire (about 14-16 mL, once; section 8). So: separate plugs far apart, the speaker's cable to the right-hand side of the box, the buttons' to the left, and the sounder's ends insulated.
 - The microcontroller only reads its own copy of the encoder signal and makes the tone in a hardware timer; no check waits for it.
 - 10 kΩ and 1 kΩ limit any short, to 0 V, 5 V or the box, to 5 mA. Two Schottky diodes (BAT54S) guard the microcontroller's analog pin, which bears no current from above its supply [10c], and 1 kΩ stands between the knob's wiper and the op-amp. The op-amp has its own 100 Ω feed from 5 V, 0.5 W: a dead short takes at most 50 mA from a rail that can give 1.5 A.
 - If the microcontroller stops, the pump stops, as today.
 
 ## 4. FPGA
 ### 4.1 Settings (rebuild or straps, never software)
-Speed 250 rpm; ramp 20 ms; boost = ramp + 5 ms; stop after each dose 0 (option 50 ms); rest 50 ms after 16 doses (**14 at 200 rpm**; one setting changes both); standstill rule 45 ms; current off 20 ms after standstill; light 22.5 ms; confirm at 49.5 steps, **or at 49.0 once 10 ms have passed since the last step**; dark 3.5 s; quiet line 1.0 s; queue 15. By strap: minute limit (275) and PRIME length (276).
+**`q250` is the only preset for the kiosk and the chair rig** until another one has its own agreed light times, pacing and calibration (4.1.1). Speed 250 rpm; ramp 20 ms; boost = ramp + 5 ms; stop after each dose 0 (option 50 ms); rest 50 ms after 16 doses (**14 at 200 rpm**; one setting changes both); standstill rule 45 ms; current off 20 ms after standstill; light 22.5 ms; confirm at 49.5 steps, **or at 49.0 once 10 ms have passed since the last step**; dark 3.5 s; quiet line 1.0 s; queue 15. By strap: minute limit (275) and PRIME length (216).
+
+**4.1.1 Why only `q250`** [S, `hardware/fast/sim/kiosk_presets.py`]. At 200 rpm the pump rests after 14 doses, not 16, and the kiosk then reports a false stall in every reward of 17 doses or more. With the 50 ms stop, and in long rewards at 200 rpm, pulses 70.8 ms apart come faster than the pump turns: doses pile up and are refused (`q200`: 15 of 255; `q250s50`: 47 of 137). The settings stay in the logic for the bench.
 ### 4.2 States
 `LOADING` (all outputs off) → `DARK` (3.5 s; power-on tests) → `QUIET` (request line low for 1.0 s, still dark) → `ALIGN` (at most 2 steps; both phases held 30 ms at start current and measured; encoder reference taken) → `READY` (light on) ↔ `RUN` ↔ `REST`.
 
@@ -346,7 +351,7 @@ Speed 250 rpm; ramp 20 ms; boost = ramp + 5 ms; stop after each dose 0 (option 5
   | **Never counts / always counts, as promised to peers** | **below 2.9 ms / from 3.1 ms** |
 - **Request:** rising edge of the filtered line only. In any state but `READY`, `RUN` or `REST` it is refused and counted. A line that stays high gives one dose; after 1 s the juicer goes dark and not ready (`why=quiet`) until the line has been low for 1 s.
 - **Speed profile:** by distance to go, so a late request speeds the motor up again. A queued dose is taken only when the motor would otherwise begin to brake.
-- **Rest:** after the 16th dose since the motor last stood still for 45 ms. The light stays 22.5 ms, then goes dark if a request is waiting.
+- **Rest:** after the 16th dose (14th at 200 rpm) since the motor last stood still for 45 ms. The light stays 22.5 ms, then goes dark if a request is waiting.
 - **Light:** goes on at a confirmation; stays on for at least 22.5 ms; then goes dark as soon as another accepted dose exists.
 - **Start after drift:** if the resting shaft is more than 1 step off, the dose starts at the coil state nearest to the shaft and still ends at the planned position.
 - **Safety net at 49.0:** encoder and reference errors of up to 0.6 step never missed a dose, 0.7 did in 12 of 96 cases [10b, S]; 0.35-0.45 is expected. A dose accepted at 49.0 is short by less than 2 µL.
@@ -366,7 +371,7 @@ Speed 250 rpm; ramp 20 ms; boost = ramp + 5 ms; stop after each dose 0 (option 5
   5. A button counts only when *pressed* in `READY`, `RUN`, `REST` or `DARK`. Held through a stop, it must be let go first. So a held PRIME doesn't start again by itself after a retry.
 
   Checked by running through every order of events for up to 4 pulses (`hardware/fast/sim/prime_totals.py`): the four totals and `queued` always add up to the pulses seen. A deliberately wrong rule is found.
-- **MANUAL:** 276 quarter turns, or until release. Both buttons active: stop until both are released. **Every cut-off, the lock and the microcontroller's motor permission apply to it as to a dose.** Low battery, air and float hold back doses only, so a dry tube can still be filled.
+- **MANUAL:** 216 quarter turns (240 after the weighing), or until release. Both buttons active: stop until both are released. **Every cut-off, the lock and the microcontroller's motor permission apply to it as to a dose.** Low battery, air and float hold back doses only, so a dry tube can still be filled.
 ### 4.3 Interfaces
 In: request, encoder A/B/Z, PRIME, PURGE, the permission, trip latch, straps. Out: bridge ×4, run ×2, start current, light, heartbeat, **one 100 µs pulse for each accepted request**, `ready`, status to the microcontroller (one direction).
 - **Snapshot:** every 10 ms one clock edge copies the four totals, `queued`, `up`, the state and the bit "just started" into a holding register, which goes out as one frame with a checksum. The microcontroller uses a frame whole or not at all; a line never mixes two frames, and its first byte leaves at most 20 ms after the snapshot (design value). It is only put together when the fiber is free.
@@ -473,12 +478,14 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
 ### 5.4 Status line
 Fiber to the USB adapter and to wl-sync's box. 115200 baud, 8N1, ASCII, checksum as agreed at 02098ba.
 
-`JUICER seq= armed= why= vbat= packs= revs= ovf= gen= fw= cfg= conf= dose= given= refused= cancelled= unknown= queued= limit= staff= boot= fboot= up= *HH`
+`XREWARD seq= armed= why= vbat= packs= revs= ovf= gen= fw= cfg= conf= dose= given= refused= cancelled= unknown= queued= limit= staff= boot= fboot= up= *HH`
 
-Example (250 bytes with its line end; `HH` stands for the checksum):
+Example (251 bytes with its line end; `HH` stands for the checksum):
 ```
-JUICER seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 gen=3 fw=2.0.0+abc1234 cfg=q250,noair,float conf=57 dose=65nom given=20411 refused=3 cancelled=1 unknown=0 queued=0 limit=260 staff=9120 boot=41 fboot=44 up=86213040 *HH
+XREWARD seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 gen=3 fw=2.0.0+abc1234 cfg=q250,noair,float conf=57 dose=65nom given=20411 refused=3 cancelled=1 unknown=0 queued=0 limit=260 staff=9120 boot=41 fboot=44 up=86213040 *HH
 ```
+**The line begins with `XREWARD`** [O]. The slow pump's begins with `JUICER` and stays so. A reader of both tells them apart by the first word.
+
 **Against 02098ba.** The order of the old fields is kept; the new ones follow `cfg`.
 
 | Field | |
@@ -532,7 +539,7 @@ JUICER seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 g
 
 **The rest of the line**
 - **Why the weighed dose isn't sent:** it belongs to wl-xcon. To store it the juicer would need a way in, and its fibers have none: the light only asks for doses. It could also go stale after a tube change without anyone seeing it.
-- **Length:** about 250 bytes normally, at most 463 with every counter full and every reason named (40 ms) [C], with `conf` at its full ten digits. That is above the agreed cap of 256: **readers need a buffer of 512.** One line is kept because its figures then belong to the same moment, and because wl-sync wants preset, firmware and configuration number on every line.
+- **Length:** about 250 bytes normally, at most 464 with every counter full and every reason named (40 ms) [C], with `conf` at its full ten digits. That is above the agreed cap of 256: **readers need a buffer of 512.** One line is kept because its figures then belong to the same moment, and because wl-sync wants preset, firmware and configuration number on every line.
 - **When:** on a change within 100 ms, **once more 350 ms after the last change** (so that a reward can be settled at once); at least every 250 ms during a run; otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.**
 - **Before every arming:** the permission `ready` is only given after a complete line with the current `cfg`, `fw` and `conf` has left. The dark lasts at least 3.4 s, so at least two such lines come before the light, and so before the first dose.
 - **Settling a reward:** the final rule, agreed with wl-xcon for both rigs on 2026-12-24. Exact text: `docs/fast-interface.md`, section 6. In short:
@@ -556,7 +563,8 @@ JUICER seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 g
 | Dark: second dose, command late | 47-82.5 | **46-84 ms** |
 | Dark: first after a rest | 95.4-97.6 | **94-99 ms** |
 | Light inside a run | 22.5 | **22.4-22.6 ms** |
-| **Longest dark of any healthy dose** | 107 | **110 ms** (130 ms at 200 rpm) |
+| Dark: first after a rest that is also the last of the run (a reward of 17) | 107.1-107.2 | **105-109 ms** |
+| **Longest dark of any healthy dose** | 117 | **120 ms** (135 ms at 200 rpm) |
 | Dark after stop, fault, disarm, power-up, PRIME, PURGE | - | **at least 3.4 s** (set 3.5), plus 1 s quiet line |
 | Pulse to dark, idle | 3 | **at most 5 ms** |
 | Pulse to confirmation, idle | 82.7-85.5 | **82-88 ms** |
@@ -565,11 +573,11 @@ JUICER seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 g
 | Longest time motor on, any spacing 60-400 ms | 1.82 s | cut-off at least 2.09 s |
 | Idle | - | 200 ms of light and nothing outstanding |
 
-**The longest dark** holds for a dose that only the safety net accepts, right after a rest: up to 26 ms later than the usual single dose. The other rows are without the net.
+**The longest dark** holds for a dose that only the safety net accepts, right after a rest and with none behind it: 117.2 ms simulated (132.1 at 200 rpm). With more doses behind it 107.3 (122.3). The other rows are without the net. The first draft said 110 and 130 ms: it had missed a reward that ends with the dose after the rest.
 
-**`T_fault` = 500 ms, fixed for every preset.** Dark for 500 ms or more is never a dose. wl-sync's own rule (a return after more than 2.96 s is not a dose) has 2.85 s of room above the longest healthy dark, and 0.44 s below the shortest fault dark. wl-sync's button pulse goes from 2.7-6.2 ms to 5.9-13.2 ms; its task sends 12.5 ms. Between 110 ms and 3.4 s a healthy juicer never goes dark: that points to the fiber or receiver.
+**`T_fault` = 500 ms, fixed for every preset.** Dark for 500 ms or more is never a dose. wl-sync's own rule (a return after more than 2.96 s is not a dose) has 2.84 s of room above the longest healthy dark, and 0.44 s below the shortest fault dark. wl-sync's button pulse goes from 2.7-6.2 ms to 5.9-13.2 ms; its task sends 12.5 ms. Between 120 ms and 3.4 s a healthy juicer never goes dark: that points to the fiber or receiver.
 
-**Against the earlier drafts, for wl-sync:** single 79-83 and 69-78 become **79-84**; last 45-50 and 40-50 become **46-51**; after a rest 145-155 and 90-110 become **94-99**; middle is **36-39**, inside its present figure.
+**Against the earlier drafts, for wl-sync:** single 79-83 and 69-78 become **79-84**; last 45-50 and 40-50 become **46-51**; after a rest 145-155 and 90-110 become **94-99**, or **105-109** for a reward that ends there; middle is **36-39**, inside its present figure.
 
 What each project relies on is in `docs/fast-interface.md`.
 
@@ -581,7 +589,7 @@ All cut-offs, their logic and the supply switch run on **5 V**. Any one opens th
 | Current per phase | **6.0 A for 0.5 ms** | Yes, by an injected voltage |
 | Current too high for too long | Filtered (20 ms) above 3.2 A for 60 ms | Yes, the same way |
 | Motor on too long | 2.2 s ±5 %. **While a button is held, the mask holds the timer's input low,** not only its output. Otherwise it would have run out during PRIME, and the 20 ms of current after release would trip the latch | Yes |
-| Motor on much too long | **25 s ±5 %**, a second chip, never masked. The longest PRIME takes 18.4 s, at 200 rpm 23.0 s; it may act from 23.75 s | No: 25 s is too long for each start. Tested at build and once a year |
+| Motor on much too long | **25 s ±5 %**, a second chip, never masked. The longest PRIME takes 14.4 s, at 200 rpm 18.0 s; it may act from 23.75 s, so 5.75 s stay free | No: 25 s is too long for each start. Tested at build and once a year |
 | 3.3 V window, 9 V below 7.5 V | - | **Window: no. An accepted gap:** it is a second barrier |
 | Bracket above 75 °C | Thermal switch in series | Wire break only |
 | Permission from the microcontroller | - | Yes |
@@ -629,9 +637,10 @@ Extra juice beyond what was asked [C].
 | **Pulse seen twice** | Sent and given differ | **1 dose** |
 | Request line stuck high | One dose, then not ready (`why=quiet`) | 1 dose |
 | Sender repeats | Volume limit | up to 20 mL in a minute, then locked |
-| PRIME wire shorted, **also by touching a speaker wire** | 276 quarter turns, then stop. Speaker and buttons have separate plugs, 80 mm apart on the board, and separate cables along different walls | about 18-20 mL, once |
-| Same, and the FPGA's count fails (two faults) | 25 s timer | up to about 30 mL, once |
-| Wrong tube (3.2 mm) | Not seen | 1.6 times the record |
+| **Sender asks steadily for less than 20 mL a minute** | **Not seen** (accepted by the owner; section 11, point 10) | without end, until a person or the task software stops it |
+| PRIME wire shorted, **also by touching a speaker wire** | 216 quarter turns (240 after the weighing), then stop. Speaker and buttons have separate plugs, 80 mm apart on the board, and separate cables along different walls | about 14-16 mL, once |
+| Same, and the FPGA's count fails (two faults) | 25 s timer, at the latest after 26.25 s | up to about 30 mL, once: the timer sets this, not the count |
+| Wrong tube | Not seen | bore 3.2 mm instead of 2.4: 1.6 times the record; bore 1.6 mm: about half |
 | Tube burst or open | Not seen by the pump | bay fills; none at the spout, or a siphon if the bottle is higher |
 | **Damping part open** | Not seen; current rings at 11 kHz | none; more noise |
 | **FPGA's report freezes** | `up` stands still for 100 ms: locked, `count` | none; totals aren't shown as new |
@@ -721,7 +730,7 @@ FPGA: section 4.1. **Three pairs change together:** speed and rest count; start 
 Test points: sense, gate and drain of both phases; four coil ends; motor rail before and after the switch; 9, 5 and 3.3 V; each cut-off; encoder; clock; heartbeat; light; request. Current-probe loops in both phases and the pack lead. 8 spare FPGA and 3 microcontroller pins; a bench input for steps, disabled when the lid link is out.
 
 ## 11. Welfare points for the owner
-1. **Limits as decided:** 20 mL a minute, 10 mL per reward, PRIME about 20 mL. With the chosen tube the pump gives 10 % less than I said before, so until the weighing they are about 18, 9 and 18 mL. The new review must cover all three. PRIME never with an animal at the spout.
+1. **Limits as decided by the owner:** 20 mL a minute, 10 mL per reward, 15.7 mL per press of PRIME or PURGE. Until the weighing they are about 18, 9 and 14 mL; then the counts are raised to the limits. The new review must cover all three. PRIME never with an animal at the spout.
 2. The smallest reward is **about 0.065 mL** instead of today's 0.05 mL.
 3. **1 mL comes in about 0.92 s**, about six times faster than today (1.1 against 0.17 mL/s; about seven times against the slow pump's sustained 2.88 doses a second, 0.144 mL/s [C]): watch the first sessions for spilling and choking.
 4. A pulse seen twice gives one extra dose.
@@ -729,9 +738,10 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
 6. After the limit, an extra dose or a failed check the animal gets nothing until a person holds CLEAR for 2 s. Switching off doesn't help.
 7. **Decided:** after one missing dose the pump is ready again by itself after about 5 s. A second one within 100 doses locks it. The missing dose is recorded as unknown and never given again.
 8. After a power cut within a minute of a dose, 60 s without juice.
-9. With a PRIME button stuck *and* the counter broken, up to about 30 mL once.
-10. Each arming may move up to 0.003 mL.
-11. **The speaker and the pump make a sound at each reward.** If the animal can hear either, it may learn from it. Do the listening test in the booth before the first session (3.7).
+9. With a PRIME button stuck *and* the counter broken, up to about 30 mL once. With the dose logic *and* the watching microcontroller broken, about 2.5 mL.
+10. **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** Example: a double fault in the sync box, about 203 doses or 13 mL a minute. U121 there counts the doses seen and ends a button sequence; U125 counts the commands sent and blocks the next. Both must lose their end signal, and the first loss is silent today (simulated by wl-sync, not reviewed there yet). **To stop it:** switch the pump off, and unplug the reward fiber before switching it on again. Unplugging alone also stops it, after at most the 16 doses already accepted. A person or the task software has to notice it.
+11. Each arming may move up to 0.003 mL.
+12. **The speaker and the pump make a sound at each reward.** If the animal can hear either, it may learn from it. Do the listening test in the booth before the first session (3.7).
 
 ## 12. Verification plan
 | Step | What must be shown |
@@ -777,19 +787,19 @@ Without VAT, from prices read on 2026-12-24. Single prices are left out of this 
 I advise none for the first juicer, and number 2 from the second on.
 
 ## 14. Open questions
-**Decided by the owner, 2026-12-24:** the Hammond box with the packs on a plate beside it, at about €1,310 (without packs, plates, charger and assembly); one retry after a missing dose, then the lock; a speaker with a volume knob for staff at the box.
+**Decided by the owner, 2026-12-24:** the Hammond box with the packs on a plate beside it, at about €1,310 (without packs, plates, charger and assembly); one retry after a missing dose, then the lock; a speaker with a volume knob for staff at the box; PRIME and PURGE at most as much as 5 m of 2 mm tube hold; the counts raised to the limits after the weighing; the status line begins with `XREWARD`; **no limit on a longer-term total** ("No, the minute limit is enough").
 
 **Owner**
 0. The estimate is now about €1,350 with the speaker, €40 more than agreed.
 1. Machined parts: measure the slot in the first pump head, then order the test set with the block (it is used in both), and the adapter once the rod fits?
 2. The welfare points of section 11: `docs/animal-welfare-review-fast.md`.
-3. **The first word of the status line** is still `JUICER`, while the package is now wl-xreward. Keep it or change it? A change touches every reader.
 
 **Peers**
 Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-byte buffer. wl-sync logs unknown `why` words and passes them on. wl-xarcade's receiver samples every 0.1 ms and separates 18 and 30 ms with about 0.2 ms of error (its calculation), so 30/18 ms stands.
 
 1. wl-xcon: the limits after the weighing with a + b × N (1.1).
-2. wl-sync: reran its faults with these figures, nothing worse in kind. It lengthens its button's pulse to 5.9-13.2 ms; our limits are in 4.2.
+2. Open, and to be asked by wl-sync: a stop from the sync box, or a separate stop input at the pump.
+3. wl-sync: reran its faults with these figures, nothing worse in kind. It lengthens its button's pulse to 5.9-13.2 ms; our limits are in 4.2.
 
 **Bench, or first board**
 1. Start torque after a night's rest (lever test). 2. Noise. 3. Pack at start. 4. Dose by weight. 5. Short against long rewards. 6. Drift without hold.
@@ -801,7 +811,7 @@ Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-b
 - **A decoder of the fast pump's light, for wl-xarcade:** turns the light's times into doses by section 6. With test recordings: single doses, runs, a rest, a missing dose, dark after a stop, a ready light that is not a dose, light flicker. Real time, so in Rust.
 
 **During the schematic and layout**
-1. Real number of small parts against the 551 of the trial. 2. The limiter again with the real layout. 3. Ringing at the first board: measured with a disturbed current, damping fitted.
+1. Real number of small parts against the 551 of the trial. 2. The limiter again with the real layout. 3. Ringing at the first board: measured with a disturbed current, damping fitted. 4. **The 25 s timer could be shorter now:** set to 20 s it acts from 19.0 s, still after the longest PRIME (18.0 s at 200 rpm), and the double fault gives about 23 mL instead of 30 [C]. One resistor. 5. A sensor that sees the head's rotor turn: what the maker offers, before the sensor sheet.
 
 ## 15. What the schematic step needs
 KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing used twice. Every part gets its order number, maker and DigiKey number when it is placed.
@@ -828,7 +838,7 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | 2 | Signal list: name, from, to, level, state when blank or without supply. Pin plan of FPGA and microcontroller | Every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing". Microcontroller at most 44 pins |
 | 3 | Sheets 1 and 2 | Simulated: switch-on current, rail fall 118-391 ms healthy and under 60 ms at 0.1 A, one pack pulled out. Voltage limits listed at 16.8 V |
 | 4 | Sheet 3 | Netlist from KiCad simulated with the makers' models: currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy, above 2 A shorted; 9 V first: gate below 2 V; heat per part |
-| 5 | Sheet 4 | Truth table of every cut-off and the latch, and each single supply missing. Thresholds with tolerances: 6.0 A, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s. PRIME for 18.4 s doesn't trip; each trip stays until switched off |
+| 5 | Sheet 4 | Truth table of every cut-off and the latch, and each single supply missing. Thresholds with tolerances: 6.0 A, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s. PRIME for 14.4 s (18.0 s at 200 rpm) doesn't trip; each trip stays until switched off |
 | 6 | Sheets 5 and 6 | The FPGA's pin file and the microcontroller's pin map made from the schematic, not by hand. Blank chips: pass gates low, light off |
 | 7 | Sheets 7 to 10 | Fiber current and levels; each outside wire shorted to 0 V, 5 V, the box and its neighbour, on paper; speaker plug far from the PRIME plug |
 | 8 | Top sheet, KiCad's electrical check | No error, each warning explained. Every row of section 8 traced to a net. Part count against the 551 of the trial (now 555 with the four 10 kΩ) |

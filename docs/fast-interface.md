@@ -6,8 +6,10 @@
 > contract as agreed on 2026-12-23.
 >
 > This document joins the three pages worked out with wl-xarcade, wl-xcon and wl-sync on 2026-12-24. Agreed wording and
-> figures are taken over unchanged. **A later change goes back to the project it concerns.** Where the pages differ,
-> section 10 lists it.
+> figures are taken over; what changed after that is listed in section 11. **A later change goes back to the project it concerns.** Where the pages
+> differ, section 10 lists it.
+>
+> **Only the preset `q250` may be used with the kiosk or the chair rig** (section 1).
 >
 > **Who reads what:** everyone sections 1 to 5; wl-xcon also 6 and 8; wl-xarcade 7; wl-sync 9. In sections 6 to 9 "you" is the project that reads it.
 
@@ -22,18 +24,21 @@ All times are at the pump's light output. Add your receiver's own error.
 | Middle | **36-39 ms** | 22.4-22.6 ms |
 | Last of a run | **46-51 ms** | until the next dose |
 | Second dose, command late | **46-84 ms** | |
-| First after the rest | **94-99 ms** | |
-| Longest dark of any healthy dose | **110 ms** (130 ms at the 200 rpm preset) | |
+| First after the rest, more doses behind it | **94-99 ms** | 22.4-22.6 ms |
+| First after the rest **and** last of the run (a reward of 17) | **105-109 ms** | until the next dose |
+| Longest dark of any healthy dose, the safety net included | **120 ms** | |
 | Fault, stop, disarm, re-arm, power-up, **PRIME or PURGE** | **at least 3.4 s**, tolerances included | **not a dose** |
 
-These figures hold for the preset `q250`: 250 rpm, doses run on. For the other presets only the longest dark is given so far (section 10).
+**Only `q250` is supported:** 250 rpm, doses run on. Every figure here holds for it alone. **`q200` and `q250s50` must not be used with the kiosk or the chair rig** until each has its own agreed light times, pacing and calibration. At 200 rpm the pump rests after 14 doses, not 16, and the kiosk then reports a false stall in every reward of 17 doses or more. With the 50 ms stop, and in long rewards at 200 rpm, pulses 70.8 ms apart come faster than the pump turns: doses pile up and are refused (simulated: `hardware/fast/sim/kiosk_presets.py`). The preset stands first in `cfg` on every status line; a reader refuses rewards when it isn't `q250`.
+
+The pump accepts a dose late, by its safety net, if the shaft stops slightly short. Then the dark is up to 10 ms longer than in the table; only the last-but-one row includes that.
 
 - **One rise = one dose:** a rise after a dose means the shaft has made its quarter turn. A stalled or unfinished dose never gives a rise.
 - **The light that returns after 3.4 s or more of dark is not a dose.**
 - **The rest:** 50 ms, after the 16th dose since the motor last stood still for at least 45 ms. The motor stands still at the rise of a run's last dose, within about 3 ms.
 - **Idle:** 200 ms of light and nothing outstanding.
 - **`T_fault` = 500 ms, one fixed figure for every preset.** Dark for 500 ms or more is never a dose.
-- Between 110 ms and 3.4 s a healthy pump is never dark. Such a dark points to the fiber or receiver.
+- Between 120 ms and 3.4 s a healthy pump is never dark. Such a dark points to the fiber or receiver.
 - **After the volume limit or a lock the light is simply dark.** Only the status line tells which.
 - **The light carries no configuration message.**
 
@@ -46,6 +51,7 @@ These figures hold for the preset `q250`: 250 rpm, doses run on. For the other p
   - in between, either can happen.
 
   Both limits are guaranteed design figures, not measured. They include the crystal, the receiver's distortion, and a clock error of up to 2 %, above which the pump locks.
+- **Between two pulses** the line must be low for at least 3.1 ms, or the filter takes them for one pulse. The senders keep far more: 50 ms at the kiosk, 70 ms from pulse to pulse on the chair rig.
 - **Queue:** 15 requests waiting.
 - **Every stop at the pump empties its queue.** Pulses that arrive while it isn't ready are refused and counted, never kept.
 - **A line held high gives exactly one dose.** After 1 s the pump goes dark with `armed=0 why=quiet` until the line has been low for 1 s. A staff button on the same fiber doesn't work until then either; PRIME and PURGE at the box are separate and do.
@@ -58,16 +64,19 @@ These figures hold for the preset `q250`: 250 rpm, doses run on. For the other p
 - **Minute limit:** at most **20 mL in any rolling 60 s: 275 doses until the weighing (about 18 mL), then about 306.** Then the pump refuses, goes dark, and a person must hold a button for 2 s.
 - **Largest single reward: 10 mL.** Until the weighing 137 doses (about 8.9 mL), then about 153. The sender keeps this limit; the pump doesn't check it.
 - After a restart within a minute of a dose the pump waits 60 s first (`why=history`).
-- The minute limit is not a daily or session limit.
+- The minute limit is not a daily or session limit, and the pump has none (the owner, 2026-12-24: "No, the minute limit is enough"). **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** The task software or a person must notice it.
+- **PRIME or PURGE, per press:** at most 15.7 mL: 216 quarter turns until the weighing (about 14 mL, 13.0 s), then about 240 (14.4 s).
 - **The pump can't see** a broken drive tongue in its head, a wrong tube or a burst tube. Weigh at every tube change.
 
 ## 4. Status line
 
 Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. Both get the same line.
 
-`JUICER seq= armed= why= vbat= packs= revs= ovf= gen= fw= cfg= conf= dose= given= refused= cancelled= unknown= queued= limit= staff= boot= fboot= up= *HH`
+**The line begins with `XREWARD`** (decided by the owner, 2026-12-24). The slow pump keeps `JUICER`, with other fields and other meanings. **A reader of both must tell them apart by the first word,** never by the fields.
 
-115200 baud, 8N1, checksum as agreed at 02098ba. **Buffer: 512 bytes** (longest line 463, 40 ms; the old cap was 256).
+`XREWARD seq= armed= why= vbat= packs= revs= ovf= gen= fw= cfg= conf= dose= given= refused= cancelled= unknown= queued= limit= staff= boot= fboot= up= *HH`
+
+115200 baud, 8N1, checksum as agreed at 02098ba. **Buffer: 512 bytes** (longest line 464, 40 ms; the old cap was 256).
 
 | Changed against 02098ba | Why |
 |---|---|
@@ -282,12 +291,12 @@ You know only bounds. They are enough.
 
 ## 7. For wl-xarcade only (kiosk bridge)
 
-### 7.1 Sending "N doses" (1-255)
+### 7.1 Sending "N doses" (until the weighing at most 137, then about 153)
 1. Start only if: no fault, nothing outstanding, and 200 ms of light. **After a stalled or stopped reward, close it as "unknown" first. Its missing doses no longer count as outstanding.** If another reward is pouring, refuse with "busy".
 2. Refuse the whole reward beforehand if it doesn't fit into what is left of the last 60 s: "minute limit". The limit is 20 mL: 275 doses until the weighing, then about 306. Make it a setting. The status line gives the pump's figure.
 3. Pulse: 10 ms high, at least 50 ms low. Send pulse 1, then pulse 2 after 60 ms.
 4. Then one pulse per confirmation. **Never more than 2 unconfirmed.**
-5. Send within 30 ms of the light's return, your own filter included. Later only slows the pump; it never loses or adds a dose.
+5. Send within 30 ms of the light's return, your own filter included. Later slows the pump. It never loses or adds a dose, **but it can make your count too low:** see "Late replies" in 7.2.
 6. **Stalled:** 300 ms without a confirmation, counted from the later of the last rise and the sending of the oldest unconfirmed pulse. Send nothing more. Don't retry.
 7. **Stop, lost heartbeat or closed port:** drop all unsent doses at once; keep counting by rule 6. Up to 2 doses (about 0.13 mL) may still come.
 8. Report with the reward's number: requested, sent, confirmed. Missing doses are "unknown", not zero.
@@ -299,7 +308,11 @@ Count it only while one of your pulses is outstanding, and only if:
 - **at least 70 ms** for the first dose after the rest;
 - the light has lasted **18 ms**.
 
-**In simulation** (1,200 rewards of 40 doses per fault): no false stalls, and never more confirmed than given. A false flash or a dark flicker made the count too *low* in 50-70 % of the affected rewards. A pulse seen twice by the pump gives one extra dose. So the pump's totals must be compared after each reward; wl-xcon does that, and waits for a line with `queued=0`.
+**Keep both counts when the rest is in doubt.** If your pulse comes 35 to 50 ms after a rise, you can't know whether the motor stood still for 45 ms and the count of 16 began again. Then keep both counts, and ask for the 70 ms only where they agree, until the motor has surely stood still again. (Your own rule, in protocol 4.)
+
+**Late replies** (simulated, rewards of 40 doses, `hardware/fast/sim/kiosk_presets.py`). Replies up to 45 ms after the accepted light, about 63 ms after the rise, gave no false stall. **Between 50 and 60 ms after it, 171 of 400 healthy rewards ended in a false stall,** with 2 doses given and not counted; still later replies gave none. The cause is the 55 ms rule, not the count of 16: a pulse sent just after a rise, with the next one close behind, lets the motor run on, and that dose's dark can be as short as about 50 ms. Keeping both counts doesn't cure this. With 45 ms instead of 55 there was no false stall; **whether to change it is yours to decide.** Until then: reply in time.
+
+**In simulation** (1,200 rewards of 40 doses per fault): no false stalls, and never more confirmed than given. A false flash or a dark flicker made the count too *low* in 70 and 66 % of the affected rewards with the rules above (30 and 18 ms; the 55 ms rule isn't in that simulation). A pulse seen twice by the pump gives one extra dose. So the pump's totals must be compared after each reward; wl-xcon does that, and waits for a line with `queued=0`.
 
 ### 7.3 Showing the reason to staff
 - **If you show the status line's reason to staff:** `retry` means "recovering by itself". `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` and `memory` mean "locked: hold CLEAR for 2 s"; `trip` also needs the power off for 10 s first. `gate` means only that PRIME or PURGE is held, no longer a jam. The full list is in section 4.3.
@@ -321,7 +334,7 @@ Your receiver samples every 0.1 ms and separates these times with about 0.2 ms o
 Send "this reward is N doses" once, with a number. The bridge paces and reports requested, sent and confirmed. A reward during another one is refused as "busy".
 
 ### 8.3 Chair rig (your engine paces by time)
-- One pulse per dose, **at least 70 ms apart** (70.8 ms = 17 frames at 240 Hz). In simulation over 255 doses at most 2 were unconfirmed and none refused. At 62.5 ms up to 10 pile up.
+- One pulse per dose, **at least 70 ms apart, with `q250` only** (70.8 ms = 17 frames at 240 Hz). In simulation over 255 doses at most 2 were unconfirmed and none refused. At 62.5 ms up to 10 pile up.
 - 15 doses then take about 1.1 s.
 - **No pulses preloaded in the card.** After a stop, send nothing. Up to 2 doses (about 0.13 mL) may still come.
 - **A line left high gives exactly one dose**, then nothing until it has been low. After 1 s the pump goes dark with `armed=0 why=quiet`. **A staff button on the same fiber doesn't work either until the line is low.** PRIME and PURGE at the box are separate and still work.
@@ -343,17 +356,18 @@ Send "this reward is N doses" once, with a number. The bridge paces and reports 
 | Dark, last of a run | 45-50 ms | **46-51 ms** |
 | Dark, second dose after a late command | 45-63 ms | **46-84 ms** |
 | Dark, first after the rest | 145-155 ms | **94-99 ms** |
+| Dark, first after the rest and last of the run (a reward of 17) | - | **105-109 ms** |
 | Light inside a run | 22.5 ms | **22.4-22.6 ms** |
-| Longest dark of any healthy dose | - | **110 ms** (130 ms at the 200 rpm preset) |
+| Longest dark of any healthy dose | - | **120 ms** |
 | **Dark after every fault, stop, disarm, re-arm, power-up, and after PRIME or PURGE** | at least 3.0 s | **at least 3.4 s, tolerances included** |
 
 - **Changed most:** the rest is now 50 ms instead of 100 ms.
 - **Idle:** your button's 362-552 ms stays well above the 200 ms.
 - **Your button's 5.9-13.2 ms (after your change) and the task's 12.5 ms always count.** Its present 2.7-6.2 ms doesn't: a short press could be missed. A glitch must stay below 2.9 ms; 3.1 ms is the longest the filter may still ignore, so well under your 4 ms.
 - Your button's 124 doses a minute (about 8 mL) pass the limit.
-- **Time-paced trains from the task computer's card:** at least 70 ms apart. At 70.8 ms at most 2 doses are unconfirmed, also over 255 doses.
-- **PRIME and PURGE are dark for as long as they run (up to 18.5 s; 23 s at 200 rpm) and at least 3.4 s after.**
-- **Your rule "a return after more than 2.96 s of dark is not a dose" holds.** The longest healthy dark is 110 ms, 2.85 s below it (130 ms at 200 rpm). Our shortest fault dark is 3.4 s, 0.44 s above it.
+- **Time-paced trains from the task computer's card:** at least 70 ms apart, with `q250` only. At 70.8 ms at most 2 doses are unconfirmed, also over 255 doses.
+- **PRIME and PURGE are dark for as long as they run (up to 13.0 s until the weighing, then about 14.4 s) and at least 3.4 s after.**
+- **Your rule "a return after more than 2.96 s of dark is not a dose" holds.** The longest healthy dark is 120 ms, 2.84 s below it. Our shortest fault dark is 3.4 s, 0.44 s above it.
 
 ### 9.2 What you record
 - **What the animal got is the rise in `given`** between two lines with `queued=0` and the same `conf`, `boot` and `fboot`. Across a change of one of them the volume is unknown.
@@ -368,20 +382,28 @@ Listed, not decided here.
 
 | Point | What the pages say |
 |---|---|
-| Rest at the 200 rpm preset | The specification rests after **14** doses there. The pages for wl-xarcade and wl-sync say after the 16th, without an exception |
-| Light at `q200` and `q250s50` | No page gives the table for these presets, only 130 ms as the longest dark at 200 rpm |
-| Low time between two pulses | wl-xarcade: at least 50 ms low. wl-xcon and wl-sync: only the spacing, at least 70 ms. No page says that the pump's filter itself needs 3 ms low before a new pulse can count |
 | Longest dark a reader still counts | wl-xarcade 300 ms; `T_fault` 500 ms; wl-sync 2.96 s. All lie between the longest healthy dark and 3.4 s |
 | "Possibly one dose more" | wl-xcon: since the last settled line. wl-sync: since the last recorded volume |
 | What the animal got | wl-xcon: the difference in `given` between two lines of one chain. wl-sync: between two lines with `queued=0` |
 | A missing dose | wl-xarcade reports "unknown". wl-xcon may book "not given" once it is proved |
-| Longest interval between lines | wl-xcon 1.0 s; wl-sync 1.0 s, at most 1.1 s |
-| Longest PRIME | wl-sync's page: up to 18.5 s. Specification: 18.4 s |
-| Largest reward | On wl-xcon's page only. wl-xarcade's page allows N up to 255 |
+
+These four are real differences in what each project counts or records. The reviewer found none that miscounts, because all "longest dark" limits lie between the longest healthy dark and the shortest fault dark, and `given` is an absolute total.
 
 **Open**
-- **The first word of the status line stays `JUICER`.** The package is now called wl-xreward; the owner will be asked whether the word changes.
+- **Light times, pacing and calibration of `q200` and `q250s50`.** Until they are agreed, both stay unused.
+- The 55 ms rule and late replies (7.2, wl-xarcade).
 - The limits after the weighing (wl-xcon).
 - A maximum delay and a running count for the sync box's staff doses at the chair rig (between wl-xcon and wl-sync).
 - The early end of a lost result (Stop, then Hello) hasn't been simulated; only the 90 s wait has.
 - All light times are to be measured on the first real board, before any animal.
+
+## 11. Changed since the three pages were agreed
+
+| Change, 2026-12-24 | Concerns |
+|---|---|
+| The status line begins with `XREWARD`, not `JUICER`; the longest line is 464 bytes | wl-xcon, wl-sync |
+| Only `q250` is supported | all |
+| New row: the dose after the rest that is also the last, 105-109 ms. Longest healthy dark 120 ms, not 110 | all |
+| PRIME and PURGE: at most 15.7 mL a press, not about 20 | all |
+| Keep both counts; the true effect of late replies | wl-xarcade |
+| Settled wording: at least 3.1 ms low between pulses; lines at most 1.1 s apart; at most 137 doses in one reward until the weighing | all |
