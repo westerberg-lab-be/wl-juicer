@@ -47,13 +47,13 @@ Line,References,Qty,Schematic value,Footprint,Placement,DNP,Manufacturer,MPN,Sup
 46,R4,1,4.02k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERA-3AEB4021V,DigiKey,P4.02KDBCT-ND,"U1's bottom, 0.1 % 25 ppm, one series with its top (Step 9o)"
 47,R5,1,6.98k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF6981V,DigiKey,P6.98KHCT-ND,1 %
 48,R6,1,4.02k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4021V,DigiKey,P4.02KHCT-ND,1 %
-49,R7 R8 R14 R20 R21 R42 R45 R47 R48 R49 R50 R54 R55 R56 R57 R60 R98 R99 R100 R101 R102 R103 R120 R204 R208 R214 R216 R217,28,100k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1003V,DigiKey,P100KHCT-ND,1 %
+49,R7 R8 R14 R20 R21 R42 R45 R47 R48 R49 R50 R54 R55 R56 R57 R60 R98 R99 R100 R101 R102 R103 R120 R204 R208 R214 R216 R217 R222,29,100k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1003V,DigiKey,P100KHCT-ND,1 %
 50,R9,1,3.36k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Vishay Dale,TNPW06033K36BEEA,DigiKey,541-TNPW06033K36BEEACT-ND,"R9; 0.1 % 25 ppm thin film, same series as R10 so the TCRs track. Panasonic ERA-3AEB3361V is not listed at DigiKey"
 51,R10,1,1.07k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Vishay Dale,TNPW06031K07BEEA,DigiKey,541-TNPW06031K07BEEACT-ND,"R10; 0.1 % 25 ppm, same series as R9"
 52,R11 R90 R97 R105 R219,5,47k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4702V,DigiKey,P47.0KHCT-ND,1 %
 53,R12 R95,2,10k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERA-3AEB103V,DigiKey,P10KDBCT-ND,"VBAT string, 0.1 % (part-selection §10.5)"
 54,R13,1,1M,Resistor_SMD:R_1206_3216Metric,PCBWay SMT,No,Bourns,CHV1206-FX-1004ELF,DigiKey,CHV1206-FX-1004ELFCT-ND,"R13, across C22 (the GND-CHASSIS bond): sees ~225 V for ms in an ESD event. CHV series REV. 03/21 p.1: 800 V max working, 1600 V overload; 500 V at 1 Mohm by sqrt(PR). Owner ruling at Task 11 sign-off; design-review BL-37"
-55,R15 R16 R24 R59 R88 R111 R112 R115 R116 R209 R210 R211,12,1k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1001V,DigiKey,P1.00KHCT-ND,1 %
+55,R15 R16 R24 R59 R88 R111 R112 R115 R116 R209 R210 R211 R221,13,1k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1001V,DigiKey,P1.00KHCT-ND,1 %
 56,R19,1,2.2k 1%,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF2201V,DigiKey,P2.20KHCT-ND,"R19, the reward receiver's pull-up, 1 %"
 57,R25 R86,2,1M,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1004V,DigiKey,P1.00MHCT-ND,1 %
 58,R43 R46,2,22k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF2202V,DigiKey,P22.0KHCT-ND,1 %

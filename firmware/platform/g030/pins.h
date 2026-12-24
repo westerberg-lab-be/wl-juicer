@@ -32,8 +32,9 @@
  *     stays the analog input it is at reset, with no pull, so it drives nothing into the 5 V
  *     domain and pulls nothing above VDD + 0.3 V (DS12991 Table 21 note 2).
  *
- * Pulls. The one internal pull is the gate tap's pull-down (PB14): an open trace into PB14 reads
- * LOW, closed (plan Task 14; Task 9 made the tap a +3V3 SN74LVC3G34 through 1 k, so PB14 never
+ * Pulls. The internal pulls are the request tap's pull-down (PA8, Step 9t fix round 3: the same
+ * buffer and 1 k, so the same limits; an open trace reads no request) and the gate tap's (PB14):
+ * an open trace into PB14 reads LOW, closed (plan Task 14; Task 9 made the tap a +3V3 SN74LVC3G34 through 1 k, so PB14 never
  * exceeds VDD and DS12991 Table 21 note 2 allows it; against 1 k an RPD of 25-55 k, Table 48,
  * holds a HIGH at >= 0.96 x (VDD - 0.1 V), above VIH = 0.7 VDD). The QUIET input is deferred
  * with the ABD05 and has no row. Every other input's idle level is set on the board (the float
@@ -84,6 +85,7 @@
     /* the inputs the tick reads */ \
     X(QUEUE_OVERFLOW_MCU,       B, 13, IN,     0, NONE,      NONE) /* pad 25, down-shifted */ \
     X(ARM_GATE_TAP_MCU,         B, 14, IN,     0, NONE,      DOWN) /* pad 26, +3V3 tap */ \
+    X(REQUEST_TAP_MCU,          A,  8, IN,     0, NONE,      DOWN) /* pad 28, +3V3 tap, not read yet */ \
     X(TUBE_RESET_N,             B, 15, IN,     0, NONE,      NONE) /* pad 27, 1 k from 10 k up */ \
     X(STEP_TAP_MCU,             D,  2, AF,     1, TIM3_ETR,  NONE) /* pad 40, +3V3 tap */ \
     /* the bench toggle (main-plan Step 9j): 1 k to TP_BENCH on TP1; WLJ_DEBUG builds only */ \

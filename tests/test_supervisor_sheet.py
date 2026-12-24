@@ -214,8 +214,8 @@ def test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures(graph, mc
 # reserved (hardware/part-selection.md section 10.3). Each is one unit of a +3V3 SN74LVC3G34
 # (TI SCES366L) on the sequencer sheet, then a 1k series resistor on this sheet.
 
-TAP_PADS = {"STEP_TAP_MCU": 40, "ARM_GATE_TAP_MCU": 26}
-TAP_SOURCES = {"STEP_TAP_MCU": "STEP", "ARM_GATE_TAP_MCU": "ARM_GATE_X"}
+TAP_PADS = {"STEP_TAP_MCU": 40, "ARM_GATE_TAP_MCU": 26, "REQUEST_TAP_MCU": 28}
+TAP_SOURCES = {"STEP_TAP_MCU": "STEP", "ARM_GATE_TAP_MCU": "ARM_GATE_X", "REQUEST_TAP_MCU": "REWARD_IN"}
 # Whether each logic symbol the tap could pass through inverts. A symbol not listed fails the
 # test rather than being guessed at.
 INVERTS = {"74xGxx:74LVC3G34": False, "74xx:74HC14": True, "74xx:74HCT04": True}
@@ -267,7 +267,9 @@ def inversions(graph, src, dst, limit=4):
 
 
 def test_the_taps_sit_on_the_pins_task_8_reserved(graph, mcu):
-    assert mcu_pin_of(graph, mcu, "STEP_TAP_MCU") in timer_external_clock_pins()
+    for net in ("STEP_TAP_MCU", "REQUEST_TAP_MCU"):          # each on a timer of its own: TIM3, TIM1
+        assert mcu_pin_of(graph, mcu, net) in timer_external_clock_pins()
+    assert PAD[28]["alternate_functions"]["AF2"] == "TIM1_CH1" and PAD[28]["five_volt_tolerant"]
     for net, pad in TAP_PADS.items():
         assert mcu_pin_of(graph, mcu, net) == pad, net
         # inputs, so ruling F-R18 does not bind them; still, the loader leaves both alone

@@ -950,6 +950,9 @@ PART_B_PLACES = [
     ("R219", ("U20", "7", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("C218", ("U30", "9", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("R220", ("U30", "9", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    # STEP 9t fix round 3 (R-L113): the request tap's 1k at U56's PA8, and REWARD_IN's 100k at U50.6
+    ("R221", ("U56", "28", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("R222", ("U50", "6", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
 ]
 BOND_PART_REGION = (160.0, 112.0, W - EDGE, H - EDGE)
 

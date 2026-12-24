@@ -165,7 +165,7 @@ assert len(CONTRACT_NETS) == 4
 #
 # PLAN 2026-11-07 TASK 9 adds STEP_TAP and ARM_GATE_TAP: the sequencer sheet's two +3V3
 # buffered taps of STEP and of the ARM gate's output ARM_GATE_X, each read here through a 1k
-# series resistor on the pin Task 8 reserved (_place_taps_in()). QUIET_TAP waits for the air
+# series resistor on the pin Task 8 reserved (_place_taps_in()). STEP 9t fix round 3 adds REQUEST_TAP, REWARD_IN's, the same way. QUIET_TAP waits for the air
 # sensor (deferred 2026-12-05).
 #
 # PLAN 2026-11-07 TASK 10 added CHASSIS for the status M8's shell; STEP 9o PART A removed it with
@@ -179,11 +179,11 @@ CONSUMES = {
     "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND", "QUIET",
     "PACK_A_SENSE", "PACK_B_SENSE",
-    "STEP_TAP", "ARM_GATE_TAP",
+    "STEP_TAP", "ARM_GATE_TAP", "REQUEST_TAP",
     "PRIME_RAW", "PURGE_RAW", "PWR_SW", "VCELL",
     "ARM",      # Step 9t: read by U54 unit 6 only, which returns QUEUE_CLR to the sequencer sheet
 }
-assert len(CONSUMES) == 19   # Step 9o: CHASSIS left with J12 (the status M8's shell)
+assert len(CONSUMES) == 20   # Step 9o: CHASSIS left with J12 (the status M8's shell)
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -933,6 +933,15 @@ def _place_taps_in(sch, refs):
     for k, tap in enumerate(("STEP_TAP", "ARM_GATE_TAP")):
         out[tap] = two_pin(sch, "Device", "R", "R", "1k", X_TAP_IN + k * SAT_DX,
                            Y_ROW_LEVEL_SHIFT, tap, f"{tap}_MCU", footprint=FOOTPRINT_R)
+    # STEP 9t fix round 3 (ruling R-L113): the request tap, REWARD_IN through the same buffer's third
+    # unit, by name in the late block so no reference moves. PA8 is TIM1_CH1 (AF2): external clock
+    # mode 1 counts its edges with the CPU stalled (RM0454 Rev 5 Sec.16.3.3).
+    ref = REQUEST_TAP_R
+    x = X_TAP_IN + 2 * SAT_DX
+    p = sch.place("Device", "R", ref, "1k", x, Y_ROW_LEVEL_SHIFT, footprint=FOOTPRINT_R)
+    sch.label("REQUEST_TAP", *pin_pos(x, Y_ROW_LEVEL_SHIFT, p["1"]))
+    sch.label("REQUEST_TAP_MCU", *pin_pos(x, Y_ROW_LEVEL_SHIFT, p["2"]))
+    out["REQUEST_TAP"] = ref
     refs["tap_series_r"] = out
 
 
@@ -947,6 +956,7 @@ FOOTPRINT_R2512 = "Resistor_SMD:R_2512_6332Metric"
 FOOTPRINT_C_0805 = "Capacitor_SMD:C_0805_2012Metric"
 STAT_TX_U, STAT_TX_R, STAT_TX_Q, STAT_TX_RG, STAT_PU_R = "U207", "R215", "Q202", "R216", "R217"
 STAT_TX_CB, STAT_TX_CS = "C212", "C213"
+REQUEST_TAP_R = "R221"               # Step 9t fix round 3 (_place_taps_in())
 STATUS_TX_VALUE = "HFBR-1414TZ"
 STATUS_TX_R_VALUE = "43R 1% 1W"      # the same drive as the witness (gen_juicer_interface.py)
 
@@ -1424,6 +1434,7 @@ _MCU_PIN_MAP = {
     # Table 106, so the boot loader leaves both at reset (analog, no pull).
     "40": "STEP_TAP_MCU",        # PD2, TIM3_ETR on AF1 (Table 16): external clock mode 2
     "26": "ARM_GATE_TAP_MCU",    # PB14, plain GPIO input; FT_f
+    "28": "REQUEST_TAP_MCU",     # PA8, TIM1_CH1 on AF2 (Table 13); Step 9t fix round 3, R-L113
     # PLAN 2026-11-07 TASK 10, on the pins Task 8 reserved. PA2 is a pad the boot loader
     # configures (USART2_TX, push-pull with pull-up; AN2606 Rev 71 Table 106): ruling F-R18's rule
     # does not bind it, because no idle level of a report line arms, announces or clears
@@ -1463,7 +1474,7 @@ def _place_mcu(sch, refs):
     precision measurement, so no separate filtered reference is spent on it).
 
     EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
-    PRESENT PHYSICAL PIN NUMBER -- 29 of 48 used since Step 9j (28 at firmware Task 10, 26 at Step 9e, 24
+    PRESENT PHYSICAL PIN NUMBER -- 30 of 48 used since Step 9t (29 at Step 9j, 28 at firmware Task 10, 26 at Step 9e, 24
     before; the SWD pair included), the rest no_connect()'d. PADS 33/34, CORRECTED AT PLAN 2026-11-07 TASK 8: they are "PA11 [PA9]"
     and "PA12 [PA10]" in DS12991 Rev 6 Table 12 (p.34) -- PA11 and PA12 at reset, and PA9/
     PA10 only once SYSCFG_CFGR1.PA11_RMP/PA12_RMP is set (note 4; RM0454 Rev 5 Sec.7.1.1,
