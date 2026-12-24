@@ -1,5 +1,5 @@
 schema: 1
-slug: wl-juicer
+slug: wl-xreward
 class: device
 lifecycle: active
 status:
@@ -119,7 +119,7 @@ status:
     designators as a checked map, and read Toshiba's Sep 2026 TLP291(SE data sheet: no
     figure the design relies on changed. Its fix round (R-L69) holds the released witness
     line to 43 uA of leakage at 66 C, the kiosk's budget, measured on every board, because no
-    data-sheet row closes it (an open cross-repo risk with wl-touchtrain; about 18 uA on
+    data-sheet row closes it (an open cross-repo risk with wl-xarcade; about 18 uA on
     the vendors' reference curves). Step 9g
     (ruling R-L63) hardened the battery path against what a power-path verification found:
     Q1 is soft-started through an RC on its gate (switch-on inrush about 1.3 A, was 58-85 A;
@@ -299,7 +299,7 @@ status:
     is wrong, and predates Step 9e), then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
     complete -- output codec (M1), staircase estimator (M2), the decode-to-fit
-    seam (M2a, wl_juicer/mass_session.py) and 2 g of valid headroom below zero
+    seam (M2a, wl_xreward/mass_session.py) and 2 g of valid headroom below zero
     (M2b), all pure stdlib, so nothing joins third_party for them. M2b closed the
     gap M2a's review found: a correct reading at zero delivered goes negative from
     the module's own required dither, and the encoding had no value for it. The
@@ -315,23 +315,23 @@ status:
     docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md, of which
     only Track M-1's software exists.
 visibility: public
-remote: https://github.com/westerberg-lab-be/wl-juicer.git
+remote: https://github.com/westerberg-lab-be/wl-xreward.git
 
 summary: >-
-  Pump-based reward system, controlled over an optical fiber (a BNC input until Step 9o). Same class as wl-shook
-  and wl-sync, so wl-shook's spec-to-schematic-to-board playbook applies. Driven
+  Pump-based reward system, controlled over an optical fiber (a BNC input until Step 9o). Same class as wl-xtilt
+  and wl-sync, so wl-xtilt's spec-to-schematic-to-board playbook applies. Driven
   by wl-exptasks' tasks, which reach it through the sync box's GPIO rather
   than directly.
 
 # Nothing this package produces runs on a lab host: it is a board whose schematic
-# and PCB are generated from Python, same as wl-shook. Its toolchain is what
+# and PCB are generated from Python, same as wl-xtilt. Its toolchain is what
 # needs a machine.
 runs_on: []
 builds_on: [dws]
 
 # No requires edge: the fiber control line to wl-sync is a physical contract,
 # not a software artifact, and belongs in an interface note of the kind
-# wl-shook keeps (docs/wl-sync-interface-note.md) -- not in requires or
+# wl-xtilt keeps (docs/wl-sync-interface-note.md) -- not in requires or
 # publishes.
 third_party:
   - name: kicad
@@ -343,8 +343,8 @@ third_party:
       The floor is 10 because the vendored generators emit the modern
       (property ...) form rather than legacy fp_text.
   - name: python
-    constraint: ">=3.11"
-    why: The floor wl-sync declares; matching it keeps one floor in the lab, not two.
+    constraint: ">=3.13"
+    why: The lab's one tested version (wl-orchestrator learnings/python-version.md, 2026-12-20).
   - name: pytest
     constraint: ">=8.0"
     where: dws
@@ -433,7 +433,7 @@ third_party:
     why: >-
       Builds the supervisor's C policy core for the host (make -C firmware host,
       as cc), which tests/test_c_core_pure.py loads with ctypes and holds to the
-      Python oracle, wl_juicer/supervisor.py, on every vector of
+      Python oracle, wl_xreward/supervisor.py, on every vector of
       tests/policy_vectors.py (firmware plan 2026-11-07 Task 11), and which
       tests/test_c_core_tick.py replays every scenario through tick by tick
       (Task 12). Any C11
@@ -498,7 +498,7 @@ learnings:
       they checked, grouped by how each check failed, and what to do before
       changing the witness, its tests or the reachability check.
   - at: docs/learnings.md
-    topics: [checks, testing, firmware, spice, datasheets, pcb, kicad, tools]
+    topics: [checks, testing, pcb, kicad, provenance]
     what: >-
       Lessons beyond the witness: a skipped test reads as a pass (the flash
       path must test the image it ships); a doc saying a check was fixed is not
