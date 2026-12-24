@@ -37,7 +37,7 @@ def sheet(title,mat):
     f=plt.figure(figsize=(16.5,11.7),facecolor="white");f.text(.03,.97,title,fontsize=16,weight="bold",color=IN);f.text(.03,.955,mat,fontsize=9,color=GR,va="top",linespacing=1.3);return f
 def ax(f,r,t,xl,yl):
     a=f.add_axes(r);a.set_aspect("equal");a.set_xlim(*xl);a.set_ylim(*yl);a.axis("off");a.set_title(t,fontsize=10.5,color=IN,loc="left");return a
-GEN="Dimensions in mm. General tolerance ISO 2768-m. First angle. Break edges 0.2 max.\nThe STEP file is the shape; this sheet gives the tolerances. DRAFT: check the tongue on the first pump head before ordering more than one."
+GEN="Dimensions in mm. General tolerance ISO 2768-m. First angle. Break edges 0.2 max.\nThe STEP file is the shape; this sheet gives the tolerances. DRAFT: ORDER NOTHING before the slot of the first pump head is measured; the adapter only after the test rod fits."
 if __name__=="__main__":
     pdf=PdfPages("shaft-parts.pdf")
     # 1 adapter
@@ -106,6 +106,6 @@ if __name__=="__main__":
       "Order: rod in from the disc's side; then the second bearing in the motor's place, 4 screws M4 x 16.\nIt keeps the rod from sliding out of the slot (0.5 mm of play). Disc on the flats, M4 x 10, large washer.\n"
       "The plate stands at the table's edge, so that the disc hangs free in front of it.\n\n"
       "How to measure and what the results mean: lever-test.pdf.\n\n"
-      "Highest start:  below 0.09 N·m something is wrong;  up to 0.30 keep the design;  0.30-0.38 longer ramp, then 4.2 A;\n0.38-0.48 also another pack;  above 0.48 stop before the board is ordered.\n"
+      "Highest start:  below 0.09 N·m something is wrong;  up to 0.30 keep the design;  0.30-0.38 longer ramp, then 4.2 A;\n0.38-0.48 stop and ask;  above 0.48 stop before the board is ordered.\n"
       "Highest slow turning:  up to 0.22 keep;  0.22-0.28 run at 3.0 A;  above 0.28 stop.",fontsize=9,color=IN,va="top",linespacing=1.4)
     pdf.savefig(f);f.savefig("cad/test_set.png",dpi=95);plt.close(f);pdf.close()

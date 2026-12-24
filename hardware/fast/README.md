@@ -12,7 +12,8 @@ Needs Python with numpy and numba.
 | `heat.py` | Temperatures of pass transistors and bracket | 3.6 | 1 s |
 | `torque.py` | Largest torque the drive carries | 3.5 | 23 s |
 | `timing.py` | Light and dark times, longest motor-on time, chair-rig pacing | 6 | 54 s |
-| `longest_dark.py` | Longest dark with the safety net; time for 3 to 153 doses | 6 | 4 s |
+| `longest_dark.py` | Longest dark with the safety net, also for a reward that ends right after the rest; time for 3 to 153 doses | 6 | 4 s |
+| `kiosk_presets.py` | Why only `q250` is allowed: false stalls and refused doses at the other presets. Late replies of the kiosk | interface 1, 7.2; 4.1.1 | 40 s |
 | `kiosk_rules.py` | Counting rules of the kiosk against five faults | interface 7.2 | 10 s |
 | `settle_chair.py` | Settling rule at the chair rig (rule C is the agreed one) | interface 6 | 7 s |
 | `settle_kiosk.py` | The same at the kiosk; `settle_kiosk_out.txt` is the full run | interface 6 | 2 s |
@@ -52,7 +53,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 | `shaft_drawings.py` → `shaft-parts.pdf` | The drawings of these parts. Needs cadquery | 13 s |
 | **`lever-test.pdf`** | **The measuring guide:** slot and starting force. Printed from `lever-test.html` with a browser | - |
 
-**Don't order from these drawings before the slot of the first pump head is measured.**
+**Order nothing from these drawings before the slot of the first pump head is measured; the adapter only after the test rod fits.**
 
 ## `placement/`: does the board hold?
 | File | What | Time |
