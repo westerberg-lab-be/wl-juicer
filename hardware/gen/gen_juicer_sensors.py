@@ -1124,6 +1124,7 @@ FOOTPRINT_MICROFIT_2X2 = "Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3
 FOOTPRINT_MICROFIT_1X3 = "Connector_Molex:Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical"
 PANEL_PB_VALUE = {"PRIME": "PRIME panel switch (momentary, forward)",
                   "PURGE": "PURGE panel switch (momentary, reverse)"}
+PANEL_PURGE_LATCH_VALUE = "PURGE panel switch (stays in, reverse)"
 PANEL_SERIES_R, PANEL_FILTER_C = "470", "1nF"
 PANEL_VCELL_R, PWR_SW_PULLUP = "10k", "100k"
 
@@ -1145,6 +1146,11 @@ def _place_panel_leads(sch, refs):
     The 1 nF makes PURGE_RAW release over ~10 us, slower than the 500 ns the SN74HC74 asks of its
     inputs. U38's /SD is level-sensitive and idempotent: extra assertions while it releases set a
     flip-flop that is already set, and its /R (PARK) stays HIGH until the rotor parks, long after.
+
+    ONE-PRESS PURGE (Step 9v; the owner, 2026-12-24). SW10 is a push-button that stays in, wired
+    across SW9 at SW9's own terminals, so J13 still takes one lead per way and nothing on the board
+    changes. The head runs in reverse until the MCU's 120 s limit stops it (Step 9u) or a second
+    press lets SW10 out. PURGE only: a PRIME left alone could pump 20 mL out of the spout.
 
     POWER. SW1 (power sheet) is a panel toggle on J14: pin 1 GND (the ON throw), pin 2 PWR_SW
     (the common), pin 3 VCELL_SW (the OFF throw). GND and VCELL are not neighbours.
@@ -1211,6 +1217,16 @@ def _place_panel_leads(sch, refs):
                              "VCELL_SW", footprint=FOOTPRINT_R)
     out["pullup_r"] = two_pin(sch, "Device", "R", "R", PWR_SW_PULLUP, x, y + 2 * SAT_DY, "VCELL",
                               "PWR_SW", footprint=FOOTPRINT_R)
+
+    # Step 9v: the last symbol placed, so no reference moves. Off-board: not in the netlist.
+    latch = sch.next_ref("SW")
+    x, row = X_STATUS + 2 * SAT_DX, y + 3 * SAT_DY
+    sp = _place_off_board(sch, "Switch", "SW_Push", latch, PANEL_PURGE_LATCH_VALUE, x, row,
+                          extra_props={"Description": "On the panel, across SW9 at SW9's own terminals: "
+                                                      "press once to run, again to stop"})
+    sch.label("PURGE_PNL", *pin_pos(x, row, sp["1"]))
+    sch.label("GND", *pin_pos(x, row, sp["2"]))
+    out["purge_latch"] = latch
     refs["panel_leads"] = out
 
 
@@ -1839,7 +1855,8 @@ def _place_annotations(sch):
         "  gate-sample-to-kick, kick-to-kick and deliberate-hang rows on a logic analyser. 1k, not 100R:",
         "  a probe slip to GND must stay under DS12991 Table 19's 15 mA. BOTH LOOPS MUST BE REACHABLE",
         "  WITH A GRABBER ON THE ASSEMBLED BOARD (main plan Task 12). An earthed probe ground earths GND.",
-        "PANEL LEADS (main plan Task 12 fix round 1): J13 carries PRIME (SW8) and PURGE (SW9), in parallel",
+        "PANEL LEADS (main plan Task 12 fix round 1): J13 carries PRIME (SW8) and PURGE (SW9, and SW10, which",
+        "  stays in and is wired across SW9 at the switch, Step 9v), in parallel",
         "  with SW4/SW5; J14 carries the power toggle SW1. Contacts and leads are GND- and VCELL-referenced",
         "  and the panel is CHASSIS: INSULATE EVERY TERMINAL. 100k PWR_SW -> VCELL turns the box OFF if a",
         "  power lead is cut; 10k in the VCELL lead keeps a short to GND at 0.85 mA. Twist each pair.",

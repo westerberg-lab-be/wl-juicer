@@ -833,15 +833,15 @@ def test_the_off_board_parts_are_the_packs_feedthroughs_and_panel_switches():
     """`kicad-cli sch export netlist` leaves out every symbol marked `on_board no`, so the
     netlist cannot see them and the agreement test below has to set them aside. They are
     exactly the two NP-F packs and the four battery-entry feedthrough capacitors, one per
-    pack conductor, and since Task 12 fix round 1 the three panel switches SW1, SW8 and SW9,
-    whose leads land on J13 and J14 (spec Sec.7.3: "Two NP-F L-series 2S packs"; "Each pack conductor enters
-    through its own feedthrough capacitor ... CTS Tusonix 4400-093LF"). A tenth part marked
+    pack conductor, and since Task 12 fix round 1 the panel switches SW1, SW8 and SW9 (and SW10,
+    across SW9, since Step 9v), whose leads land on J13 and J14 (spec Sec.7.3: "Two NP-F L-series 2S packs"; "Each pack conductor enters
+    through its own feedthrough capacitor ... CTS Tusonix 4400-093LF"). An eleventh part marked
     off the board would vanish from the netlist checks; this names it. Only those spec facts
     are asserted -- the part-number prefixes and the counts -- not the sheets' full Value
     strings, which would be the artifact checking itself."""
     values = list(_off_board().values())
-    assert len(values) == 9, values
-    assert sum("panel" in v for v in values) == 3, values
+    assert len(values) == 10, values
+    assert sum("panel" in v for v in values) == 4, values
     assert sum(v.startswith("4400-093LF") for v in values) == 4, values
     assert sum(v.startswith("NP-F") for v in values) == 2, values
 

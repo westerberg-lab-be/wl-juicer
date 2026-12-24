@@ -1728,11 +1728,18 @@ contacts need more than that to stay clean, so every contact in these paths is g
 | Ref | Part | DigiKey | Figures read, and where |
 |---|---|---|---|
 | SW8 PRIME, SW9 PURGE | **APEM ISR3SAD200** | 679-1094-ND, Active, 8,167, US$11.19 | IS series sheet (SHA-256 `8db1258d…`): momentary, function 3 (NO); contacts silver, gold plated; case, bushing and actuator plastic; IP67 at the panel; panel cut-out **Ø13.60 mm with a flat, 12.90 mm across it**, panel 1.5–4 mm (p.2, "Mounting standard bezel"; the sheet calls the series "threaded bushing Ø 12 mm", which is not the hole); 1,000 Vrms; 1,000,000 cycles at low level; −40 to 85 °C |
+| SW10 PURGE, stays in (Step 9v, 2026-12-24) | **APEM IPR1SAD2** | 679-1099-ND, Active, 2,053, €15.81 at 1 (2026-12-24) | IP series latching sheet (SHA-256 `72156a19…`), function 1 (OFF–ON): contacts silver, gold plated; case thermoplastic, actuator polyamide, **bushing and bezel painted zinc**; IP67 at the panel; the same cut-out, Ø13.60 mm with a 12.90 mm flat, panel 1.5–5.5 mm, 19.1 mm behind it; 1,000 Vrms terminals to frame; 200,000 cycles at low level; −40 to 85 °C; travel 2.5 ± 0.3 mm, the actuator 2.0 mm proud when out |
 | SW1 power | **E-Switch 100SP1T1B1M1REH** | EG2351-ND, Active, 1,077, US$4.55 | 100 series sheet (SHA-256 `2e9a5cc9…`): SP1 is SPDT On-None-On; R, gold, 0.4 VA at 20 V maximum; solder lugs, epoxy seal, hardware included; 1,000 V RMS; −40 to 85 °C |
 | J13 | **Molex 0430450413**, Micro-Fit 3.0 2 × 2 | WM2649-ND, Active, 6,676, US$1.72 | gold, vertical |
 | J14 | **Molex 0436500316**, Micro-Fit 3.0 1 × 3 | WM1923-ND, Active, 5,590, US$1.47 | gold, vertical |
 | Plugs | Molex 0430250400 (J13), 0436450300 (J14), contacts 0430300008 × 7 (gold, 20–24 AWG) | WM1784-ND, WM1846-ND, WM2773-ND | US$0.42, US$0.42, US$0.29 each |
 
+- **SW10: why this one.** APEM's IS family (SW8, SW9) has no latching version: its sheet lists function 3, momentary, only. The IP family is the same size and hole and has one.
+  - **DigiKey's data-sheet link for IPR1SAD2 opens the momentary IP sheet,** which does not list function 1. The latching sheet is APEM's own: `pusbutton-switches-serie-IP latch.pdf` on apem.com. APEM's older catalogue says
+    of the same series "Actuator remains in the low position when ON".
+  - **All-plastic alternative:** APEM IZPP1F462 (IZ series, polyamide bushing, red, 16 mm): €61.36, 72 in stock. Not taken: four times the price, and a different hole.
+  - **A red one:** IPR1SAD6, the same switch, €28.89, 439 in stock. It is the choice if the owner wants the colour to tell the two `PURGE` buttons apart.
+  - E-Switch PVA6L: gold flash only, a metal housing, 100,000 cycles. Not taken.
 - **SW1's contact sequence is not stated** (design-review BL-38). Its throws go to GND and VCELL. The
   100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is
   "NONE". Break before make is therefore an inference. It does not matter: if the contacts bridge, the

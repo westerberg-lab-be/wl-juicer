@@ -137,7 +137,7 @@ def test_every_on_board_part_is_assembled_with_an_mpn_and_has_a_land(rows, symbo
 
 def test_the_off_board_symbols_are_bought_separately(rows):
     by_ref = _by_ref(rows)
-    for ref in ("BT1", "BT2", "FL1", "FL2", "FL3", "FL4", "SW1", "SW8", "SW9"):
+    for ref in ("BT1", "BT2", "FL1", "FL2", "FL3", "FL4", "SW1", "SW8", "SW9", "SW10"):
         assert by_ref[ref]["Placement"] == "Off-board", ref
     assert by_ref["FL1"]["MPN"] == "4400-093LF"
 
@@ -162,6 +162,7 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("Q1", "Q2", "Q5"), "SIRA01DP-T1-GE3"),              # R-L67
     (("SW1",), "100SP1T1B1M1REH"),                        # panel toggle, gold (2026-12-12)
     (("SW8", "SW9"), "ISR3SAD200"),                       # panel PRIME, PURGE
+    (("SW10",), "IPR1SAD2"),                              # PURGE, stays in (Step 9v)
     (("J13",), "0430450413"), (("J14",), "0436500316"),   # gold Micro-Fit, one finish
     (("Y1",), "ABL-11.0592MHZ-B2"),                       # 675 Hz step clock (Step 9n)
     (("D1",), "PTVS5V0S1UR,115"),                         # R-L79
@@ -432,3 +433,11 @@ def test_step_9t_cost_is_the_lines_own_prices():
     fet = float(re.search(r"`Q203`.*AO3400A.*€([\d.]+) \|", text)[1])
     added = int((gate + fet + sum(n * unit(m) for m, n in lines.items())) * 100 + 0.5 + 1e-6) / 100
     assert f"+€{added:.2f}, to €{641.50 + added:.2f} priced" in text, (added, 641.50 + added)
+
+
+def test_step_9v_cost_is_the_button_on_top_of_step_9t():
+    """The stay-in PURGE button (the owner, 2026-12-24), at the price in procurement-check section 14."""
+    text = (Path(__file__).parent.parent / "hardware" / "procurement-check.md").read_text()
+    before = float(re.search(r"\+€1\.19, to €([\d.]+) priced", text)[1])
+    button = float(re.search(r"`SW10`.*IPR1SAD2.*€([\d.]+) \|", text)[1])
+    assert f"+€{button:.2f}, to €{before + button:.2f} priced" in text, (before, button)
