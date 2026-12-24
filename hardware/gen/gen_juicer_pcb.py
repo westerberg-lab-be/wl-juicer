@@ -944,8 +944,8 @@ PART_B_PLACES = [
     # STEP 9t fix round 2 (R-L111): the request hold-off. U209 (SN74LVC1G08, SOT-23-5) where the routing
     # agent found room; its 100 nF at pin 5; U20 unit 2's timing R and C at U20; the dose start's R and
     # C at U30's input. Nothing moved.
-    ("U209", (86.75, 94.0, 90.0)),
-    ("C217", ("U209", "5", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("U209", (86.75, 94.0, 270.0)),
+    ("C217", (89.95, 95.138, 0.0)),                    # its 100 nF, 1.5 mm from pin 5
     ("C216", ("U20", "7", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("R219", ("U20", "7", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("C218", ("U30", "9", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),

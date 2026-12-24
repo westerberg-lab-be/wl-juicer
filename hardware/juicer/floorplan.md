@@ -1061,7 +1061,7 @@ number. The cost is a longer HOLD trace to the motor corner.
     keep it off STEP_CLK and the motor's phase tracks, since a glitch on it empties the queue.
     **Fix round 1:** `U20.2` moves from `REWARD_EDGE_N` to `REWARD_EDGE_P` (`U16.13`, `U19`), and `U16.4` is left
     unconnected, so the old track between `U16.4` and `U20.2` goes.
-    **Fix round 2** adds six parts and moves none: `U209` (86.75, 94, 90°) with `C217`, `R219` and `C216`, `R220` and `C218`
+    **Fix round 2** adds six parts and moves none: `U209` (86.75, 94, 270°) with `C217`, `R219` and `C216`, `R220` and `C218`
     (`STEP_9T_REGION` in `gen_juicer_pcb.py`). `U16.4` is used again (`REQ_BUSY_N`, to `U8.6`), and `U20.2` and `U19.13` read
     `U209`'s output `REWARD_COUNT_P`. Keep `DOSE_START_RC`, `REQ_WAIT_RC` and `REQ_WAIT_RCB` short and away from STEP_CLK and the phase tracks.
 13. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.

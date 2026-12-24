@@ -14884,7 +14884,7 @@
 	(footprint "Capacitor_SMD:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "e95949a5-00aa-590c-a2a4-d670f71d76ea")
-		(at 90.575 92.862)
+		(at 89.95 95.138)
 		(property "Reference" "C217"
 			(at 0.0 -1.5300000000000011 0)
 			(layer "F.SilkS")
@@ -70696,29 +70696,29 @@
 	(footprint "Package_TO_SOT_SMD:SOT-23-5"
 		(layer "F.Cu")
 		(uuid "9db65527-9a79-56b7-918e-44caf7803a5b")
-		(at 86.75 94.0 90.0)
+		(at 86.75 94.0 270.0)
 		(property "Reference" "U209"
-			(at 2.8499999999999943 0.0 90)
+			(at -2.8499999999999943 -0.0 270)
 			(layer "F.SilkS")
 			(uuid "35f7b8b0-ecb9-534a-9b3b-ca3ff925a528")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
 		)
 		(property "Value" "SN74LVC1G08DBVR"
-			(at 0 0 90)
+			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "1d2a181b-ecb8-57aa-961e-1d9d5967e773")
 			(effects (font (size 0.9 0.9) (thickness 0.15)))
 		)
 		(property "Datasheet" ""
-			(at 0 0 90)
+			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "ee820939-60db-5e3e-8ecd-08af3e41f2c5")
 			(effects (font (size 1 1) (thickness 0.15)))
 		)
 		(property "Description" ""
-			(at 0 0 90)
+			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "ae08d128-57f0-55cc-a012-4d96c3388c02")
@@ -70993,7 +70993,7 @@
 		(uuid "48544c41-1a35-5188-ab66-e4cda81c339d")
 	)
 (fp_text user "${REFERENCE}"
-		(at 0 0 180)
+		(at 0 0)
 		(layer "F.Fab")
 		(effects
 			(font
@@ -71004,7 +71004,7 @@
 		(uuid "6e06adb2-d5ea-5db2-84bc-c5418eb9b82e")
 	)
 (pad "1" smd roundrect
-		(at -1.1375 -0.95 90)
+		(at -1.1375 -0.95 270)
 		(size 1.325 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
@@ -71012,7 +71012,7 @@
 		(uuid "577e9ab3-1bb1-56a9-8dc2-cf0932e9c302")
 	)
 (pad "2" smd roundrect
-		(at -1.1375 0 90)
+		(at -1.1375 0 270)
 		(size 1.325 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
@@ -71020,7 +71020,7 @@
 		(uuid "b051625d-85a7-5ac3-8054-6c7df0665326")
 	)
 (pad "3" smd roundrect
-		(at -1.1375 0.95 90)
+		(at -1.1375 0.95 270)
 		(size 1.325 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
@@ -71028,7 +71028,7 @@
 		(uuid "31917871-f894-5112-b29c-dead62cc0152")
 	)
 (pad "4" smd roundrect
-		(at 1.1375 0.95 90)
+		(at 1.1375 0.95 270)
 		(size 1.325 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
@@ -71036,7 +71036,7 @@
 		(uuid "8cc6ecc9-eaba-5b93-b87f-b08f06bb5c08")
 	)
 (pad "5" smd roundrect
-		(at 1.1375 -0.95 90)
+		(at 1.1375 -0.95 270)
 		(size 1.325 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
