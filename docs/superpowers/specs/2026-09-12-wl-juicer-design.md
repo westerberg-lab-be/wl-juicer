@@ -1018,7 +1018,7 @@ the MCU does reaches `REWARD_IN`. TIM1 counts its rising edges in hardware, as T
 - **The cut is never driven in a healthy box** (the same tests, and the board model's): not by a reset, a flash write, a DIP change, a late tick or a press. PB5 is not among the pins the boot loader drives, so `R223` holds it off there too.
 - **Not measured.** §12 has the rows. RM0454 does not say in one sentence that TIM1 counts through a flash write's CPU stall.
 
-**A limit on `PRIME` and `PURGE`** (the owner, 2026-12-24: "Yes, with a generous limit"; Step 9u). **The figure below is Step 9u's proposal, for the owner to see before it is final.**
+**A limit on `PRIME` and `PURGE`** (the owner, 2026-12-24: "Yes, with a generous limit"; Step 9u). **The figure below was decided by the owner on 2026-12-24 ("2 minutes is fine").**
 A press that runs for **81 000 steps, 120 s at 675 steps/s, 20.25 mL at 50 µL a revolution,** has the motor's current cut, and the status line says `why=prime`.
 
 - **Where the figure comes from.** The longest normal fill is §12's session prime, 5 to 10 mL (up to two volumes of §8's 5.0 mL line): 59.3 s for 10 mL. The limit is twice that.
@@ -4035,7 +4035,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 - **`why=limit`: the box has given, or tried to give, a dose nobody asked for** (Step 9u, §3.1). It is a hardware fault. Switch the box off, take the
   animal's spout away, and do not use the box until it has been repaired. Switching it on again gives it another try, not a repair.
   *(For the owner to confirm: design-review, "Changes since sign-off, Step 9p".)*
-- **`why=prime`: `PRIME` or `PURGE` has run for 120 s, and the pump has been stopped** (Step 9u, §3.1; the time is for the owner to confirm). If a button is held on purpose, let go for a second and press again; end
+- **`why=prime`: `PRIME` or `PURGE` has run for 120 s, and the pump has been stopped** (Step 9u, §3.1; the time decided by the owner, 2026-12-24). If a button is held on purpose, let go for a second and press again; end
   with a `PRIME`. **If nobody is pressing, a button or its lead is stuck:** switch the box off, take the spout away, and do not use the box until it has been repaired.
 - **Doses held when a session ends: no longer possible on this board** (Step 9t). Step 9r's rule was: if a
   session ends with the box disarmed, switch it off for at least 10 s before the next `PRIME`, or the held

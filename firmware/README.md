@@ -271,7 +271,7 @@ the box disarmed and no button pressed. Parent spec §3.1 has the rule, what sti
 - **To release it, switch the box off and on.** An MCU reset does not (`platform/g030/kept.c`: two words of SRAM that the start-up leaves alone). It is a hardware fault: find it first (design-review BL-46 lists the nets).
 - **`wlj_read_raw` must read STEP, then the requests, then the gate.** In any other order a healthy box can be stopped.
 - The action is one function, `stop_the_motor` in `core/wlj_tick.c`: `ARM_SW` LOW, and `MOTOR_CUT_MCU` (PB5) HIGH, which takes the motor's current away. `wlj_safe_outputs` keeps the cut if the kept words ask for it, so a fault handler or a refused start does not let the motor go.
-- **`why=prime`** (`press_limit_step`): a `PRIME` or `PURGE` of 81 000 steps (120 s, 20.25 mL; proposed, the owner is to confirm) is cut until it is let go, 100 ms with no STEP. `tests/test_prime_limit.py`.
+- **`why=prime`** (`press_limit_step`): a `PRIME` or `PURGE` of 81 000 steps (120 s, 20.25 mL; decided by the owner, 2026-12-24) is cut until it is let go, 100 ms with no STEP. `tests/test_prime_limit.py`.
 - Tests: `tests/test_dose_limit.py`, the placed netlist's queue closed through the real tick.
 
 ## The battery rule
