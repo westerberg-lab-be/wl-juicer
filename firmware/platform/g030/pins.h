@@ -83,7 +83,7 @@
     X(QUEUE_OVERFLOW_CLR_N_MCU, B,  2, OUT,    0, NONE,      NONE) /* pad 21 */ \
     X(CFG_PULSE_MCU,            B, 12, OUT,    0, NONE,      NONE) /* pad 24, F-R18 */ \
     /* the motor cut-off: HIGH shorts VREF (Q203), so no phase current; R223 holds it LOW until driven */ \
-    X(MOTOR_CUT_MCU,            B,  5, OUT,    0, NONE,      NONE) /* pad 44, not driven yet (Step 9u) */ \
+    X(MOTOR_CUT_MCU,            B,  5, OUT,    0, NONE,      NONE) /* pad 44 */ \
     /* the inputs the tick reads */ \
     X(QUEUE_OVERFLOW_MCU,       B, 13, IN,     0, NONE,      NONE) /* pad 25, down-shifted */ \
     X(ARM_GATE_TAP_MCU,         B, 14, IN,     0, NONE,      DOWN) /* pad 26, +3V3 tap */ \

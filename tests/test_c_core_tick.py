@@ -42,6 +42,7 @@ from tests.ccore import (
     CTick,
     LimitC,
     LimitInC,
+    PressC,
     OutC,
     OverflowC,
     RawC,
@@ -143,7 +144,7 @@ def test_the_fingerprint_inputs_replay_and_reach_arming(fingerprint_doc):
             "a_window_of_exactly_100_rested_samples",
             "tube_button_held_2600_ms_across_the_ms_wrap"} <= set(names)
     assert len(set(names) & set(SCENARIOS)) >= 50
-    arming = [r for r in runs if any(v["arm_sw_mcu"] for _, v in r["arm"])]
+    arming = [r for r in runs if any(v.get("arm_sw_mcu") for _, v in r["arm"])]
     assert len(arming) > len(runs) // 2
     assert sum(1 for r in arming if r["name"].startswith("random(")) >= 3
     assert FINGERPRINT_INPUTS.stat().st_size > 0
@@ -164,11 +165,12 @@ def test_the_fingerprint_inputs_arm_and_announce_the_same_through_the_c(core, fi
         arm, cfg = [], []
         for entry in ticks:
             if isinstance(entry, McuReset):
-                c.init(entry.now_ms, entry.stored_revs, cal)
+                c.init(entry.now_ms, entry.stored_revs, cal, entry.kept)
                 continue
             core.wlj_tick(c.state, ctypes.byref(to_c_raw(entry[1])), entry[0],
                           ctypes.byref(build_c), ctypes.byref(c.out))
-            arm.append({"arm_sw_mcu": bool(c.out.arm_sw_mcu)})
+            arm.append({"arm_sw_mcu": bool(c.out.arm_sw_mcu),
+                        "motor_cut_mcu": bool(c.out.motor_cut_mcu)})
             cfg.append({"cfg_pulse_mcu": bool(c.out.cfg_pulse_mcu)})
         assert (change_list(arm), change_list(cfg)) == want[name], name
         seen.append(name)
@@ -206,7 +208,7 @@ def _events(v):
     seen = set()
     for e in v.ticks:
         if isinstance(e, McuReset):
-            s = SupervisorState.at_power_up(e.now_ms, e.stored_revs, v.vrefint_cal)
+            s = SupervisorState.at_power_up(e.now_ms, e.stored_revs, v.vrefint_cal, e.kept)
             continue
         now, raw = e
         s, _ = supervisor_tick(s, raw, now, v.build)
@@ -297,7 +299,7 @@ def test_a_line_the_formatter_refuses_is_no_line_and_keeps_seq_and_the_reasons(c
     got = c.tick(raw, 0, bad)
     assert c.out.report_len == 0
     assert got["report"] is None
-    assert (got["arm_sw_mcu"], got["cfg_pulse_mcu"], got["overflow_clr_mcu"]) == (0, 0, 0)
+    assert (got["arm_sw_mcu"], got["cfg_pulse_mcu"], got["overflow_clr_mcu"], got["motor_cut_mcu"]) == (0,) * 4
     got = c.tick(good_raw(), 1, to_c_build(BuildInfo(0, "0.0.0-test")))
     line = got["report"].decode("ascii")
     assert line.startswith("JUICER seq=0 armed=0 why=float,battery ")
@@ -370,8 +372,8 @@ def assert_chunks_agree(core, group, chunks):
         build_c = to_c_build(v.build)
         for entry in v.ticks:
             if isinstance(entry, McuReset):
-                ref.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
-                split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+                ref.init(entry.now_ms, entry.stored_revs, v.vrefint_cal, entry.kept)
+                split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal, entry.kept)
                 continue
             now_ms, raw = entry
             want = ref.tick(raw, now_ms, build_c)["report"]
@@ -404,7 +406,8 @@ def test_the_line_is_the_same_at_every_chunk_size_from_1_to_the_cap(core, group)
     assert_chunks_agree(core, group, range(1, REPORT_MAX_LEN + 1))
 
 
-PIN_FIELDS = ("arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs")
+PIN_FIELDS = ("arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "motor_cut_mcu", "kept",
+              "persist_revs")
 
 
 def why_of(line: bytes) -> int:
@@ -424,7 +427,7 @@ def run_split(core, v, report):
     expected = iter(v.expected)
     for index, entry in enumerate(v.ticks):
         if isinstance(entry, McuReset):
-            split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+            split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal, entry.kept)
             c_lines.append(None)                      # nothing carries across a reset
             python_lines.append(None)
             continue
@@ -512,7 +515,7 @@ def test_the_policy_half_s_pins_and_persist_do_not_depend_on_the_report_half(cor
     only in part (wlj_tick.c, status_line).
 
     In the platform's flow, at WLJ_REPORT_CHUNK bytes a pass a line is formatted and freed in
-    ceil(228 / chunk) + 1 passes (the longest line, LONGEST_LINE_LEN; the cap, 256, would take
+    ceil(234 / chunk) + 1 passes (the longest line, LONGEST_LINE_LEN; the cap, 256, would take
     53), under WLJ_REPORT_MIN_SPACING_MS: so on every vector whose ticks
     are 1 ms apart, C snapshots a line on exactly the ticks the Python sends one, and the busy
     line never holds one back (with the UART keeping up: Task 14)."""
@@ -612,7 +615,7 @@ def test_every_tick_structure_mirror_is_the_size_the_c_says(core):
                        (BuildC, core.wlj_sizeof_build), (OverflowC, core.wlj_sizeof_overflow),
                        (RevsC, core.wlj_sizeof_revs), (BatteryC, core.wlj_sizeof_battery),
                        (LimitC, core.wlj_sizeof_limit), (LimitInC, core.wlj_sizeof_limit_in),
-                       (ClosureC, core.wlj_sizeof_closure)):
+                       (ClosureC, core.wlj_sizeof_closure), (PressC, core.wlj_sizeof_press)):
         assert ctypes.sizeof(mirror) == fn(), mirror.__name__
     assert OutC.report.size == REPORT_MAX_LEN
 

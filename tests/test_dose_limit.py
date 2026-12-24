@@ -53,11 +53,7 @@ def armed(graph, sim=Stuck, **kw):
 
 def stick(b, net, value=1):
     """`net` stuck from now on, with no time passing (Stuck.stick runs 200 ms)."""
-    b.q.stuck = {net: bool(value)}
-    if b.q.net[net] != bool(value):
-        b.q._put(0, net, bool(value))
-        b.q._drain(b.q.t)
-    assert b.q.net[net] == bool(value)
+    b.q.hold(net, bool(value))
 
 
 def steps_past(b, doses):
@@ -173,13 +169,14 @@ def test_the_worst_case_sixteen_after_uncounted_edges(graph):
 
 # ------------------------------------------------------------------------------------- the latch
 
-def test_only_a_power_cycle_or_a_reset_releases_it(graph):
-    """PRIME, PURGE, a stall, a DIP change, the tube button and ten more seconds each leave it stopped."""
+def test_only_a_power_cycle_releases_it(graph):
+    """PRIME, PURGE, a stall, a DIP change, ten more seconds and an MCU reset each leave it stopped, and the
+    motor without current: PRIME and PURGE pump nothing either."""
     b = armed(graph)
     stick(b, "DOSE_START_POS")
     b.run(300)
     assert b.tripped
-    given = len(b.q.rises("GATED_STEP"))
+    given, pumped = len(b.q.rises("GATED_STEP")), b.pumped()
     for button in ("PRIME_RAW", "PURGE_RAW", "STALL_N"):
         b.q.drive(**{button: False})
         b.run(300)
@@ -189,13 +186,24 @@ def test_only_a_power_cycle_or_a_reset_releases_it(graph):
     b.preset = 400
     b.run(10_000)
     assert b.tripped and not b.q.net["ARM_SW"] and b.why()[-1] == "limit"
-    assert len(b.q.rises("GATED_STEP")) == given
+    for _ in range(3):
+        b.reset()
+        assert b.cut and b.tripped
+        b.run(3000)
+    assert b.cuts[1:] == [] and b.cut and b.pumped() == pumped
+    assert len(b.q.rises("GATED_STEP")) == given and len(b.q.rises("STEP")) > given + 300
+    b.q.stuck = {}
+    b.q.hold("DOSE_START_POS", False)
+    b.q.stuck = {}
+    b.power_cycle()
+    b.run(9000)
+    assert not b.cut and b.q.net["ARM_SW"]
 
 
 @pytest.mark.parametrize("net, steps", [("QUEUE_NOT_EMPTY", 3), ("DOSE_START_POS", 3), ("DOSE_ACTIVE", 3),
                                         ("REWARD_EDGE_P", 0)])
-def test_each_reset_into_the_same_fault_gives_the_first_steps_of_one_dose(graph, net, steps):
-    """A reset clears the latch; the box announces again (over 8 s) and arms, and the limit stops it again.
+def test_each_power_cycle_into_the_same_fault_gives_the_first_steps_of_one_dose(graph, net, steps):
+    """A power cycle clears the latch (a reset does not); the box announces again (over 8 s) and arms, and the limit stops it again.
     REWARD_EDGE_P stuck gives nothing until somebody asks, and then the dose they asked for."""
     b = armed(graph)
     b.request_at(0)
@@ -206,7 +214,12 @@ def test_each_reset_into_the_same_fault_gives_the_first_steps_of_one_dose(graph,
     assert b.tripped
     for _ in range(3):
         given = len(b.q.rises("GATED_STEP"))
+        was = b.tripped
         b.reset()
+        assert b.tripped is b.cut is was
+        b.run(20)
+        assert len(b.q.rises("GATED_STEP")) == given
+        b.power_cycle()
         assert not b.tripped
         b.run(9000)
         assert b.tripped is (steps > 0)
@@ -274,7 +287,7 @@ def test_no_healthy_box_is_ever_stopped(graph, block):
     doses = 0
     for seed in range(block * 40, block * 40 + 40):
         b = healthy_box(graph, seed)
-        assert not b.tripped and b.stopped_at is None, seed
+        assert not b.tripped and b.stopped_at is None and not b.cuts, seed
         doses += len(b.q.rises("DOSE_ACTIVE"))
     assert doses > 40
 
@@ -319,7 +332,7 @@ def test_a_preset_change_disarms_and_is_not_a_fault(graph, before, after):
             b.q.net[f"DIP_BIT{i}"] = bool(after >> i & 1)
         b.preset = after
         b.run(9000 if k % 20 == 0 else 200)
-        assert not b.tripped and b.stopped_at is not None, k
+        assert not b.tripped and b.stopped_at is not None and not b.cuts, k
 
 
 @pytest.mark.parametrize("button", ["PRIME_RAW", "PURGE_RAW"])
@@ -338,7 +351,7 @@ def test_button_and_park_steps_are_not_doses(graph, button):
             b.run(150)
             b.q.drive(PARK=False)
             b.run(20)
-            assert not b.tripped and not b.q.net["ARM_SW"]
+            assert not b.tripped and not b.q.net["ARM_SW"] and not b.cuts
             assert len(b.q.rises("STEP")) > 200
 
 
@@ -359,7 +372,7 @@ def test_a_press_that_no_tick_sees_is_not_a_dose(graph, button, scale):
             b.q.at(start + hold * MS * scale, **{button: True})
             b.tick(LONGEST_LATE_MS - 1)
             b.run(300)
-            assert not b.tripped, (hold, at)
+            assert not b.tripped and not b.cuts, (hold, at)
             unseen += b.stopped_at is None
     assert unseen > 40
 
@@ -376,7 +389,7 @@ def test_a_reset_while_armed_and_dosing_is_not_a_fault(graph):
         given = len(b.q.rises("DOSE_ACTIVE"))
         b.request_at(0)
         b.run(400)
-        assert len(b.q.rises("DOSE_ACTIVE")) == given + 1 and not b.tripped
+        assert len(b.q.rises("DOSE_ACTIVE")) == given + 1 and not b.tripped and not b.cuts
 
 
 def test_a_long_session_wraps_both_counters(graph):
@@ -387,7 +400,7 @@ def test_a_long_session_wraps_both_counters(graph):
         for k in range(10):
             b.request_at(k * 2 * MS, 1 * MS)
         b.run(10 * 347 + 60, rare_stalls(random.Random(9)))
-    assert len(b.q.rises("DOSE_ACTIVE")) == 340 and not b.tripped
+    assert len(b.q.rises("DOSE_ACTIVE")) == 340 and not b.tripped and not b.cuts
     assert b.steps > 65_536 and b.requests > 65_536
 
 
@@ -445,20 +458,80 @@ def test_a_queue_that_is_not_cleared_is_caught_at_the_re_arm(graph):
 
 # -------------------------------------------------------------- steps that ARM_SW cannot stop
 
-@pytest.mark.parametrize("when", ["armed", "disarmed"])
-def test_steps_past_the_gate_are_reported_and_the_box_never_arms(graph, when):
-    """R4-5: PRIME_OR_PURGE_OR_PARK stuck HIGH steps the motor with the gate open. The limit latches; the
-    steps go on (STATED LIMIT)."""
-    b = armed(graph)
+# The nets of PRIME's bypass round ARM. Stuck, each steps the motor with the gate open (R4-5).
+BYPASS = ["PRIME_OR_PURGE_OR_PARK", "PRIME_OR_PURGE", "PARK"]
+
+
+def bypass_box(graph, net, when, scale=1.0, late=None):
+    b = armed(graph, scale=scale)
     if when == "disarmed":
-        b.reset()
+        b.power_cycle()
         b.run(500)
-    stick(b, "PRIME_OR_PURGE_OR_PARK")
-    b.run(20)
-    assert b.tripped and not b.q.net["ARM_SW"]
-    steps = len(b.q.rises("STEP"))
-    b.run(9000)
-    assert "limit" in b.why()[-1] and len(b.q.rises("STEP")) > steps + 5000 and not b.q.net["ARM_SW"]
+    if when == "dosing":
+        b.request_at(0)
+        b.run(100)
+    stick(b, net)
+    b.since = b.q.t
+    b.run(400, late)
+    return b
+
+
+@pytest.mark.parametrize("scale", SCALES)
+@pytest.mark.parametrize("late", [None, always_late], ids=["on time", "late"])
+@pytest.mark.parametrize("when", ["armed", "disarmed", "dosing"])
+@pytest.mark.parametrize("net", BYPASS)
+def test_steps_past_the_gate_are_stopped_by_the_cut(graph, net, when, late, scale):
+    """ARM_SW does not stop these. The motor's cut does; the steps go on, and turn nothing."""
+    b = bypass_box(graph, net, when, scale, late)
+    # Eight ticks on time with a step, and what falls in the stalls between them: 31 steps each, and at
+    # most three at this pace. A real box has one stall in 100 revolutions, so 45 steps.
+    most = (14 if late is None else 14 + 3 * 31) + (200 if when == "dosing" else 0)
+    assert b.q.net["ARM_GATE_X"] and b.tripped and b.cut and not b.q.net["ARM_SW"]
+    assert 0 < b.pumped(b.since) <= most, b.pumped(b.since)
+    pumped, steps = b.pumped(), len(b.q.rises("STEP"))
+    b.run(3000, late)
+    b.reset()
+    b.run(3000, late)
+    assert b.pumped() == pumped and len(b.q.rises("STEP")) > steps + 3000 and "limit" in b.why()[-1]
+
+
+@pytest.mark.parametrize("net", ["ARM", "ARM_SW"])
+@pytest.mark.parametrize("cause", ["a DIP change", "the limit"])
+def test_arm_stuck_high_after_the_mcu_is_stopped_by_the_cut(graph, net, cause):
+    """The MCU withholds ARM and the queue doses on. Rule 4 sees it; a limit already latched has cut."""
+    b = armed(graph)
+    for k in range(6):
+        b.request_at(k * 3 * MS, 1 * MS)
+    b.run(100)
+    b.q.hold(net, True)
+    if cause == "the limit":
+        b.dead_requests = True                 # the tap dies, and the next dose is one too many
+        b.s = replace(b.s, limit=replace(b.s.limit, credit=0))
+    else:
+        b.preset = 800                         # read as another preset: disarmed, and announced again
+    since = b.q.t
+    b.run(1500)
+    assert b.tripped and b.cut and len(b.q.rises("DOSE_ACTIVE")) > 3
+    most = 14 if cause == "a DIP change" else 205          # the dose under way was asked for
+    assert b.pumped(since) <= most, b.pumped(since)
+
+
+@pytest.mark.parametrize("net", BYPASS)
+def test_negative_control_without_the_rule_the_bypass_pumps_on(graph, net, no_rule):
+    b = bypass_box(graph, net, "disarmed")
+    b.run(1000)
+    assert b.pumped(b.since) > 600 and not b.cut
+
+
+def test_a_reset_before_the_latch_finds_the_same_fault_again_at_once(graph):
+    """The MCU resets with the bypass stuck and nothing kept (the fault began in the pass that hung): the
+    count from the first tick to the cut."""
+    b = bypass_box(graph, "PRIME_OR_PURGE_OR_PARK", "disarmed")
+    for _ in range(3):
+        b.power_cycle()
+        since = b.q.t
+        b.run(100)
+        assert b.tripped and b.cut and 6 <= b.pumped(since) <= 14, b.pumped(since)
 
 
 # ------------------------------------------------------------------------------- why=stall
@@ -513,7 +586,7 @@ def test_the_c_limit_is_the_pythons_on_random_inputs(seed):
     seen, stops = set(), 0
     now, req, last_step, dose = 2**32 - 5000, 65_500, None, 200
     p, q = S.DoseLimit.at_power_up(), S.GateClosure.at_power_up()
-    core.wlj_limit_at_power_up(ctypes.byref(c))
+    core.wlj_limit_at_power_up(ctypes.byref(c), False)
     core.wlj_closure_at_power_up(ctypes.byref(g))
     arm = gate = True
     burst = 0
@@ -543,7 +616,7 @@ def test_the_c_limit_is_the_pythons_on_random_inputs(seed):
         if p.latched:                                       # go on: a reset
             stops += 1
             p = S.DoseLimit.at_power_up()
-            core.wlj_limit_at_power_up(ctypes.byref(c))
+            core.wlj_limit_at_power_up(ctypes.byref(c), False)
     assert stops > 20 and len(seen) > 30
 
 
@@ -551,6 +624,7 @@ def test_the_c_core_drives_the_bench_as_the_python_does(graph):
     """Whole ticks: a good session and each fault, replayed through wlj_tick from power-up."""
     core = load_core()
     runs = [healthy_box(graph, seed, 2000) for seed in range(12)]
+    runs += [bypass_box(graph, "PRIME_OR_PURGE_OR_PARK", when) for when in ("armed", "dosing")]
     runs += [faulty(graph, net, value) for net, value in ENDLESS + NO_DOSE]
     for b in runs[-len(NO_DOSE):]:
         b.request_at(0)                        # one on its own, which rule 3 is about
@@ -566,4 +640,4 @@ def test_the_c_core_drives_the_bench_as_the_python_does(graph):
             got = c.tick(r, now, build)
             assert all(got[f] == getattr(out, f) for f in got), (now, got, out)
         stopped += b.tripped
-    assert stopped == len(ENDLESS + NO_DOSE)
+    assert stopped == len(ENDLESS + NO_DOSE) + 2

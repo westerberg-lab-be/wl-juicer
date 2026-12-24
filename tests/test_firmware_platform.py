@@ -10,6 +10,7 @@ parent spec's Sec.12 rows from Tasks 9, 10 and 13, which main-plan Task 16 runs.
 """
 from __future__ import annotations
 
+import itertools
 import json
 import random
 import re
@@ -122,8 +123,7 @@ def test_the_uart_and_timer_pins_use_alternate_functions_the_pin_has():
 
 
 def test_the_modes_and_pulls_are_the_briefs():
-    """Outputs: the six safe.c drives, the bench toggle and the motor cut-off
-    (Step 9u's to drive), no pull. Inputs: no pull but the gate
+    """Outputs: the seven safe.c drives (the motor cut-off since Step 9u) and the bench toggle, no pull. Inputs: no pull but the gate
     tap's pull-down (an open trace reads closed). The ADC inputs and ABD_IN analog. No QUIET
     input (deferred with the ABD05). The SWD pair as at reset."""
     rows = pin_rows()
@@ -217,7 +217,7 @@ def test_start_up_brings_up_each_peripheral_before_its_pin_and_all_before_the_co
              "wlj_pins_init", "wlj_flash_log_mount", "record_identity", "wlj_init"]
     at = [body.index(f"{n}(") for n in order]
     assert at == sorted(at), dict(zip(order, at))
-    assert re.search(r"wlj_init\(&state, last, stored\.revs, vrefint_cal\)", body)
+    assert re.search(r"wlj_init\(&state, last, stored\.revs, vrefint_cal, kept\)", body)
     assert re.search(r"uint16_t vrefint_cal = wlj_adc_init\(\);", body)
 
 
@@ -289,6 +289,7 @@ def harnesses(tmp_path_factory):
     toolchains.skip_without(HOST_CC is None, "no host cc")
     root = tmp_path_factory.mktemp("platform-t14")
     return {"io": compile_platform(root / "io", "harness_io", ["io.c", "dip.c"]),
+            "kept": compile_platform(root / "kept", "harness_kept", ["safe.c"]),
             "step": compile_platform(root / "step", "harness_step", ["step.c"]),
             "request": compile_platform(root / "request", "harness_request", ["request.c"]),
             "uart": compile_platform(root / "uart", "harness_uart", ["uart.c"]),
@@ -316,11 +317,11 @@ def read(harnesses, word: int, a: int, b: int) -> dict[str, int]:
 @pytest.mark.parametrize("word", [200, 400, 600, 800, 150, 456, 16328, 0, 65535, 0xA5C3])
 def test_the_dip_read_through_the_74hc165_model_gives_the_cores_word(harnesses, word):
     """dip.c's samples, through the cascade's model (the one inverter on PRESET_LOAD, the near
-    and far stages), are the word preset_from_samples reads back: 50 holds of 1 us (2 + 16 x
-    3), none of the 74HC165's timings broken in the model's clock."""
+    and far stages), are the word preset_from_samples reads back: 34 holds of 1 us (2 + 16 x
+    2), none of the 74HC165's timings broken in the model's clock."""
     r = read(harnesses, word, 0, 0)
     assert preset_from_samples(r["preset_samples"]) == word
-    assert (r["HOLDS"], r["VIOLATIONS"]) == (50, 0)
+    assert (r["HOLDS"], r["VIOLATIONS"]) == (34, 0)
 
 
 @needs_cc
@@ -342,15 +343,57 @@ def test_the_read_passes_each_level_from_its_pin(harnesses):
                     1111, 2222, 3333, 1500, 0xBEEF, 0xCAFE, 1)
 
 
+LIMIT, PRESS = 1 << 31, 1 << 30
+
+
+def kept_run(harnesses, power_up, a, b, later=0):
+    out = [line.split() for line in run(harnesses["kept"], int(power_up), f"{a:X}", f"{b:X}", f"{later:X}")]
+    assert [o[0] for o in out] == ["BOOT", "KEPT", "FAULT", "ARM"]
+    boot, kept, fault, arm = out
+    assert arm[1] == "0" and kept[5] == "FLAG" and kept[6] == "0"
+    assert int(kept[3], 16) == int(kept[1], 16) == int(kept[4], 16) ^ 0xFFFFFFFF
+    return [*map(int, boot[1:])], int(kept[1], 16), [*map(int, fault[1:])]
+
+
 @needs_cc
-@pytest.mark.parametrize("levels", [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)])
-def test_the_write_is_one_store_of_the_three_pins(harnesses, levels):
+@pytest.mark.parametrize("word", [0, LIMIT, PRESS | 81_000, LIMIT | PRESS | 5, 40_000, 0xFFFFFFFF])
+def test_a_stop_is_kept_over_a_reset_and_the_cut_is_driven_before_main_goes_on(harnesses, word):
+    """Step 9u. The cut is HIGH from the pin's first moment as an output, and the core gets the word. After
+    a power-up the same RAM counts for nothing, whatever it holds."""
+    cut = int(bool(word & (LIMIT | PRESS)))
+    assert kept_run(harnesses, False, word, word ^ 0xFFFFFFFF)[:2] == ([cut, cut], word)
+    assert kept_run(harnesses, True, word, word ^ 0xFFFFFFFF)[:2] == ([0, 0], 0)
+
+
+@needs_cc
+def test_random_or_half_written_ram_never_cuts_a_healthy_box(harnesses):
+    rng = random.Random(9)
+    for _ in range(60):
+        a, b = rng.getrandbits(32), rng.getrandbits(32)
+        assert kept_run(harnesses, False, a, b)[:2] == ([0, 0], 0)
+        assert kept_run(harnesses, True, a, a ^ 0xFFFFFFFF)[:2] == ([0, 0], 0)
+    # the reset between the two stores: the new word against the old one's complement
+    assert kept_run(harnesses, False, LIMIT | 7, 6 ^ 0xFFFFFFFF)[:2] == ([0, 0], 0)
+
+
+@needs_cc
+@pytest.mark.parametrize("word, level", [(0, 0), (LIMIT, 1), (PRESS | 81_000, 1), (80_999, 0)])
+def test_a_fault_handler_does_not_let_the_motor_go(harnesses, word, level):
+    """wlj_safe_outputs is also the way out of a HardFault and of every refusal: it never drops a cut."""
+    assert kept_run(harnesses, True, 0, 0, later=word)[2] == [level, level]
+
+
+@needs_cc
+@pytest.mark.parametrize("levels", list(itertools.product((0, 1), repeat=4)))
+def test_the_write_is_one_store_of_the_four_pins(harnesses, levels):
     out = run(harnesses["io"], "write", *levels)
     assert out[-1] == "STORES 1"
     bsrr = int(re.fullmatch(r"BSRR ([0-9A-F]+)", out[0])[1], 16)
-    for net, level in zip(("ARM_SW_MCU", "CFG_PULSE_MCU", "QUEUE_OVERFLOW_CLR_N_MCU"), levels):
-        assert bsrr & (bit(net) if level else bit(net) << 16), net
-    pins = bit("ARM_SW_MCU") | bit("CFG_PULSE_MCU") | bit("QUEUE_OVERFLOW_CLR_N_MCU")
+    nets = ("ARM_SW_MCU", "CFG_PULSE_MCU", "QUEUE_OVERFLOW_CLR_N_MCU", "MOTOR_CUT_MCU")
+    for net, level in zip(nets, levels):
+        # what the pin does: BSx has priority over BRx (RM0454 Rev 6 Sec.6.5.7)
+        assert bool(bsrr & bit(net)) == bool(level) and bsrr & (bit(net) | bit(net) << 16), net
+    pins = sum(map(bit, nets))
     assert bsrr & ~(pins | pins << 16) == 0          # QUIET_SW_MCU and the rest untouched
 
 
@@ -402,13 +445,13 @@ def test_the_uart_is_115200_8n1_tx_only_by_dma(harnesses):
 
 
 @needs_cc
-@pytest.mark.parametrize("rate, length", [(11, 228), (11, 126), (12, 228), (3, 228), (1, 228),
+@pytest.mark.parametrize("rate, length", [(11, 234), (11, 126), (12, 234), (3, 234), (1, 234),
                                           (11, 216)])
 def test_the_uart_sends_every_line_whole_and_never_ahead_of_the_dma(harnesses, rate, length):
     """Ten seconds of passes, a line due every 50: every byte that leaves is its line's, in
     order (none overwritten before it left), `sent` never runs ahead of the bytes the DMA has
     moved, and no DMA register is written mid-block. At the UART's real pace (about 11 bytes a
-    millisecond) the longest line, 228 bytes since Step 9u's `,stall,limit` (216 before), is free 47
+    millisecond) the longest line, 234 bytes since Step 9u's `,stall,limit,prime` (216 before), is free 48
     passes after its tick, inside the 50 ms spacing (Task 6 review 1); slower, lines wait,
     whole."""
     v = uart(harnesses, 10_000, rate, length, 50)
@@ -598,7 +641,7 @@ def test_the_dip_holds_are_the_loop_bounds_and_each_is_at_least_1_us():
     turns = int(re.search(r"#define WLJ_DIP_HOLD_TURNS (\d+)u", src)[1])
     samples = int(re.search(r"#define WLJ_DIP_SAMPLES (\d+)u", src)[1])
     bounds = [b for b, _ in load_wcet().LOOP_BOUNDS["wlj_dip_shift_in"]]
-    assert bounds == [turns - 1, turns - 1, samples - 1, turns - 1, turns - 1, turns - 1]
+    assert bounds == [turns - 1, turns - 1, samples - 1, turns - 1, turns - 1]
     cycles = turns * 1 + (turns - 1) * 2 + 1          # SUBS each turn; BNE taken but the last
     assert cycles == 17 and cycles / (16e6 * 1.0155) >= 1e-6
     assert samples == 16

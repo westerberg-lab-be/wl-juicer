@@ -21,7 +21,7 @@ bool wlj_preset_is_legal(uint16_t steps)
 
 /* Every input that withholds ARM, as REASON_* bits; 0 means nothing does. Air is a reason only
  * without the bypass link; a closed gate is GATE or STALL, never both. Never REASON_ANNOUNCING, which is the arming sequence's. */
-uint8_t wlj_withheld_by(const wlj_arm_inputs_t *i)
+uint16_t wlj_withheld_by(const wlj_arm_inputs_t *i)
 {
     uint32_t why = 0u;
     if (i->abd_out_high && !i->air_sensor_bypassed) {
@@ -42,7 +42,10 @@ uint8_t wlj_withheld_by(const wlj_arm_inputs_t *i)
     if (!i->doses_within_limit) {
         why |= WLJ_REASON_LIMIT;
     }
-    return (uint8_t)why;
+    if (!i->press_within_limit) {
+        why |= WLJ_REASON_PRIME;
+    }
+    return (uint16_t)why;
 }
 
 bool wlj_should_arm(const wlj_arm_inputs_t *i) { return wlj_withheld_by(i) == 0u; }
@@ -50,8 +53,8 @@ bool wlj_should_arm(const wlj_arm_inputs_t *i) { return wlj_withheld_by(i) == 0u
 /* 0 while armed. Otherwise withheld_by, with REASON_ANNOUNCING while a frame plays, while an arm
  * is pending, or while nothing withholds ARM (the one tick on which the box is disarmed only
  * because it has yet to announce). So a disarmed line always says why. */
-uint8_t wlj_report_why(const wlj_arm_inputs_t *i, bool frame_playing, bool pending_arm,
-                       bool armed)
+uint16_t wlj_report_why(const wlj_arm_inputs_t *i, bool frame_playing, bool pending_arm,
+                        bool armed)
 {
     if (armed) {
         return 0u;
@@ -60,7 +63,7 @@ uint8_t wlj_report_why(const wlj_arm_inputs_t *i, bool frame_playing, bool pendi
     if (frame_playing || pending_arm || why == 0u) {
         why |= WLJ_REASON_ANNOUNCING;
     }
-    return (uint8_t)why;
+    return (uint16_t)why;
 }
 
 /* What the box says about itself: revolutions from the DIP word, the air sensor fitted unless

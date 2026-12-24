@@ -123,7 +123,7 @@ def replay(board, change):
     for i, entry in enumerate(board.ticks):
         if isinstance(entry, McuReset):
             s = SupervisorState.at_power_up(entry.now_ms, stored_revs=entry.stored_revs,
-                                            vrefint_cal=board.vrefint_cal)
+                                            vrefint_cal=board.vrefint_cal, kept=entry.kept)
             continue
         now, raw, _ = entry
         s, out = supervisor_tick(s, change(i, raw), now, board.build)

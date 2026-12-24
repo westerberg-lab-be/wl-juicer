@@ -10,8 +10,9 @@
  * the word returned; the core gives the samples their meaning (preset_from_samples), so no
  * bit order is decided here.
  *
- * THE SEQUENCE: PRESET_LOAD 1 then 0, then 16 rounds of sample, CLK 1, CLK 0. Each of the 50
- * phases is held at least 1 us (hold_1us below): before each sample, after each edge. The
+ * THE SEQUENCE: PRESET_LOAD 1 then 0, then 16 rounds of sample, CLK 1, CLK 0. Each of the 34
+ * phases is held at least 1 us (hold_1us below): after each edge, and so before each sample. (Until
+ * Step 9u a third hold in each round, with nothing changed since the second, made it 50.) The
  * figures it is sized against, at VCC = 4.5 V over -40-125 C (the box runs 0-85 C, clock.c):
  *   - 74HC165, TI SCLS116H (December 2015), Sec.6.13 "Timing Requirements, SN74HC165" (p.9-10):
  *     tw (SH/LD low) >= 24 ns, tw (CLK high or low) >= 24 ns, tsu (SH/LD high before CLK up)
@@ -33,10 +34,10 @@
  * MOVS that loads the count. HSI16 runs at most +1.55 % fast over 0-85 C (clock.c: 16.25 MHz),
  * so 17 cycles are >= 1.046 us. The Cortex-M0+ executes these at fixed cycle counts from
  * zero-wait-state flash (Arm Cortex-M0+ TRM, instruction summary; RM0454 Rev 5 Table 10), so the
- * cycle count firmware/tools/wcet.py bounds is also the shortest time: the 50 holds are in
- * the static bound itself, 50 x 18 = 900 cycles of it.
+ * cycle count firmware/tools/wcet.py bounds is also the shortest time: the 34 holds are in
+ * the static bound itself, 34 x 18 = 612 cycles of it.
  *
- * Its cost in the pass is about 70 us, before the write (wlj_read_raw, io.c): the brief's ruling
+ * Its cost in the pass is about 50 us, before the write (wlj_read_raw, io.c): the brief's ruling
  * F-R25 lever (b), moving it into the tail after the kick, is not used (Task 14 report): lever
  * (a) left the 1.5x margin on both sides with it here, where the policy half sees the DIP as it
  * is this millisecond.
@@ -81,12 +82,11 @@ uint16_t wlj_dip_shift_in(void)
     GPIOA->BRR = WLJ_BIT(PRESET_LOAD_MCU);    /* ~PL HIGH: shift mode; QH shows the first bit */
     hold_1us();
     for (uint32_t k = 0u; k < WLJ_DIP_SAMPLES; ++k) {
-        hold_1us();                           /* QH settled */
         samples |= ((GPIOA->IDR >> WLJ_PIN_PRESET_DATA_MCU) & 1u) << k;
         GPIOA->BSRR = WLJ_BIT(PRESET_CLK_MCU); /* rising edge: shift */
         hold_1us();
         GPIOA->BRR = WLJ_BIT(PRESET_CLK_MCU);
-        hold_1us();
+        hold_1us();                           /* 2 us since the shift: QH settled */
     }
     return (uint16_t)samples;
 }

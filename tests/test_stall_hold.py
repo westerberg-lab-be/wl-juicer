@@ -489,7 +489,8 @@ def check_press(graph, revs, kind, at, iwdg_max_ms=IWDG_MAX_MS, **kw):
     reasons = S.withheld_by(S.ArmInputs(abd_out_high=False, air_sensor_bypassed=True,
                                         reservoir_above_float=True, dip_preset_steps=200 * revs,
                                         battery_ok=True, gate_open=False,
-                                        gate_silent=False, doses_within_limit=True))
+                                        gate_silent=False, doses_within_limit=True,
+                                        press_within_limit=True))
     assert reasons == S.REASON_GATE
     # The witness cannot certify an abandoned dose. Even with ARM_SW never withdrawn (the worst
     # case), a dark run a reader would count as a dose (min_dose to T_fault) occurs only where

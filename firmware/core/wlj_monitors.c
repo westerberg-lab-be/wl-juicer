@@ -1,8 +1,9 @@
 /* firmware/core/wlj_monitors.c -- the overflow monitor, the revolution counter, the battery
- * monitor (plan 2026-11-07 Task 12), the dose limit and the gate's closure (Step 9u). Mirrors wl_juicer/supervisor.py's OverflowMonitor,
+ * monitor (plan 2026-11-07 Task 12), the dose limit, the gate's closure and the
+ * limit on PRIME and PURGE (Step 9u). Mirrors wl_juicer/supervisor.py's OverflowMonitor,
  * RevolutionMonitor and BatteryMonitor and their *_step functions, which are the specification.
  * Neither counter reads anything the arming reads; the arming reads only the battery's `ok`,
- * the limit's latch and the closure's name.
+ * the two limits and the closure's name.
  *
  * Every state is stepped in place, field by field: a struct copy is a memcpy call on the
  * Cortex-M0+, and the core calls nothing outside itself. */
@@ -129,7 +130,7 @@ size_t wlj_sizeof_closure(void) { return sizeof(wlj_closure_t); }
 
 size_t wlj_sizeof_limit_in(void) { return sizeof(wlj_limit_in_t); }
 
-void wlj_limit_at_power_up(wlj_limit_t *d)
+void wlj_limit_at_power_up(wlj_limit_t *d, bool latched)
 {
     d->req_last = 0u;
     d->credit = 0u;
@@ -143,7 +144,7 @@ void wlj_limit_at_power_up(wlj_limit_t *d)
     d->due_ms = 0u;
     d->stray = 0u;
     d->was_open = false;
-    d->latched = false;
+    d->latched = latched;
 }
 
 /* Disarmed or the gate closed: the hardware queue is held empty, so nothing is owed but a request in
@@ -296,6 +297,39 @@ void wlj_closure_step(wlj_closure_t *g, bool gate_open, uint32_t new_steps, uint
 bool wlj_gate_silent_at(const wlj_closure_t *g, uint32_t now_ms)
 {
     return g->closed && !g->moved && wlj_elapsed_ms(now_ms, g->since_ms) >= WLJ_GATE_SILENT_MS;
+}
+
+/* ---- the limit on PRIME and PURGE (Step 9u) ---------------------------------------------- */
+
+size_t wlj_sizeof_press(void) { return sizeof(wlj_press_t); }
+
+void wlj_press_at_power_up(wlj_press_t *p, uint32_t now_ms, uint32_t steps, bool over)
+{
+    p->steps = steps;
+    p->last_ms = now_ms;
+    p->over = over;
+}
+
+/* press_limit_step: what it sees and how letting go is seen are in supervisor.py's docstring. */
+void wlj_press_step(wlj_press_t *p, bool gate_open, uint32_t new_steps, uint32_t now_ms)
+{
+    if (new_steps != 0u) {
+        uint32_t steps = p->steps;
+        if (!gate_open) {
+            steps += new_steps; /* under 2^17 + 2^16 */
+            if (steps > WLJ_PRESS_LIMIT_STEPS) {
+                steps = WLJ_PRESS_LIMIT_STEPS;
+            }
+            p->steps = steps;
+        }
+        p->last_ms = now_ms;
+        if (steps == WLJ_PRESS_LIMIT_STEPS) {
+            p->over = true;
+        }
+    } else if (now_ms - p->last_ms >= WLJ_PRESS_LET_GO_MS) {
+        p->steps = 0u;
+        p->over = false;
+    }
 }
 
 /* ---- the battery ------------------------------------------------------------------------ */

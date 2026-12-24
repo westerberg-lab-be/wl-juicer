@@ -94,8 +94,9 @@ def line_times(board):
 def test_the_reason_bits_and_names_are_the_plans():
     assert (REASON_AIR, REASON_FLOAT, REASON_BATTERY, REASON_PRESET, REASON_GATE,
             REASON_ANNOUNCING) == (AIR, FLOAT, BATTERY, PRESET, GATE, ANNOUNCING)
-    assert (supervisor.REASON_STALL, supervisor.REASON_LIMIT) == (64, 128)
-    assert REASON_NAMES == ("air", "float", "battery", "preset", "gate", "announcing", "stall", "limit")
+    assert (supervisor.REASON_STALL, supervisor.REASON_LIMIT, supervisor.REASON_PRIME) == (64, 128, 256)
+    assert REASON_NAMES == ("air", "float", "battery", "preset", "gate", "announcing", "stall", "limit",
+                            "prime")
     assert (REPORT_HEARTBEAT_MS, REPORT_MIN_SPACING_MS) == (1000, 50)
 
 
@@ -103,11 +104,11 @@ PRESETS = (0, 1, 199, 200, 201, 400, 600, 800, 1000, 65535)
 
 
 def every_arm_input():
-    for abd, link, flt, steps, bat, gate, silent, within in itertools.product(
-            (False, True), (False, True), (False, True), PRESETS, *((False, True),) * 4):
+    for abd, link, flt, steps, bat, gate, silent, within, press in itertools.product(
+            (False, True), (False, True), (False, True), PRESETS, *((False, True),) * 5):
         yield ArmInputs(abd_out_high=abd, air_sensor_bypassed=link, reservoir_above_float=flt,
                         dip_preset_steps=steps, battery_ok=bat, gate_open=gate, gate_silent=silent,
-                        doses_within_limit=within)
+                        doses_within_limit=within, press_within_limit=press)
 
 
 def legal(steps):
@@ -126,7 +127,8 @@ def test_withheld_by_names_each_refusal_and_never_announcing():
                 | (BATTERY if not i.battery_ok else 0)
                 | (PRESET if not legal(i.dip_preset_steps) else 0)
                 | (0 if i.gate_open else 64 if i.gate_silent else GATE)
-                | (128 if not i.doses_within_limit else 0))
+                | (128 if not i.doses_within_limit else 0)
+                | (256 if not i.press_within_limit else 0))
         assert withheld_by(i) == want, i
         assert not withheld_by(i) & ANNOUNCING
 
@@ -134,7 +136,7 @@ def test_withheld_by_names_each_refusal_and_never_announcing():
 def test_air_is_a_reason_only_without_the_bypass_link():
     good = ArmInputs(abd_out_high=False, air_sensor_bypassed=False, reservoir_above_float=True,
                      dip_preset_steps=200, battery_ok=True, gate_open=True, gate_silent=False,
-                     doses_within_limit=True)
+                     doses_within_limit=True, press_within_limit=True)
     assert withheld_by(good) == 0
     assert withheld_by(replace(good, abd_out_high=True)) == AIR
     assert withheld_by(replace(good, abd_out_high=True, air_sensor_bypassed=True)) == 0
@@ -405,7 +407,7 @@ def replay_states(board, perturb=None):
     for k, entry in enumerate(board.ticks):
         if isinstance(entry, McuReset):
             s = SupervisorState.at_power_up(entry.now_ms, stored_revs=entry.stored_revs,
-                                            vrefint_cal=board.vrefint_cal)
+                                            vrefint_cal=board.vrefint_cal, kept=entry.kept)
             continue
         now, raw, _ = entry
         if perturb is not None:
@@ -427,7 +429,8 @@ def every_tick(name):
 
 
 def outputs_but_the_line(out):
-    return (out.arm_sw_mcu, out.cfg_pulse_mcu, out.overflow_clr_mcu, out.persist_revs)
+    return (out.arm_sw_mcu, out.cfg_pulse_mcu, out.overflow_clr_mcu, out.motor_cut_mcu, out.kept,
+            out.persist_revs)
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -607,7 +610,8 @@ def test_the_supervisor_has_no_receive_path():
         "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw", "log_unsaved",
         "request_count"}
     assert set(TickOutputs.__dataclass_fields__) == {
-        "arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs", "report"}
+        "arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "motor_cut_mcu", "kept", "persist_revs",
+        "report"}
 
 
 def test_every_policy_limit_fits_the_line():
@@ -623,7 +627,7 @@ def test_every_policy_limit_fits_the_line():
             StatusReport(seq=0, armed=True, why=0, vbat_mv=supervisor.VBAT_MAX_MV,
                          revs=supervisor.U32_MAX, ovf=supervisor.U32_MAX, gen=7,
                          fw="x" * status_link.FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True)
-    StatusReport(seq=0, armed=False, why=255, vbat_mv=None, revs=0, ovf=0, gen=0, fw="0",
+    StatusReport(seq=0, armed=False, why=511, vbat_mv=None, revs=0, ovf=0, gen=0, fw="0",
                  cfg=status_link.config_text(None, (1 << supervisor.DIP_WORD_BITS) - 1))
 
 

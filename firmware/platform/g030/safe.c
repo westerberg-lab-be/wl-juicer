@@ -3,9 +3,10 @@
  * Direct register access (R4). Until this runs, every pin is an analog input (DS12991 Rev 6
  * Table 11 note: "Upon reset, all I/Os are set as analog inputs"; RM0454 Rev 5 Sec.6.4.1,
  * GPIOx_MODER resets to 0xEBFF FFFF on port A and 0xFFFF FFFF elsewhere) and each output's
- * 100 k pull-down on the sensors sheet sets its net's idle level: ARM_SW LOW. The levels below
- * are those same idle levels, now driven. In WLJ_DEBUG builds the bench toggle, PD0, is driven
- * LOW as well; in a release build it stays analog.
+ * 100 k pull-down on the sensors sheet sets its net's idle level: ARM_SW LOW; and R223 on the drive sheet
+ * holds MOTOR_CUT_MCU LOW, which cuts nothing. The levels below are those same idle levels, now driven,
+ * but for the motor's cut when the word kept over the last reset asks for it (kept.c). In
+ * WLJ_DEBUG builds the bench toggle, PD0, is driven LOW as well; in a release build it stays analog.
  */
 #include "safe.h"
 #include "wlj_build_id.h" /* WLJ_DEBUG */
@@ -34,14 +35,17 @@ static uint32_t pupdr_none(uint32_t pupdr, uint32_t pins)
     return pupdr;
 }
 
-static void drive_low(GPIO_TypeDef *port, uint32_t pins)
+static void drive(GPIO_TypeDef *port, uint32_t pins, bool high)
 {
-    port->BRR = pins;                         /* data LOW first */
+    uint32_t data = high ? pins : pins << 16;
+    port->BSRR = data;                        /* data first */
     port->OTYPER &= ~pins;                    /* push-pull */
     port->PUPDR = pupdr_none(port->PUPDR, pins);
     port->MODER = moder_output(port->MODER, pins);
-    port->BRR = pins;                         /* and LOW again, whatever ran in between */
+    port->BSRR = data;                        /* and again, whatever ran in between */
 }
+
+static void drive_low(GPIO_TypeDef *port, uint32_t pins) { drive(port, pins, false); }
 
 void wlj_safe_outputs(void)
 {
@@ -49,6 +53,7 @@ void wlj_safe_outputs(void)
     (void)RCC->IOPENR; /* the enable takes effect before the first GPIO access */
     drive_low(GPIOB, WLJ_PB_ARM_SW_MCU | WLJ_PB_CFG_PULSE_MCU | WLJ_PB_QUIET_SW_MCU |
                          WLJ_PB_QUEUE_OVERFLOW_CLR_N_MCU);
+    drive(GPIOB, WLJ_PB_MOTOR_CUT_MCU, wlj_kept_cut());
     drive_low(GPIOA, WLJ_PA_PRESET_CLK_MCU | WLJ_PA_PRESET_LOAD_MCU);
 #if WLJ_DEBUG
     /* The bench toggle (pins.h, TP_BENCH_MCU): port D carries no safety output, and a release

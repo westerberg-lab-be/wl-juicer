@@ -3,7 +3,7 @@
  * (plan 2026-11-07 Task 14).
  *
  *   harness_io read <dip word> <GPIOA input bits> <GPIOB input bits>
- *   harness_io write <arm_sw_mcu> <cfg_pulse_mcu> <overflow_clr_mcu>
+ *   harness_io write <arm_sw_mcu> <cfg_pulse_mcu> <overflow_clr_mcu> <motor_cut_mcu>
  *   harness_io init
  *
  * The 74HC165 pair is wl_juicer's DipBoard (tests/test_supervisor.py): PRESET_LOAD_MCU (PA12)
@@ -100,7 +100,7 @@ static void flush(void)
 {
     GPIO_TypeDef *a = &port[0];
     if (a->BSRR) {
-        odr_a = (odr_a | (a->BSRR & 0xFFFFu)) & ~(a->BSRR >> 16);
+        odr_a = (odr_a & ~(a->BSRR >> 16)) | (a->BSRR & 0xFFFFu); /* BSx has priority */
         a->BSRR = 0u;
     }
     if (a->BRR) {
@@ -171,12 +171,13 @@ int main(int argc, char **argv)
                r.pack_b_raw, r.request_count, reads == 2, holds, violations);
         return 0;
     }
-    if (argc == 5 && strcmp(argv[1], "write") == 0) {
+    if (argc == 6 && strcmp(argv[1], "write") == 0) {
         wlj_out_t o;
         memset(&o, 0, sizeof o);
         o.arm_sw_mcu = (uint8_t)atoi(argv[2]);
         o.cfg_pulse_mcu = (uint8_t)atoi(argv[3]);
         o.overflow_clr_mcu = (uint8_t)atoi(argv[4]);
+        o.motor_cut_mcu = (uint8_t)atoi(argv[5]);
         wlj_write_out(&o);
         flush();
         printf("STORES %lu\n", gpiob_stores);

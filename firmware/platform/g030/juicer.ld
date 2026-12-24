@@ -23,7 +23,8 @@
  *   FLASH        0x0800 0000-0x0800 EFFF   60 KB, pages 0-29: the image
  *   COUNTER_LOG  0x0800 F000-0x0800 FFFF   4 KB, pages 30-31: Task 15's counter log, never
  *                                          loaded; __counter_log_start / __counter_log_end
- *   RAM          0x2000 0000-0x2000 1FFF   8 KB: .data, .bss, and at least 1 KB of stack
+ *   RAM          0x2000 0000-0x2000 1FFF   8 KB: .data, .bss, .noinit (kept.c), and at
+ *                                          least 1 KB of stack
  *
  * The image's identity, wlj_fw_id (main.c), sits in .fw_id at the fixed address
  * WLJ_FW_ID_ADDR, right after the vector table, so the flash script finds it in the ELF's
@@ -98,6 +99,15 @@ SECTIONS
         . = ALIGN(4);
         _ebss = .;
     } > RAM
+
+    /* kept.c: what survives an MCU reset. After _ebss, so the startup does not clear it. */
+    .noinit (NOLOAD) :
+    {
+        . = ALIGN(4);
+        KEEP(*(.noinit .noinit.*))
+        . = ALIGN(4);
+        _enoinit = .;
+    } > RAM
 }
 
 ASSERT(ADDR(.isr_vector) == 0x08000000, "the vector table must start the flash")
@@ -106,6 +116,6 @@ ASSERT(ADDR(.isr_vector) + SIZEOF(.isr_vector) <= WLJ_FW_ID_ADDR,
 ASSERT(SIZEOF(.fw_id) == WLJ_FW_ID_SIZE, "wlj_fw_id outgrew its fixed slot")
 ASSERT(SIZEOF(.preinit_array) == 0 && SIZEOF(.init_array) == 0,
        "a constructor needs running, and main.c's __libc_init_array runs none")
-ASSERT(_ebss + WLJ_STACK_SIZE <= _estack, "data + bss leave less than 1 KB of stack in 8 KB")
+ASSERT(_enoinit + WLJ_STACK_SIZE <= _estack, "data + bss + noinit leave less than 1 KB of stack in 8 KB")
 ASSERT(LOADADDR(.data) + SIZEOF(.data) <= ORIGIN(COUNTER_LOG),
        "the image reaches the counter log")

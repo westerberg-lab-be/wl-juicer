@@ -1,7 +1,8 @@
 /* firmware/platform/g030/safe.h -- the outputs' safe state (plan 2026-11-07 Task 13).
  *
- * The supervisor's one authority is withholding ARM. wlj_safe_outputs() puts every MCU output
- * the sensors sheet up-shifts at the level that asserts nothing, from any state, and is the
+ * The supervisor has two authorities, and both only stop: withholding ARM, and cutting the motor's
+ * current (Step 9u). wlj_safe_outputs() puts every MCU output at the level that asserts nothing,
+ * from any state, but for a motor cut that is on, which stays on, and is the
  * first thing main() does, the first thing HardFault_Handler and NMI_Handler do, and what
  * iwdg.c does before it refuses to start.
  */
@@ -21,6 +22,7 @@
 #define WLJ_PB_ARM_SW_MCU (1u << 0)                /* PB0, pad 19 */
 #define WLJ_PB_QUIET_SW_MCU (1u << 1)              /* PB1, pad 20 */
 #define WLJ_PB_QUEUE_OVERFLOW_CLR_N_MCU (1u << 2)  /* PB2, pad 21 */
+#define WLJ_PB_MOTOR_CUT_MCU (1u << 5)             /* PB5, pad 44 (Step 9u) */
 #define WLJ_PB_CFG_PULSE_MCU (1u << 12)            /* PB12, pad 24 (ruling F-R18) */
 #define WLJ_PA_PRESET_CLK_MCU (1u << 11)           /* PA11, pad 33 */
 #define WLJ_PA_PRESET_LOAD_MCU (1u << 12)          /* PA12, pad 34 */
@@ -29,9 +31,10 @@
 /* ARM_SW_MCU 0 (ARM_SW LOW, disarmed), CFG_PULSE_MCU 0 (CFG_PULSE HIGH, through one HCT04
  * stage), QUIET_SW_MCU 0 (not forcing quiet), QUEUE_OVERFLOW_CLR_N_MCU 0 (CLR_N HIGH, not
  * clearing), PRESET_CLK_MCU 0 and PRESET_LOAD_MCU 0 (PRESET_CLK LOW, PRESET_LOAD HIGH: the
- * 74HC165's idle); and in WLJ_DEBUG builds only, the bench toggle TP_BENCH_MCU 0 (in a release
- * build PD0 stays the analog input it is at reset). Each pin's output data is written LOW before its mode becomes output, so no
- * pin ever drives HIGH on the way. Safe to call at any time, from any context. */
+ * 74HC165's idle); MOTOR_CUT_MCU 0 (Q203 off, the motor has its current), or 1 if the word kept over
+ * the last reset says the motor is cut (kept.c); and in WLJ_DEBUG builds only, the bench toggle TP_BENCH_MCU 0 (in a release
+ * build PD0 stays the analog input it is at reset). Each pin's output data is written before its mode becomes output, so no
+ * pin ever drives another level on the way. Safe to call at any time, from any context. */
 void wlj_safe_outputs(void);
 
 /* Every other platform function, for main.c. pins.h is the one table of every net; these masks
@@ -68,10 +71,17 @@ size_t wlj_uart_sent(const wlj_line_t *line);
 void wlj_uart_send(const wlj_line_t *line);
 /* The read: levels, the DIP's samples, the conversions, the STEP count; the gate last. */
 void wlj_read_raw(wlj_raw_t *r);
-/* ARM_SW_MCU, CFG_PULSE_MCU and QUEUE_OVERFLOW_CLR_N_MCU in one BSRR store. */
+/* ARM_SW_MCU, CFG_PULSE_MCU, QUEUE_OVERFLOW_CLR_N_MCU and MOTOR_CUT_MCU in one BSRR store. */
 void wlj_write_out(const wlj_out_t *o);
 /* WLJ_DEBUG builds: PD0 changes level; a release build: nothing. */
 void wlj_bench_toggle(void);
+
+/* Step 9u: the word kept over an MCU reset (kept.c). wlj_kept_at_reset is called once, at start-up, and
+ * gives the last run's word, or 0 after a power-up; wlj_keep writes it, every pass; wlj_kept_cut is
+ * whether it says the motor is cut. */
+uint32_t wlj_kept_at_reset(void);
+void wlj_keep(uint32_t word);
+bool wlj_kept_cut(void);
 
 /* Task 15: the counter log's flash (flash.c). The two operations are the log's wlj_flash_ops_t
  * and are called through it alone; main.c mounts the log through wlj_flash_log_mount and appends

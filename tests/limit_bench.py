@@ -3,7 +3,7 @@ the real supervisor_tick, with the MCU's own clock.
 
 The MCU's milliseconds are `scale` of the board's (HSI16 against the step clock's crystal). A pass reads
 as firmware/platform/g030/io.c does, in its order: the STEP count, then the request count, then the gate,
-`READ_NS` into the millisecond; and drives ARM_SW `WRITE_NS` in. A late tick is a pass whose end stalls
+`READ_NS` into the millisecond; and drives ARM_SW and the motor's cut `WRITE_NS` in. A late tick is a pass whose end stalls
 (a flash append): its outputs are already written, and the next read comes `late` ms later.
 
 The box is taken from the last tick before it arms (`about_to_arm`), so the arm edge is in every run.
@@ -22,7 +22,7 @@ VREFINT_CAL = 1654
 # HSI16 over 0-85 C, -1.85 / +1.55 % (spec section 4.2): a fast MCU clock has short milliseconds.
 SCALES = (1 / 1.0155, 1.0, 1 / 0.9815)
 # Sample to sample over a persist's stall, in the MCU's milliseconds. test_firmware_build.py's kick to kick,
-# 43.74 ms, and a read, about 44.1; and the flash's 40.625 ms are the board's, up to 41.3 of a fast MCU's.
+# 43.65 ms, and a read, about 44.1; and the flash's 40.625 ms are the board's, up to 41.3 of a fast MCU's.
 LONGEST_LATE_MS = 45
 
 
@@ -60,6 +60,7 @@ class LimitBench:
         self.dead_steps, self.dead_requests = dead_steps, dead_requests
         self.armed_at = self.stopped_at = None
         self.ticks = 0
+        self.cut, self.cuts = False, []          # MOTOR_CUT_MCU, and each change of it: (board time, level)
 
     # -- the pins
     def _count(self):
@@ -96,6 +97,7 @@ class LimitBench:
                 self.armed_at = self.q.t
             elif self.stopped_at is None:
                 self.stopped_at = self.q.t
+        self._drive_cut(bool(out.motor_cut_mcu))
         self.now = (self.now + 1 + late) & S.MS_CLOCK_MASK
         self.next_tick = t0 + (1 + late) * MS * self.scale
         self.ticks += 1
@@ -109,12 +111,26 @@ class LimitBench:
             self.tick(late(self) if late else 0)
         return self
 
-    def reset(self):
-        """The MCU resets now: ARM_SW falls to its pull, both timers restart at 0, the RAM is new."""
+    def reset(self, kept=None):
+        """The MCU resets now: ARM_SW falls to its pull, both timers restart at 0, the RAM is new but for the
+        kept word (`kept` in its place, if given). The cut falls to its pull too, and is driven again within
+        the start-up if the word asks for it (safe.c): no time passes here."""
         self._count()
         self.q.drive(ARM_SW=False)
         self.steps = self.requests = 0
-        self.s = S.SupervisorState.at_power_up(self.now, 0, VREFINT_CAL)
+        if kept is None:
+            kept = self.out.kept
+        self.s = S.SupervisorState.at_power_up(self.now, 0, VREFINT_CAL, kept)
+        self._drive_cut(bool(kept & (S.KEPT_LIMIT | S.KEPT_PRESS)))
+
+    def power_cycle(self):
+        """As a reset, and nothing kept."""
+        self.reset(kept=0)
+
+    def _drive_cut(self, cut):
+        if cut != self.cut:
+            self.cut = cut
+            self.cuts.append((self.q.t, cut))
 
     def request_at(self, dt_ns, width=200e3):
         self.q.at(dt_ns, REWARD_IN=True)
@@ -124,6 +140,12 @@ class LimitBench:
     @property
     def tripped(self):
         return self.s.limit.latched
+
+    def pumped(self, since=0.0):
+        """The STEP edges the motor could follow: those with no cut."""
+        def is_cut(t):
+            return next((v for at, v in reversed(self.cuts) if at <= t), False)
+        return sum(not is_cut(t) for t in self.q.rises("STEP") if t >= since)
 
     def doses(self):
         return self.q.doses()

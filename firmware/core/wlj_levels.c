@@ -72,6 +72,12 @@ void wlj_constants(wlj_constants_t *out)
     out->stray_step_ticks = WLJ_STRAY_STEP_TICKS;
     out->gate_silent_ms = WLJ_GATE_SILENT_MS;
     out->gate_open_ticks = WLJ_GATE_OPEN_TICKS;
+    out->reason_prime = WLJ_REASON_PRIME;
+    out->press_limit_steps = WLJ_PRESS_LIMIT_STEPS;
+    out->press_let_go_ms = WLJ_PRESS_LET_GO_MS;
+    out->kept_limit = WLJ_KEPT_LIMIT;
+    out->kept_press = WLJ_KEPT_PRESS;
+    out->kept_steps_mask = WLJ_KEPT_STEPS_MASK;
 }
 
 size_t wlj_constants_count(void) { return sizeof(wlj_constants_t) / sizeof(uint32_t); }
@@ -118,6 +124,9 @@ uint8_t wlj_arm_sw_mcu_level(bool arm)
 #endif
 }
 
+/* MOTOR_CUT_MCU is Q203's gate: 1 shorts VREF, and the motor has no current. */
+uint8_t wlj_motor_cut_mcu_level(bool cut) { return cut ? 1u : 0u; }
+
 /* Two cascaded 74HC165s sampled read-then-clock deliver BIT7 .. BIT0, then BIT15 .. BIT8:
  * sample k (k < 8) is bit 7 - k, and sample k (k >= 8) is bit 23 - k. */
 /* That is each byte's bits reversed in place: swap the nibbles, then the pairs, then the bits,
@@ -135,7 +144,7 @@ uint16_t wlj_preset_from_samples(uint16_t samples)
 
 void wlj_arm_inputs_from_levels(uint8_t abd_out, uint8_t bypass, uint8_t float_sw,
                                 uint16_t preset_steps, bool battery_ok, uint8_t gate,
-                                bool gate_silent, bool doses_within_limit,
+                                bool gate_silent, bool doses_within_limit, bool press_within_limit,
                                 wlj_arm_inputs_t *out)
 {
     out->abd_out_high = wlj_abd_out_high_from_level(abd_out);
@@ -146,6 +155,7 @@ void wlj_arm_inputs_from_levels(uint8_t abd_out, uint8_t bypass, uint8_t float_s
     out->gate_open = wlj_gate_open_from_level(gate);
     out->gate_silent = gate_silent;
     out->doses_within_limit = doses_within_limit;
+    out->press_within_limit = press_within_limit;
 }
 
 /* (VBAT_ADC_DIVIDER * VREFINT_CAL_VDDA_MV * cal * vbat_raw) // (vrefint_raw * ADC_FULL_SCALE),

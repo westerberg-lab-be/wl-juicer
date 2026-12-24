@@ -165,17 +165,17 @@ static void put_volts(line_t *l, int32_t mv)
 }
 
 /* why_text: the names of the set bits in WHY_NAMES order, or `none`. */
-static const char *const WHY_NAMES[8] = {"air",  "float",      "battery", "preset",
-                                         "gate", "announcing", "stall",   "limit"};
+static const char *const WHY_NAMES[WLJ_REASONS] = {
+    "air", "float", "battery", "preset", "gate", "announcing", "stall", "limit", "prime"};
 
-static void put_why(line_t *l, uint8_t why)
+static void put_why(line_t *l, uint32_t why)
 {
     if (why == 0u) {
         put_str(l, "none");
         return;
     }
     bool first = true;
-    for (uint32_t k = 0u; k < 8u; k++) {
+    for (uint32_t k = 0u; k < WLJ_REASONS; k++) {
         if ((why >> k) & 1u) {
             if (!first) {
                 put_char(l, ',');
@@ -282,8 +282,7 @@ static bool figure_ok(int32_t mv) { return mv >= -1 && mv <= (int32_t)WLJ_VBAT_L
 
 bool wlj_report_fields_ok(const wlj_report_t *r)
 {
-    /* every value of why is reason bits since Step 9u: eight names, eight bits */
-    return !(r->armed && r->why != 0u) && figure_ok(r->vbat_mv)
+    return r->why < (1u << WLJ_REASONS) && !(r->armed && r->why != 0u) && figure_ok(r->vbat_mv)
            && figure_ok(r->pack_a_mv) && figure_ok(r->pack_b_mv);
 }
 
@@ -490,8 +489,8 @@ static const item_t ITEMS[] = {
 #define ITEM_COUNT (sizeof ITEMS / sizeof ITEMS[0])
 
 /* WHY_NAMES with the comma that goes before every name but the first. */
-static const char *const WHY_NAMES_AFTER[8] = {",air",  ",float",      ",battery", ",preset",
-                                               ",gate", ",announcing", ",stall",   ",limit"};
+static const char *const WHY_NAMES_AFTER[WLJ_REASONS] = {
+    ",air", ",float", ",battery", ",preset", ",gate", ",announcing", ",stall", ",limit", ",prime"};
 
 static const char *const NO_TEXT = "";
 
@@ -517,14 +516,22 @@ static int32_t figure_field(const wlj_report_t *r, uint8_t field)
     return r->pack_b_mv;
 }
 
-/* The lowest set bit of a why word (0..7); the word is not 0. */
-static uint8_t lowest_why(uint8_t why)
+/* The lowest set bit of a why word (0..8); the word is not 0. By halving, no loop. */
+static uint32_t lowest_why(uint32_t why)
 {
-    uint8_t k = 0u;
-    while (k < 7u && ((why >> k) & 1u) == 0u) {
-        k++;
+    if ((why & 0xFFu) == 0u) {
+        return 8u;
     }
-    return k;
+    uint32_t k = 0u;
+    if ((why & 0xFu) == 0u) {
+        why >>= 4;
+        k = 4u;
+    }
+    if ((why & 3u) == 0u) {
+        why >>= 2;
+        k += 2u;
+    }
+    return (why & 1u) != 0u ? k : k + 1u;
 }
 
 /* vbat_text: V.VV truncated (mv at most WLJ_VBAT_LINE_MAX_MV, so one digit before the point),
@@ -566,9 +573,9 @@ static void start_item(wlj_line_t *l)
         if (l->r.why == 0u) {
             l->str = "none";
         } else {
-            uint8_t k = lowest_why(l->r.why);
-            l->str = WHY_NAMES[k];
-            l->why_rest = (uint8_t)(l->r.why & ~(1u << k));
+            uint32_t why = l->r.why;
+            l->str = WHY_NAMES[lowest_why(why)];
+            l->why_rest = (uint16_t)(why & (why - 1u)); /* without its lowest bit */
         }
     } else if (kind <= ITEM_CFG) {
         l->str = kind == ITEM_FW ? l->fw : l->r.cfg;
@@ -606,9 +613,9 @@ static char next_byte(wlj_line_t *l)
     if (*l->str == '\0') {
         if (!l->digits) {
             if (l->why_rest != 0u) {
-                uint8_t k = lowest_why(l->why_rest);
-                l->str = WHY_NAMES_AFTER[k];
-                l->why_rest = (uint8_t)(l->why_rest & ~(1u << k));
+                uint32_t why = l->why_rest;
+                l->str = WHY_NAMES_AFTER[lowest_why(why)];
+                l->why_rest = (uint16_t)(why & (why - 1u));
             } else {
                 start_item(l);
             }
@@ -670,9 +677,11 @@ void wlj_report_format(wlj_line_t *l, size_t chunk)
 void wlj_report_step(wlj_line_t *l, size_t sent)
 {
     if (l->phase == WLJ_LINE_FORMATTING) {
-        for (uint32_t k = 0u; k < WLJ_REPORT_CHUNK && l->phase == WLJ_LINE_FORMATTING; k++) {
+        uint32_t k = WLJ_REPORT_CHUNK; /* tested at the end, so wcet.py counts five bytes, not six */
+        do {
             format_byte(l);
-        }
+            k--;
+        } while (k != 0u && l->phase == WLJ_LINE_FORMATTING);
     } else if (l->phase == WLJ_LINE_FORMATTED && sent >= l->len) {
         l->phase = WLJ_LINE_IDLE;
     }

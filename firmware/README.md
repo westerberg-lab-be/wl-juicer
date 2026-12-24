@@ -260,7 +260,7 @@ CRC-8.
 
 - **`why=stall`** stands in place of `gate` once the gate has been closed for 10 ms with no step since it closed: a jam or a dead
   encoder. `gate` is then a button, its park, or a closure's first 10 ms. A fault that silences the STEP tap makes every closure read `stall`.
-- **`why=limit`** is the limit on doses. The longest line is 228 bytes.
+- **`why=limit`** is the limit on doses, and **`why=prime`** the limit on `PRIME` and `PURGE`. The longest line is 234 bytes.
 
 ## The limit on doses
 
@@ -268,9 +268,10 @@ The one rule here that stops the box for good. The core counts requests (PA8, TI
 drops `ARM_SW` when a dose starts that nobody asked for, when one runs longer than the preset, when a request gives no steps, or when steps appear with
 the box disarmed and no button pressed. Parent spec §3.1 has the rule, what still reaches the animal, and what it does not cover.
 
-- **To release it, switch the box off and on.** It is a hardware fault: find it first (design-review BL-46 lists the nets).
+- **To release it, switch the box off and on.** An MCU reset does not (`platform/g030/kept.c`: two words of SRAM that the start-up leaves alone). It is a hardware fault: find it first (design-review BL-46 lists the nets).
 - **`wlj_read_raw` must read STEP, then the requests, then the gate.** In any other order a healthy box can be stopped.
-- The action is one function, `stop_the_motor` in `core/wlj_tick.c`. A hardware cut-off for steps that do not pass through `ARM` would be driven from there.
+- The action is one function, `stop_the_motor` in `core/wlj_tick.c`: `ARM_SW` LOW, and `MOTOR_CUT_MCU` (PB5) HIGH, which takes the motor's current away. `wlj_safe_outputs` keeps the cut if the kept words ask for it, so a fault handler or a refused start does not let the motor go.
+- **`why=prime`** (`press_limit_step`): a `PRIME` or `PURGE` of 81 000 steps (120 s, 20.25 mL; proposed, the owner is to confirm) is cut until it is let go, 100 ms with no STEP. `tests/test_prime_limit.py`.
 - Tests: `tests/test_dose_limit.py`, the placed netlist's queue closed through the real tick.
 
 ## The battery rule
@@ -309,8 +310,8 @@ changes:
 
 Generation 2 (Step 9t, 2026-12-23): the frame's lit terminator is 50 ms, was 100, so ARM rises
 before a far end can call the box ready (60 ms lit).
-Generation 3 (Step 9u, 2026-12-24): the limit on doses (`limit`) and the name for a stall (`stall`), below.
-**Every reader of the status line must know both words before a generation 3 image is fitted:** the reference parser refuses a
+Generation 3 (Step 9u, 2026-12-24): the limits on doses (`limit`) and on `PRIME` and `PURGE` (`prime`), the motor's cut, and the name for a stall (`stall`), above.
+**Every reader of the status line must know the three words before a generation 3 image is fitted:** the reference parser refuses a
 reason it does not know, and a refused line counts as lost.
 
 ## Bring-up: what the host tests cannot show
@@ -338,7 +339,7 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
    of the worst-case error. Repeat the meter check at every tube change (parent spec §9).
 3. **The peripherals on the board (Task 14).**
    - The DIP read's timing on PA11 (clock), PA12 (load) and PA6 (data), against the 74HC165's:
-     scope the 50 holds of at least 1 µs each (`platform/g030/dip.c`). Then sweep every switch
+     scope the 34 holds of at least 1 µs each (`platform/g030/dip.c`). Then sweep every switch
      and read each back in the status line's `cfg=`.
    - The ADC's readings: `vbat=`, both packs (`packs=`) and VREFINT against a meter, with item 2.
    - The status line on the wire: 115 200 8N1 on PA2, every line whole while the pass keeps its
@@ -378,7 +379,7 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
    1. **A persist while armed (M-6).** With a `WLJ_DEBUG=1` image, force a persist **while
       armed and mid-dose**, by crossing a 100-revolution boundary during a dose. On the analyser
       (PD0), record the gate-sample-to-next-gate-sample interval across it. It passes under
-      103 ms (a bound set when the shortest dose the decoder takes was 103 ms; it is 152.6 ms since Step 9n, so this is the stricter limit, kept), and should be about 44 ms: kick-to-kick is bounded at **43.71 ms**
+      103 ms (a bound set when the shortest dose the decoder takes was 103 ms; it is 152.6 ms since Step 9n, so this is the stricter limit, kept), and should be about 44 ms: kick-to-kick is bounded at **43.65 ms**
       (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window`), plus a read. Wherever
       the measured interval is written down, record beside it that it was measured on the
       `WLJ_DEBUG=1` image, whose read is slightly longer and whose timing the release bound does

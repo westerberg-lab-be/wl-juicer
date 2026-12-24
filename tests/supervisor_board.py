@@ -56,7 +56,7 @@ import heapq
 import itertools
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from wl_juicer.supervisor import (
@@ -146,12 +146,14 @@ def frame_ms(revolutions=1, air_sensor_fitted=True, float_switch_fitted=True) ->
 @dataclass(frozen=True)
 class McuReset:
     """A reset_mcu() in BoardModel.ticks: the MCU restarted from at_power_up(now_ms,
-    stored_revs, board.vrefint_cal) here, which is the C core's wlj_init with the count the
-    flash log held. (The chip's VREFINT_CAL is the board's, and a reset does not change it.) It is
+    stored_revs, board.vrefint_cal, kept) here, which is the C core's wlj_init with the count the
+    flash log held and the word the platform kept (Step 9u; not part of
+    its equality). (The chip's VREFINT_CAL is the board's, and a reset does not change it.) It is
     deliberately not a (now_ms, raw, out) tuple, so a consumer that unpacks every entry as a
     tick fails on it rather than replaying the run as if the reset had not happened."""
     now_ms: int
     stored_revs: int = 0
+    kept: int = field(default=0, compare=False)
 
 
 class BoardModel:
@@ -188,6 +190,7 @@ class BoardModel:
         self._step_runs: list[list] = []
         self._holds = 0                              # PRIME/PURGE buttons held now
         self._bypass_run: list | None = None         # the PRIME/PURGE/park run in progress
+        self.kept = 0                               # the word the platform keeps over an MCU reset
         self._requests = 0                          # REWARD_IN's rises since the MCU's timer restarted
         self._step_base = 0                         # board steps when the MCU's timer restarted
         self.overflow_latch = 0                     # QUEUE_OVERFLOW; POR clears it
@@ -305,8 +308,9 @@ class BoardModel:
         self._step_base = self._steps_total(self.t)
         self._requests = 0
         now_ms = int(self.t) & MS_CLOCK_MASK
-        self.state = SupervisorState.at_power_up(now_ms, self.flash_revs, self.vrefint_cal)
-        self.ticks.append(McuReset(now_ms, self.flash_revs))
+        self.state = SupervisorState.at_power_up(now_ms, self.flash_revs, self.vrefint_cal,
+                                                 self.kept)
+        self.ticks.append(McuReset(now_ms, self.flash_revs, self.kept))
 
     def events(self, decode_config):
         return decode(self.tr, decode_config, record_end_ms=self.t + 2000.0)
@@ -477,6 +481,7 @@ class BoardModel:
         self.overflow_clr_n = 1 - out.overflow_clr_mcu   # one inverter, to an active-LOW clear
         if self.overflow_clr_n == 0:
             self.overflow_latch = 0
+        self.kept = out.kept
         if out.persist_revs is not None:
             self.persists.append((t_ms, out.persist_revs))
             self.flash_revs = out.persist_revs
