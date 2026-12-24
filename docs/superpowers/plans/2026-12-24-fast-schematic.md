@@ -1,0 +1,170 @@
+# Fast pump: schematic plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to
+> implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** a complete, reviewed KiCad schematic of the fast reward pump, and what runs beside it: the FPGA's logic, the
+microcontroller's code and the light decoder for wl-xarcade.
+
+**Spec:** [`../specs/2026-12-24-wl-xreward-fast-design.md`](../specs/2026-12-24-wl-xreward-fast-design.md). This plan is its section 15 as separate
+tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`](../../fast-interface.md).
+
+**Status, 2026-12-24:** on paper only. No task is started.
+
+## Rules
+
+1. **No circuit board is ordered before both are true:** the lever test (task P2) is done and its result fits the table in 3.5; and
+   the owner has agreed to a firm price. The owner places or approves every order.
+2. Nothing of this pump is used with an animal before the welfare review ([`../../animal-welfare-review-fast.md`](../../animal-welfare-review-fast.md)) is finished and signed.
+3. The spec is the source. If a task shows that it is wrong, change the spec first, in the same commit, and say why.
+4. A change that a peer can see (light, requests, status line) goes to that project first.
+5. Every closing test is also shown to **fail** on a planted fault. Record both results.
+6. The makers' sheets and model files stay outside the repository. Lab standard for the board: PCBWay, 5 boards, 1 assembled.
+7. The slow design's files in `hardware/juicer/` and its generators are not changed.
+8. New files go to `hardware/fast/`: schematic in `kicad/`, its generators in `gen/`, logic in `fpga/`. The firmware goes to `firmware/fast/`.
+
+## Order
+
+| Group | Tasks | May run side by side | Waits for |
+|---|---|---|---|
+| A | 1, 2 | Yes | nothing |
+| B | 3, 4, 5, 6, 7 | Yes | 1 and 2 |
+| C | 8, then 9, then 10 | No | all of B |
+| D | F1, M1 | Yes, also beside B and C | 2 |
+| E | X1 | Yes, beside everything | nothing (the interface is agreed) |
+| P | P1, then P2 | Beside everything | **the first pump head in the lab** |
+| Later | J1 | - | F1 and M1 |
+
+**Which tasks need the pump head first?** Only P1 and P2, and everything that is *ordered*: the shaft parts after P1, the board after P2. **No schematic task needs it.**
+The lever test can change one resistor (start current), one setting (ramp) or, above 0.48 N·m, the motor (3.5).
+
+## Group A
+
+### Task 1: Symbols and footprints
+- **In:** spec sections 2 and 3; the makers' sheets; the placeholders in `hardware/fast/placement/place.py`.
+- **Out:** a symbol and a footprint for every part, with maker, order number and DigiKey number; a table of all pins of all chips and power transistors, each with the page of the sheet.
+- [ ] Make the pin table from the sheets.
+- [ ] Make symbols and footprints; replace the trial's placeholders.
+- [ ] Have a second reader make the pin table again without seeing the first.
+- **Closed when:** both pin tables agree, line by line; no placeholder is left; the placement trial with the real footprints still shows no overlap.
+
+### Task 2: Signal list and pin plan
+- **In:** spec sections 3, 4.3, 5, 7.
+- **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
+- [ ] List every signal that crosses a sheet.
+- [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time.
+- [ ] Plan the pins; count them.
+- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the microcontroller needs at most 44 pins (the spec counts 41). Otherwise the 64-pin type is taken.
+
+## Group B
+
+### Task 3: Packs, motor rail, small rails (sheets 1 and 2)
+- **In:** tasks 1, 2; sections 3.1, 5.1 (rail fall), 7.
+- **Out:** two sheets; simulation of switch-on and rail fall.
+- [ ] Draw sheet 1: pack inputs, LTC4414 pair, 2200 µF, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
+- [ ] Draw sheet 2: 9, 5 and 3.3 V, each with a test point, all branching off before the supply switch.
+- **Closed when, simulated:** switch-on current within the parts' limits; rail to half in 118-391 ms healthy, and under 60 ms with a leak of 0.1 A; one pack pulled out without a reset. The voltage on every part at 16.8 V is listed against its limit.
+
+### Task 4: Phase drive (sheet 3, used twice)
+- **In:** tasks 1, 2; sections 3.2 to 3.6; the makers' models from outside the repository; `hardware/fast/sim/limiter*.py`, `leg_test.py`.
+- **Out:** one sheet, placed twice; the simulation run on the netlist that KiCad exports.
+- [ ] Draw the sheet, with 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
+- [ ] Choose the start/run offset resistor with the diode's drop included.
+- [ ] Run the corners of 3.4 on the exported netlist.
+- **Closed when:** currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy and above 2 A with a shorted pass transistor; with 9 V up first the pass gate stays below 2 V; heat of each part listed.
+
+### Task 5: Cut-offs (sheet 4)
+- **In:** tasks 1, 2; section 7.
+- **Out:** one sheet; truth table; list of thresholds with tolerances.
+- [ ] Draw the cut-offs, the button mask at the timer's **input**, the trip latch, the injected test voltage, "permit".
+- [ ] Write the truth table of every cut-off and the latch, and of each single supply missing.
+- **Closed when:** every line of the table is safe; thresholds with tolerances are 6.0 A for 0.5 ms, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s; an 18.4 s PRIME doesn't trip; every latched trip stays until the power is switched off.
+
+### Task 6: FPGA and microcontroller (sheets 5 and 6)
+- **In:** tasks 1, 2; sections 2, 4.3, 5.
+- **Out:** two sheets; the FPGA's pin file and the microcontroller's pin map, **made from the schematic by a script**.
+- [ ] Draw both sheets, each chip with its own crystal clock; programming plugs inside only.
+- [ ] Write the script that makes both pin files.
+- **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA.
+
+### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
+- **In:** tasks 1, 2; sections 3.7, 4.2 (request filter), 9.3; the interface.
+- **Out:** four sheets; a table of every outside wire shorted.
+- [ ] Draw the sheets.
+- [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
+- **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
+
+## Group C
+
+### Task 8: Top sheet and electrical check
+- **In:** tasks 3 to 7.
+- **Out:** the complete schematic, its netlist, the parts list.
+- [ ] Join the sheets: lid link, ground point, mounting holes.
+- [ ] Run KiCad's electrical check.
+- [ ] Trace every row of section 8 to a net and a part.
+- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 551 of the trial (555 expected with the four 10 kΩ).
+
+### Task 9: Independent review
+- **In:** task 8, the spec, the makers' sheets. The reviewer didn't draw any sheet.
+- **Out:** findings, each settled.
+- [ ] Review; fix; review the fixes.
+- **Closed when:** no serious finding is open.
+
+### Task 10: Parts list, placement, firm price
+- **In:** task 9; section 13; `hardware/fast/placement/`.
+- **Out:** parts list with stock; the placement with the real parts; a quote.
+- [ ] Check the stock of every part; name a second source for motor, buffer capacitor, box and knob, which were low on 2026-12-24.
+- [ ] Repeat the placement with the real part count.
+- [ ] Get a firm price for board, assembly and machined parts and **put it to the owner.** The spec's estimate, about €1,350, is already about €40 above what the owner agreed to.
+- **Closed when:** the placement has no overlap, also in KiCad's check; the owner has answered on the price. **The board is still not ordered before P2.** Routing gets its own plan.
+
+## Group P: needs the pump head
+
+### Task P1: Measure the slot
+- **Needs first: the pump head.**
+- **In:** the head; [`lever-test.pdf`](../../../hardware/fast/mech/lever-test.pdf); section 9.1.
+- **Out:** depth and width of the slot; the part number on the label (013.5000 or 013.6000).
+- [ ] Measure, minutes of work by a person in the lab.
+- [ ] Compare with the tongue in `hardware/fast/mech/shaft_parts.py`; correct the solids if needed.
+- **Closed when:** the tongue's tip, 7.7 to 8.8 mm from the head's seat with all tolerances, fits the measured slot. Then the owner is asked about ordering the test set and the block; **the adapter only after the test rod has fitted the slot.**
+
+### Task P2: Lever test
+- **Needs first: the pump head, the tube and the test set.**
+- **In:** P1; the measuring guide.
+- **Out:** highest starting torque, also after a night with the tube clamped; highest slow turning torque.
+- [ ] Measure as the guide says.
+- [ ] Read the settings from the two tables in 3.5.
+- **Closed when:** both values are in the tables. Above 0.48 N·m to start, or 0.28 N·m turning: **stop, no board is ordered.** Then the motor or tube is looked at again.
+
+## Later tasks
+
+### Task F1: FPGA logic
+- **In:** task 2; section 4, all of it.
+- **Out:** the logic, its proofs, a simulation against models of the motor, the encoder and the peers.
+- [ ] Write the logic of 4.1 to 4.3.
+- [ ] Prove the 22 properties of 4.4.
+- [ ] Break the logic on purpose once per property.
+- **Closed when:** all 22 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. **The light tables for `q200` and `q250s50` are made here,** and go to the peers: no page has them yet.
+
+### Task M1: Microcontroller code
+- **In:** task 2; section 5; the interface, sections 4 and 5.
+- **Out:** the code; tests on the computer, with the FPGA's logic simulated beside it.
+- [ ] Write checks, lock and retry, memory, status line, tone.
+- [ ] Simulate both chips together: slow passes of the loop, single false edges, requests during a closure, power cuts during a memory write.
+- [ ] Remove each check once.
+- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 463 bytes; no power cut loses the lock or repeats a `conf`.
+
+### Task X1: Light decoder for wl-xarcade
+- **In:** the interface, sections 1 and 7.
+- **Out:** a decoder in Rust (it runs in real time) that turns the light's times into doses; test recordings: single doses, runs, a rest, a missing dose, dark after a stop, a ready light that isn't a dose, flicker.
+- [ ] Make the recordings from `hardware/fast/sim/`, marked as simulated.
+- [ ] Write the decoder; agree its form with wl-xarcade before it is delivered.
+- **Closed when:** every recording gives the right count; with noise added it never counts more doses than were given. Delivered **with the firmware, before wl-xarcade's bench day.** Repeated with recordings from the first real board, before any animal.
+
+### Task J1: Both chips on the first board
+- **In:** F1, M1, an ordered and assembled board.
+- **Out:** the results of section 12, line by line.
+- **Closed when:** section 12 is passed. It gets its own plan.
+
+## Not in this plan
+Routing, ordering, the chassis drawings, the bench plan, and any change in another repository.
