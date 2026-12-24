@@ -31,7 +31,7 @@ tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`]
 | B | 3, 4, 5, 6, 7 | Yes | 1 and 2 |
 | C | 8, then 9, then 10 | No | all of B |
 | D | F1, M1 | Yes, also beside B and C | 2 |
-| E | X1, S1 | Yes, beside everything; S1 before task 7 | nothing |
+| E | X1 | Yes, beside everything | nothing |
 | P | P1, then P2 | Beside everything | **the first pump head in the lab** |
 | Later | J1 | - | F1, M1 **and an assembled board:** task 10, P2, the routing, the owner's yes to the price |
 
@@ -53,9 +53,9 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
 - [ ] List every signal that crosses a sheet.
 - [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time.
-- [ ] **Before the pin plan: tell wl-xcon and wl-sync** that a stop-only input is reserved but not fitted (4.3), and ask whether anything speaks against its form, "light means stop".
-- [ ] Plan the pins, the reserved stop input included; count them.
-- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the microcontroller needs at most 44 pins (the spec counts 42 with the reserved input). Otherwise the 64-pin type is taken.
+- [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the way for the switch in Xcon** (4.3.1): the fourth fiber, steady light = stop, a pattern = unlock. Who sends it, which lengths, and that both chips can read it on the reserved pins.
+- [ ] Plan the pins, the reserved fourth input and the number line (4.3) included; count them.
+- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the microcontroller needs at most 44 pins (the spec counts 43 with the reserved input and the number line). Otherwise the 64-pin type is taken.
 
 ## Group B
 
@@ -89,10 +89,10 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA.
 
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
-- **In:** tasks 1, 2 and S1 (for the sensor sheet); sections 3.7, 4.2 (request filter), 9.3; the interface.
+- **In:** tasks 1, 2; sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
-- [ ] **Before the fiber sheet:** wl-xcon and wl-sync have been told of the reserved stop input (task 2), and the owner has decided about the stop. **wl-sync asks the owner, once, with all options;** don't ask separately. No answer means: reserved, not fitted.
-- [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read "no stop".
+- [ ] **Before the fiber sheet:** the way for the switch in Xcon is agreed (task 2), and the owner has decided about the stop. **wl-sync asks the owner, once, with all options;** don't ask separately. No answer means: reserved, not fitted. If the switch uses this port, it is fitted for that.
+- [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read "no stop, no unlock".
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
 
@@ -145,17 +145,19 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** task 2; section 4, all of it.
 - **Out:** the logic, its proofs, a simulation against models of the motor, the encoder and the peers.
 - [ ] Write the logic of 4.1 to 4.3.
-- [ ] Prove the 22 properties of 4.4.
+- [ ] Prove the 23 properties of 4.4.
 - [ ] Break the logic on purpose once per property.
-- **Closed when:** all 22 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. A reward of 17 is among the cases. **Only `q250` is supported with the kiosk and the chair rig.** Light times and pacing for `q200` and `q250s50` can be made here; each needs the peers' agreement and its own calibration before it may be used.
+- **Closed when:** all 23 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. A reward of 17 is among the cases. **Only `q250` is supported with the kiosk and the chair rig.** Light times and pacing for `q200` and `q250s50` can be made here; each needs the peers' agreement and its own calibration before it may be used.
 
 ### Task M1: Microcontroller code
 - **In:** task 2; section 5; the interface, sections 4 and 5.
 - **Out:** the code; tests on the computer, with the FPGA's logic simulated beside it.
 - [ ] Write checks, lock and retry, memory, status line, tone.
 - [ ] Simulate both chips together: slow passes of the loop, single false edges, requests during a closure, power cuts during a memory write.
+- [ ] The minute limit across restarts (5.3): both chips, each alone, a torn or unreadable memory, a broken number line, cut after cut. Compare with `hardware/fast/sim/minute_after_restart.py`.
+- [ ] If the fourth fiber is fitted: every fault of 4.3.1 unlocks nothing.
 - [ ] Remove each check once.
-- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes and begins with `XREWARD`; no power cut loses the lock or repeats a `conf`.
+- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
 
 ### Task X1: Light decoder for wl-xarcade
 - **In:** the interface, sections 1 and 7, for `q250` only.
@@ -164,13 +166,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Write the decoder; agree its form with wl-xarcade before it is delivered.
 - **Closed when:** every recording gives the right count; with noise added it never counts more doses than were given. Delivered **with the firmware, before wl-xarcade's bench day.** Repeated with recordings from the first real board, before any animal.
 
-### Task S1: Can a sensor in the head see a broken tongue?
-A small question to answer **before the sensor sheet of task 7.** The owner's question is in the welfare draft. **Nothing is decided here.**
-- **In:** the makers' documents for the 114DV; the maker, if the owner agrees to a contact; spec section 8, "Tongue or rotor broken".
-- **Out:** half a page: which sensor the maker offers for the 114DV, with part number; whether it sees the rotor itself, and so a broken tongue; what it needs electrically (supply, output, pulses a turn, wires) and in space.
-- [ ] Find the documents; mark each figure as read or second-hand.
-- [ ] Say what the sensor sheet and the microcontroller would need.
-- **Closed when:** all three questions are answered or marked "the maker must say", and the owner has the half page.
+**Task S1 (a rotation sensor in the head) is dropped:** the owner chose "Visual inspection only. Weigh sensor as a revision down the road" on 2026-12-24.
 
 ### Task J1: Both chips on the first board
 - **In:** F1, M1, an ordered and assembled board.
