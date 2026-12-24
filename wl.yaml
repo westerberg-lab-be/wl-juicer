@@ -256,7 +256,8 @@ status:
     Priced BOM EUR 641.50 plus the extra SN74HC74DR.
     Step 9t (2026-12-23), on the owner's answer of that day: a stop throws the waiting rewards
     away, and any stop ends the dose in flight, with no part added; the frame's lit terminator is
-    50 ms, was 100 (policy generation 2). The peers' agreement and the owner's welfare
+    50 ms, was 100 (policy generation 2). Fix round 2 adds one gate (U209, 371 parts in all) so
+    that a request which meets a dose start is counted once (ruling R-L111). The peers' agreement and the owner's welfare
     re-confirmation are asked again.
     Not routed, nothing ordered, nothing built.
   next: >-
@@ -366,6 +367,13 @@ third_party:
       it. Nothing the board or the firmware ships imports it. Any numpy with asarray, where
       and sign serves; 2.3.5 is the one it was run with, so no constraint (review of Step 9n
       Part 1, minor 11).
+  - name: scipy
+    where: dws
+    why: >-
+      tests/copper_model.py solves the routed board's copper (sparse matrices, connected
+      regions, image filters) for the routing tests of Step 9q. Nothing the board or the
+      firmware ships imports it. 1.16.3 is the one it was run with; no newer feature is
+      needed, so no constraint.
   - name: ngspice
     constraint: ">=47"
     where: dws

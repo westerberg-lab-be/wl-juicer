@@ -1995,7 +1995,7 @@ calculation and [A] an assumption.
     85 µs typically. A 50 µs flash is rejected.
   - **Detects** a 1 ms command at every corner within **238 µs** (4.2× margin); **releases** within
     0.21 ms.
-  - Without the filter, the receiver's ~0.1 µs answer and U16's ~10 µs monostable make any flash
+  - Without the filter, the receiver's ~0.1 µs answer and the request's monostable make any flash
     over ~10 µs a dose (the negative control in `tests/test_fiber_links.py`).
   - **Why not 15 kΩ:** ERJ-3EKF1502V had none in stock, and no 15 nF C0G 0603 was found at DigiKey;
     10k/10n meets the 50 µs requirement with ~10 % margin at the worst corner.

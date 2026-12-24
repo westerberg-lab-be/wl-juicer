@@ -717,3 +717,19 @@ Read-only on 2026-12-19: DigiKey BE (API, EUR). € excluding VAT, at quantity 1
   bar the seating check holds; the open question of §12 closes with BL-43.
 - **Priced today: €641.50 plus the extra SN74HC74DR**: Step 9o Part B's €669.79 − M12's port €29.32 (ruling
   R-L102: **€640.47**) + U208 €0.85 + C215 €0.18 (**+€1.03**). The fixture is not in the figure.
+
+---
+
+## 14. Step 9t fix round 2: a request and a dose start kept apart (2026-12-23)
+
+| Part | Qty | MPN | Price |
+|---|---|---|---|
+| `U209`, one 2-input AND gate, SOT-23-5 | 1 | TI **SN74LVC1G08DBVR**, DigiKey 296-11601-1-ND, 169,778 in stock on 2026-12-23 | €0.13 |
+| `C217`, its 100 nF | 1 | Murata GCM188R71H104KA57D, the board's line | about €0.07 |
+| `C216`, `C218`, 1 nF C0G | 2 | Murata GCM1885C1H102JA16D, the board's line | about €0.34 |
+| `R219` 47 kΩ; `R220` 10 kΩ; `R42` from 22 to 100 kΩ | 2 more | Panasonic ERJ-3EKF4702V, 1002V, 1003V, the board's lines | about €0.06 |
+
+- **About +€0.60**, to about €642.10 plus the extra SN74HC74DR. Only `U209`'s price was read today; the others are the
+  prices of §4 at that day's quantities. The owner has not accepted it yet.
+- **Counts:** 49 packages of logic (was 48), 371 parts on the board (was 365), 97 assembled lines with 367 parts.
+- **NO SUBSTITUTION** is added to `SN74HCT14DR` (its hysteresis sets the shortest start pulse) and `SN74LVC1G08DBVR`.

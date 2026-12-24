@@ -790,7 +790,20 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
 - **Not changed:** the stall hold (BL-45) still stops the box; `QUEUE_OVERFLOW` cannot be set by a stop or a
   re-arm. **An older fault, fixed in fix round 1:** it also set when the 15th waiting request was accepted, so
   `ovf` rose with nothing lost. `U20` pin 2 now reads `REWARD_EDGE_P`, and it sets only on a refused request
-  (spec §3.1 has the one 10 µs exception, which needs 17 outstanding).
+  (its one 10 µs exception went in fix round 2, below).
+- **Fix round 2 (ruling R-L111): a request that meets a dose start is counted once.** An older fault, found by the
+  reviewer: the queue counter's two clocks could be LOW together, which its data sheet forbids. A request in the
+  10 µs before a dose start was lost; one in the 10 µs after it added a dose nobody asked for; `ovf` showed neither.
+  A request now waits 21 µs, counts at 45 µs, and holds dose starts off until then (spec §3.1).
+  - **Parts:** one package, `U209` SN74LVC1G08DBVR (SOT-23-5), with `C217` 100 nF; `R219` 47 kΩ and `C216` 1 nF; `R220` 10 kΩ
+    and `C218` 1 nF; `R42` goes from 22 to 100 kΩ in place. 48 → 49 packages, 365 → 371 parts. Nothing moved. About +€0.60 a board,
+    **not yet accepted by the owner.** Two spare halves are used up: `U20`'s second monostable and `U8`'s second section.
+  - **Pins:** `U16.2` reads `REQ_WAIT_P`, `U16.4` gives `REQ_BUSY_N`, `U19.13` and `U20.2` read `REWARD_COUNT_P`, `U25.4` reads
+    `ARM_NO_REQ`, `U30.9` reads `DOSE_START_RC`. ERC 0.
+  - **No substitution:** `U30` (its 0.4 V hysteresis sets the shortest start pulse) and `U209`.
+  - **Evidence:** `tests/test_queue_overlap.py` (the old circuit fails it) and `hardware/spice/request_hold_off.py`.
+  - **A defect of this step's own, fixed:** in rounds 0 and 1 two sheets (sequencer, sensors) carried the sheet path of a
+    temporary copy. The netlist was right. They carry this project's path again.
 - **Evidence:** `tests/test_stop_discard.py` on the placed netlist, with Step 9p's wiring as the failing control. ERC 0.
   Simulated and calculated, not measured: spec §12's rows carry the bench checks.
 
