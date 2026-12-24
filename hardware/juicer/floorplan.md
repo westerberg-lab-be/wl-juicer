@@ -984,7 +984,13 @@ number. The cost is a longer HOLD trace to the motor corner.
   - The two go to their switches as two separate cables (spec §7.3).
   - Both headers stand between the GND_ISO island and the CHASSIS island, on the logic side of
     each. Dress their leads away from the motor leads and from the BNCs.
-  - The panel layout is the owner's (Task 14). All three switches go through the same wall as the
+  - **SW10** (the `PURGE` button that stays in, Step 9v) has no header: it is wired across SW9 at SW9's lugs. Same hole as SW8 and SW9: Ø13.60 mm with a flat, 12.90 across.
+    - **Proposed place** *(box frame; the owner's to settle, like SW8's and SW9's, which have no drawn place either)*: the panel wall, box X 110, 50 mm above the inside floor, with SW9 at X 130 and SW8 at X 150 on the same
+      line. The sheet asks for 20 mm between centres. SW1 goes anywhere that SW8 is not beside it, and never beside SW10.
+    - **Room** *(calculated)*: the 17.5 mm bezel spans 41.3 to 58.8 mm. The base's wall ends at 77.5, where the lid begins. The body reaches 19.1 mm inside, plus the leads, over the board, whose top is at 17.6: over
+      SW4 to SW6, U45 and U47 (box X 92 to 129), all low. J13 and its plug are at box X 172, the ports at 189 to 233 and J12 at 149, 27 mm lower.
+    - Fit the switches after the board is in: it tilts in along this wall (§2). The wall, 2.5 ± 0.3, is inside the sheet's 1.5 to 5.5 mm.
+  - The panel layout is the owner's (Task 14). All four switches go through the same wall as the
     BNCs or through the lid; the leads must let the lid open.
 - **SW4–SW6** (PRIME, PURGE, health check) stay on the board, bottom left, for the bench.
 - **SW2/SW3** (the DIP presets) are at (95.6–117.5, 94.5–117.7), under the counters they load.

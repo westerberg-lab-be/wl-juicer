@@ -261,8 +261,9 @@ status:
     50 ms, was 100 (policy generation 2). Fix round 2 adds one gate (U209, 371 parts in all) so
     that a request which meets a dose start is counted once (ruling R-L111); fix round 3 adds two resistors
     that bring each request to the MCU, for a firmware dose limit (Step 9u, not merged here); fix round 5 adds the
-    motor cut-off the owner approved on 2026-12-24 (Q203, R223: PB5 shorts VREF), with no firmware for it yet (375 parts,
-    priced BOM EUR 642.69). Step 9r's agreement and re-confirmation above are for a queue
+    motor cut-off the owner approved on 2026-12-24 (Q203, R223: PB5 shorts VREF), with no firmware for it yet (375 parts).
+    Step 9v adds an off-board PURGE button that stays in (SW10; the owner, 2026-12-24); the PRIME and PURGE
+    limit is 120 s (priced BOM EUR 658.50). Step 9r's agreement and re-confirmation above are for a queue
     held at a stop, so the peers and the owner are asked again.
     Not routed, nothing ordered, nothing built.
   next: >-

@@ -821,7 +821,8 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   |---|---|---|---|---|
   | **The pump runs, and dropping `ARM_SW` does not stop it. The motor cut-off can (fix round 5)** | | | | |
   | **`PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` HIGH** (`U28.11`, `U27.6`, `U28.13`; R4-5) | **steps without end, armed or stopped. The box reads armed and lit.** Until Step 9u drives the cut-off, only the power switch stops it. Older than Step 9t | the sound of the pump, juice with no request. **No reader sees it** | 1 | sees it; **with the cut-off, can stop it** |
-  | `PRIME_RAW` or `PURGE_RAW` LOW; `PRIME_ACTIVE` or `PURGE_ACTIVE` HIGH; `PANEL_CLEAR` LOW | the same, with the gate closed: as if the button were held. The owner accepted this for a stuck or shorted lead (2026-12-13) | the pump; `why=gate`; the witness reads disarmed | 1 | cannot tell it from a held button; **the time limit stops it** (the owner, 2026-12-24) |
+  | `PRIME_RAW` or `PURGE_RAW` LOW; `PRIME_ACTIVE` or `PURGE_ACTIVE` HIGH; `PANEL_CLEAR` LOW | the same, with the gate closed: as if the button were held. The owner accepted this for a stuck or shorted lead (2026-12-13) | the pump; `why=gate`; the witness reads disarmed | 1 | cannot tell it from a held button; **the time limit stops it at 81 000 steps: 120 s, 20.25 mL** (the owner, 2026-12-24) |
+  | `SW10`, the `PURGE` button that stays in, left or stuck in (Step 9v) | the same, backwards only: about 20 mL, away from the animal. The box does not get ready, and purges again at each switch-on | the button is seen to be in; `why=gate`, then `why=prime` | 8 | the same limit |
   | `PARK_R_N` HIGH or `IDX_TICK` LOW | healthy until a `PRIME`; then the park never ends | the pump runs on after the button is up; `why=gate` | 4 | as above |
   | **Doses nobody asked for; a stop ends them** | | | | |
   | `QUEUE_NOT_EMPTY`, `QUEUE_OR_AB`, `QUEUE_OR_CD`, `QUEUE_QA`, `QUEUE_QB`, `QUEUE_QC` or `QUEUE_QD` HIGH; `DOSE_START_X` HIGH | dose after dose while armed, with no request; for `DOSE_START_X` with no pause between them | a reader sees more darks than requests, or one long dark | 1 | stops it |
@@ -903,6 +904,9 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   - **It works in simulation:** 0.68 A to at most 0.04 A a phase within 5 ms, over the coils, packs and op-amp offset; the peak on release is at most 1.18 A, as in an ordinary reversal.
   - **What it does not do:** help with the MCU dead; show its own silent failure (spec §12's item 7 tests each new board); stop anything before Step 9u's firmware exists.
   - **For Step 9u:** after a cut the rotor is free, so the box needs a `PRIME` before the next certified dose; and see `Q203`'s drain-to-gate row in BL-46.
+- **Step 9v (2026-12-24): `SW10`, a `PURGE` button that stays in,** APEM IPR1SAD2, off the board and across `SW9` at its terminals (spec §7.3, §8, §9; part-selection §17). +€15.81, to **€658.50** priced.
+  The exported netlist, the board file and the frozen placement are the same as at 1f949d9; ERC 0.
+  - **It departs from `SW8`/`SW9` in one point:** the case and actuator are plastic, but the bezel and bushing are painted zinc, as `SW1`'s are metal. The contacts stand 1,000 V RMS from them.
 - **Evidence:** `tests/test_stop_discard.py` on the placed netlist, with Step 9p's wiring as the failing control. ERC 0.
   Simulated and calculated, not measured: spec §12's rows carry the bench checks.
 
@@ -1055,7 +1059,10 @@ Given through the controller's question dialog on 2026-12-24, and relayed to the
 1. **The motor cut-off: "Add it (Recommended)".** The question gave its cost as about €0.52 and the total as about €642.69, up from €641.50, and said that it needs the
    safety software, does not help if the processor itself fails, and is tested on each new board because its own failure shows nowhere. The computed total is the same.
 2. **A time limit on `PRIME` and `PURGE` in software: "Yes, with a generous limit (Recommended)".** This changes the answer of 2026-12-13 (a stuck or shorted lead runs the pump until the box
-   is switched off; no limit). It is decided, not built. The time is Step 9u's to propose, and the owner sees it first. The daily checklist stays.
+   is switched off; no limit). The daily checklist stays.
+   **The time, asked separately the same day: "2 minutes is fine".** So 81 000 steps, 120 s, 20.25 mL. The figures are calculated, not measured on a pump. The firmware is Step 9u's, not merged here.
+3. **A one-press `PURGE`: "Add a button that stays in (Recommended)".** The owner had asked for "a button that runs for 2 min to do a 1 button purge in addition to the hold". The question said: `PURGE` only,
+   a second panel button wired alongside, running until the 2-minute limit or a second press, with no change to the board. It named no price. Built as `SW10` (Step 9v, below).
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 
