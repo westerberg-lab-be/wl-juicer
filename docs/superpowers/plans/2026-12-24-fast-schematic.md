@@ -53,8 +53,9 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
 - [ ] List every signal that crosses a sheet.
 - [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time.
-- [ ] Plan the pins; count them.
-- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the microcontroller needs at most 44 pins (the spec counts 41). Otherwise the 64-pin type is taken.
+- [ ] **Before the pin plan: tell wl-xcon and wl-sync** that a stop-only input is reserved but not fitted (4.3), and ask whether anything speaks against its form, "light means stop".
+- [ ] Plan the pins, the reserved stop input included; count them.
+- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the microcontroller needs at most 44 pins (the spec counts 42 with the reserved input). Otherwise the 64-pin type is taken.
 
 ## Group B
 
@@ -90,7 +91,8 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
 - **In:** tasks 1, 2 and S1 (for the sensor sheet); sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
-- [ ] Draw the sheets.
+- [ ] **Before the fiber sheet:** wl-xcon and wl-sync have been told of the reserved stop input (task 2), and the owner has been asked whether it is to be fitted. No answer means: reserved, not fitted.
+- [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read "no stop".
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
 
@@ -114,7 +116,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** task 9; section 13; `hardware/fast/placement/`.
 - **Out:** parts list with stock; the placement with the real parts; a quote.
 - [ ] Check the stock of every part; name a second source for motor, buffer capacitor, box and knob, which were low on 2026-12-24.
-- [ ] Repeat the placement with the real part count.
+- [ ] Repeat the placement with the real part count and the fourth fiber port at X 142; add that port to the floor plan.
 - [ ] Get a firm price for board, assembly and machined parts and **put it to the owner.** The spec's estimate, about €1,350, is already about €40 above what the owner agreed to.
 - [ ] **Confirm the price again after P2:** the lever test can change the motor or the pack.
 - **Closed when:** the placement has no overlap, also in KiCad's check; the owner has answered on the price. **The board is still not ordered before P2.** Routing gets its own plan.

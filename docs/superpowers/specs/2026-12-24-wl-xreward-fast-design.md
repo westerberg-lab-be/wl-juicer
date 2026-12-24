@@ -349,7 +349,7 @@ Decided by the owner, 2026-12-24: it sounds while juice is pumped, and is for st
   | Crystal ±50 ppm; two clocks of synchronising; receiver's distortion (26 ns typical [V], no maximum published, 1 µs assumed [A]) | ±0.0013 ms |
   | Clock wrong by up to 2 % and not yet noticed (the microcontroller locks at 1 %; its own crystal adds next to nothing; the rest is reserve) | ±0.06 ms |
   | **Never counts / always counts, as promised to peers** | **below 2.9 ms / from 3.1 ms** |
-- **Request:** rising edge of the filtered line only. In any state but `READY`, `RUN` or `REST` it is refused and counted. A line that stays high gives one dose; after 1 s the juicer goes dark and not ready (`why=quiet`) until the line has been low for 1 s.
+- **Request:** rising edge of the filtered line only. In any state but `READY`, `RUN` or `REST` it is refused and counted. A line that stays high gives one dose; after 1 s the juicer goes dark and not ready (`why=quiet`) until the line has been low for 1 s. **wl-xcon may use this as a deliberate stop at the chair rig: don't change it without its yes** (`docs/fast-interface.md`, 8.3).
 - **Speed profile:** by distance to go, so a late request speeds the motor up again. A queued dose is taken only when the motor would otherwise begin to brake.
 - **Rest:** after the 16th dose (14th at 200 rpm) since the motor last stood still for 45 ms. The light stays 22.5 ms, then goes dark if a request is waiting.
 - **Light:** goes on at a confirmation; stays on for at least 22.5 ms; then goes dark as soon as another accepted dose exists.
@@ -377,8 +377,13 @@ In: request, encoder A/B/Z, PRIME, PURGE, the permission, trip latch, straps. Ou
 - **Snapshot:** every 10 ms one clock edge copies the four totals, `queued`, `up`, the state and the bit "just started" into a holding register, which goes out as one frame with a checksum. The microcontroller uses a frame whole or not at all; a line never mixes two frames, and its first byte leaves at most 20 ms after the snapshot (design value). It is only put together when the fiber is free.
 - **`up`:** milliseconds since the FPGA started, 32 bits, from its crystal. It wraps after 49.7 days and starts again at 0 with `fboot`, not with `boot`.
 - **"Just started"** is 1 from the FPGA's start until its first permission `ready` (5.3). The FPGA has no memory of its own: `fboot` is counted by the microcontroller.
-- **"Run" also goes to the microcontroller,** as the start signal for the leg test. One pin more: 41 of 44.
+- **"Run" also goes to the microcontroller,** as the start signal for the leg test. One pin more: 41 of 44, and 42 with the reserved stop input below.
 - Programming pins on an inside connector only; none wired to the microcontroller.
+- **Reserved, not fitted: a stop-only input on a fourth fiber port, "light means stop"** [K]. Whether it is ever fitted is an open decision of the owner (section 14).
+  - Reserved now: the receiver's footprint, one FPGA pin (7 spare left), one microcontroller pin (42 of 44) and the place in the front wall, X 142 mm, closed with a plug. Both chips read it. **An empty place reads "no stop".**
+  - It could only take the permission away: no dose, no lock cleared; PRIME still works. After it the pump gets ready by itself.
+  - Its weak side: a broken or unplugged fiber isn't noticed, so it would need a test at the start of each session.
+  - If fitted, it needs a new `why` word, agreed with wl-xcon and wl-sync first.
 ### 4.4 Properties to be proven formally
 1. The light rises only (a) at the confirmation of an accepted dose: 50 steps issued since its start and the shaft at the threshold; or (b) on entering `READY` after at least 3.5 s of dark.
 2. Dose rises never exceed accepted requests, and each increment of `given` makes exactly one dose rise, followed by at least 22.5 ms of light unless the permission drops.
@@ -698,7 +703,7 @@ See `hardware/fast/mech/floorplan.png`. A script checks every part drawn against
 | Series resistors | On the floor plate, X 150-221, Y 4-63 |
 | Tube | Leaves the head **downwards on both sides**, about 20° [scaled from the maker's photos]. So the inlet gland is 37 mm up and the outlet union 30 mm; no sharp bend |
 | Drain | In the wet strip's floor |
-| Fiber ports | Front wall, X 164, 186, 208 |
+| Fiber ports | Front wall, X 164, 186, 208. **A fourth place is reserved at X 142,** below the CLEAR button, not fitted. It overlaps nothing in the placement trial and leaves 3 mm to the nearest part; 55 % becomes about 56 % [C]. The drawings don't show it yet |
 | Buttons | Front wall, 62 mm up: PRIME, PURGE, PURGE that stays in, CLEAR, power. 36 mm above the board: only low parts under them. **Depth behind the wall, from the makers' drawings:** PRIME, PURGE, CLEAR 10.5 mm (13.0 less the wall); PURGE that stays in 19.1 mm [R, V]; power about 22 mm [V in part, lug A]. With 30 mm kept free, 8 mm or more remain for the wires |
 | Volume knob, sounder | Front wall, 62 mm up, X 192 and 216, right of the power button. Knob 10 mm hole; sounder flush in a 14.6 mm hole (it is 14 ±0.5 mm) in a printed holder with a sealing ring, its closed face outside |
 | Battery feedthroughs | Right wall, 60 mm up |
@@ -727,7 +732,7 @@ See `hardware/fast/mech/floorplan.png`. A script checks every part drawn against
 ## 10. Knobs and test points
 Resistors or links: start limit 2.5-5 A; run limit 2.0-3.5 A; series resistor 0-3 Ω; link across the pass transistor; gate pull-up; gate and base resistors; damping network; op-amp loop unfitted; over-current 5-10 A and 0.1-2 ms; long-current rule 30-150 ms; timers 1.5-3 s and 20-30 s; low pack 11-13 V; thermal switch on a plug.
 FPGA: section 4.1. **Three pairs change together:** speed and rest count; start current and over-current cut; weighed dose and the two volume straps.
-Test points: sense, gate and drain of both phases; four coil ends; motor rail before and after the switch; 9, 5 and 3.3 V; each cut-off; encoder; clock; heartbeat; light; request. Current-probe loops in both phases and the pack lead. 8 spare FPGA and 3 microcontroller pins; a bench input for steps, disabled when the lid link is out.
+Test points: sense, gate and drain of both phases; four coil ends; motor rail before and after the switch; 9, 5 and 3.3 V; each cut-off; encoder; clock; heartbeat; light; request. Current-probe loops in both phases and the pack lead. 7 spare FPGA and 2 microcontroller pins, after the reserved stop input (4.3); a bench input for steps, disabled when the lid link is out.
 
 ## 11. Welfare points for the owner
 1. **Limits as decided by the owner:** 20 mL a minute, 10 mL per reward, 15.7 mL per press of PRIME or PURGE. Until the weighing they are about 18, 9 and 14 mL; then the counts are raised to the limits. The new review must cover all three. PRIME never with an animal at the spout.
@@ -798,7 +803,7 @@ I advise none for the first juicer, and number 2 from the second on.
 Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-byte buffer. wl-sync logs unknown `why` words and passes them on. wl-xarcade's receiver samples every 0.1 ms and separates 18 and 30 ms with about 0.2 ms of error (its calculation), so 30/18 ms stands.
 
 1. wl-xcon: the limits after the weighing with a + b × N (1.1).
-2. Open, and to be asked by wl-sync: a stop from the sync box, or a separate stop input at the pump.
+2. Open, and the owner's to decide; wl-sync asks: a stop from the sync box, or the separate stop input at the pump, whose place is reserved (4.3). wl-xcon and wl-sync are told before the fiber sheet and the pin plan are drawn.
 3. wl-sync: reran its faults with these figures, nothing worse in kind. It lengthens its button's pulse to 5.9-13.2 ms; our limits are in 4.2.
 
 **Bench, or first board**
@@ -824,9 +829,9 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | 2 Small rails | 9 V, 5 V, 3.3 V, each with test point; all branch off before the supply switch |
 | 3 Phase drive (A and B) | Driver with 47 Ω, 1 µF, 18 V zener and **10 kΩ at each input**; bridge with 12 V zeners; damping; terminals for 1 Ω and coil; pass transistor; limiter; sense resistors; start/run offset; hold transistor BSS138; 1 kΩ and BAT54 to the TLV9002 |
 | 4 Cut-offs | 6.0 A, 3.2 A long, 2.2 s and 25 s timers with the button mask, supply windows, thermal switch, permission, trip latch, injected test voltage, "permit" and the switch's gate |
-| 5 FPGA | Supply, 25 MHz clock, straps, programming plug, 8 spare pins, bench input |
+| 5 FPGA | Supply, 25 MHz clock, straps, programming plug, 7 spare pins, the reserved stop input, bench input |
 | 6 Microcontroller | Supply, 8 MHz clock, FRAM, analog inputs, the "run" input, watchdog, programming plug |
-| 7 Fibers | Request in, light out with its AND gate, status out |
+| 7 Fibers | Request in, light out with its AND gate, status out; the reserved, unfitted stop input |
 | 8 Encoder and buttons | Encoder plug and buffer, PRIME, PURGE, latching PURGE, CLEAR; filters and clamps |
 | 9 Sensors | Air and float with their straps, thermal plug |
 | 10 Speaker | Knob, op-amp, sounder, clamps (3.7) |
