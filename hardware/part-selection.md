@@ -1967,6 +1967,8 @@ calculation and [A] an assumption.
   - **Alpha & Omega's AO3400A only, NO SUBSTITUTION** (fix round 1, review I-6). Other makers sell
     parts under the same name (DigiKey lists GOODWORK, UMW and EVVO), with their own limits. A
     shorted Q201 holds the witness lit, "armed, idle", and masks doses and faults.
+  - **Since Step 9t the same part is also `Q203`, the motor cut-off** (spec §4.2): VREF 0.22 V to GND, gate from 3.3 V. Its data sheet (Rev 3.1, July 2023) gives IDSS ≤ 5 µA at 55 °C and VDS 30 V,
+    Ciss 630 pF; `hardware/spice/motor_cut.py` works out what they do to `VREF`.
   - The current is **62.1–87.0 mA**: inside the 60–100 mA the launched-power rows span, and under the
     100 mA absolute maximum. The resistor dissipates at most 0.33 W.
   - The 1 % tolerance is load-bearing: at 5 % the floor falls to 59.7 mA.

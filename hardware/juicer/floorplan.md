@@ -906,7 +906,7 @@ board.
   (x = 84) and bottom side (y = 60). It has **one opening, at the top edge (x 84–85.5, y 0–9),
   directly beside J1's GND**. The drive's return current therefore reaches the battery entry
   without crossing the logic ground.
-- **The trade-off.** Five slow logic signals cross the moat between the
+- **The trade-off.** Five slow logic signals (six since Step 9t: `MOTOR_CUT_MCU`, §7 item 14) cross the moat between the
   phase logic and the corner: PHASE_A_DIR, NOT_PHASE_A_DIR, PHASE_B_DIR, NOT_PHASE_B_DIR and
   HOLD. U51/U52 sit right of the moat at (143, 60.5) and (163, 47.5), and U17 at (153, 100). VBAT and +5V cross
   it too. A signal crossing a plane cut returns the long way round. Ruling R-L80 keeps the first
@@ -1030,7 +1030,7 @@ number. The cost is a longer HOLD trace to the motor corner.
    - U204's output (REWARD_IN_RAW) runs from pin 6 to R218 alone, away from U206/U207's LED current.
    - *(Step 9n's CHASSIS island and BNC stitching are retired with the BNCs.)*
 5. **The moat.**
-   - The five crossing signals of §6.3, and VBAT and +5V into the corner, cross over the
+   - The six crossing signals of §6.3, and VBAT and +5V into the corner, cross over the
      opening (or the owner moves the opening; §6.3).
    - The corner's own GND pour on In1/In2 joins the logic GND only at the opening.
 6. **GND_ISO island.**
@@ -1061,13 +1061,18 @@ number. The cost is a longer HOLD trace to the motor corner.
     keep it off STEP_CLK and the motor's phase tracks, since a glitch on it empties the queue.
     **Fix round 1:** `U20.2` moves from `REWARD_EDGE_N` to `REWARD_EDGE_P` (`U16.13`, `U19`), and `U16.4` is left
     unconnected, so the old track between `U16.4` and `U20.2` goes.
-    **Fix round 2** adds six parts and moves none: `U209` (86.75, 94, 270°) with `C217`, `R219` and `C216`, `R220` and `C218`
+    **Fix round 2** adds six parts and moves none: `U209` (57.113, 118.91, 270°; at (86.75, 94) until Step 9q's routing) with `C217`, `R219` and `C216`, `R220` and `C218`
     (`STEP_9T_REGION` in `gen_juicer_pcb.py`). `U16.4` is used again (`REQ_BUSY_N`, to `U8.6`), and `U20.2` and `U19.13` read
     `U209`'s output `REWARD_COUNT_P`. Keep `DOSE_START_RC`, `REQ_WAIT_RC` and `REQ_WAIT_RCB` short and away from STEP_CLK and the phase tracks.
     **Fix round 3** moves nothing. `U16.1` goes from GND to `REQ_WAIT_N` (with `U20.12` and `U209.2`), `U16.2` to +5V, and
     `U20.5` is unconnected; `REQ_WAIT_P` is gone. The request tap adds `R221` (80.987, 78.25, 180°) beside `U56.28` and `R222`
     (111.5, 70.83, 180°) near `U50.6`. `REWARD_IN` now also runs from `U205.2` to `U50.6`; `R222` joins it on `U50`'s side, last before the pin.
+    **Fix round 5** adds two parts, item 14.
 13. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
+14. **The motor cut-off (Step 9t fix round 5).** `Q203` (81.25, 37, 0°) and `R223` (81.75, 33.35, 90°) stand inside the motor corner, on the GND that `VREF` refers to, clear of every courtyard by
+    0.29 mm or more. `Q203`'s drain joins `VREF` at `R85.1`: keep that branch short. `HOLD`'s track ran through both places on Step 9q's board 2d8f157 and moves.
+    **`MOTOR_CUT_MCU` is the sixth signal through the moat's opening** (§6.3), about 110 mm from `U56.44`. It ends at `R223` and `Q203`'s gate together, so that a break anywhere before them leaves the cut-off off.
+    Coupling along its whole length to `PHASE_A_DIR` does no harm (`hardware/spice/motor_cut.py`).
 
 ---
 

@@ -418,8 +418,8 @@ def test_one_shunt_for_each_header_that_takes_one(rows, symbols):
 
 
 def test_step_9t_cost_is_the_lines_own_prices():
-    """Fix round 3 (F-4): Step 9p's total plus Step 9t's parts, each at procurement-check section 2's
-    unit price; U209's from section 14. One 22k (R42's old value) is no longer bought."""
+    """Fix rounds 3 (F-4) and 5: Step 9p's total plus Step 9t's parts, each at procurement-check section 2's
+    unit price; U209's and Q203's from section 14. One 22k (R42's old value) is no longer bought."""
     text = (Path(__file__).parent.parent / "hardware" / "procurement-check.md").read_text()
 
     def unit(mpn):
@@ -427,7 +427,8 @@ def test_step_9t_cost_is_the_lines_own_prices():
         return float(re.findall(r"€([\d.]+)", row)[0])
 
     lines = {"GCM188R71H104KA57D": 1, "GCM1885C1H102JA16D": 2, "ERJ-3EKF4702V": 1, "ERJ-3EKF1002V": 1,
-             "ERJ-3EKF1003V": 2, "ERJ-3EKF1001V": 1, "ERJ-3EKF2202V": -1}
+             "ERJ-3EKF1003V": 3, "ERJ-3EKF1001V": 1, "ERJ-3EKF2202V": -1}
     gate = float(re.search(r"SN74LVC1G08DBVR.*€([\d.]+) \|", text)[1])
-    added = int((gate + sum(n * unit(m) for m, n in lines.items())) * 100 + 0.5 + 1e-6) / 100
+    fet = float(re.search(r"`Q203`.*AO3400A.*€([\d.]+) \|", text)[1])
+    added = int((gate + fet + sum(n * unit(m) for m, n in lines.items())) * 100 + 0.5 + 1e-6) / 100
     assert f"+€{added:.2f}, to €{641.50 + added:.2f} priced" in text, (added, 641.50 + added)

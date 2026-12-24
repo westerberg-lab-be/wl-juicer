@@ -796,8 +796,8 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   12 µs before a dose start was lost; one in the 12 µs after it added a dose nobody asked for; `ovf` showed neither.
   A request now waits 26 µs, counts at 55 µs, and holds dose starts off until then (spec §3.1).
   - **Parts:** one package, `U209` SN74LVC1G08DBVR (SOT-23-5), with `C217` 100 nF; `R219` 47 kΩ and `C216` 1 nF; `R220` 10 kΩ
-    and `C218` 1 nF; `R42` goes from 22 to 100 kΩ in place. 48 → 49 packages, 365 → 371 parts (373 with fix round 3's tap). Nothing moved. +€0.68, to €642.18 priced with the tap,
-    **not yet accepted by the owner.** Two spare halves are used up: `U20`'s second monostable and `U8`'s second section.
+    and `C218` 1 nF; `R42` goes from 22 to 100 kΩ in place. 48 → 49 packages, 365 → 371 parts (373 with fix round 3's tap). Nothing moved. +€0.68, to €642.18 priced with the tap
+    (€642.69 with fix round 5's cut-off, below). Two spare halves are used up: `U20`'s second monostable and `U8`'s second section.
   - **Pins** (as of fix round 3)**:** `U16.1` reads `REQ_WAIT_N`, `U16.2` is on +5V, `U20.5` is unconnected, `U16.4` gives `REQ_BUSY_N`, `U19.13` and `U20.2` read `REWARD_COUNT_P`, `U25.4` reads
     `ARM_NO_REQ`, `U30.9` reads `DOSE_START_RC`. ERC 0.
   - **No substitution:** `U30` (its 0.4 V hysteresis sets the shortest start pulse) and `U209`.
@@ -819,9 +819,9 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
 
   | Fault | What it does | What shows it | Check | Limit |
   |---|---|---|---|---|
-  | **The pump runs, and dropping `ARM_SW` does not stop it** | | | | |
-  | **`PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` HIGH** (`U28.11`, `U27.6`, `U28.13`; R4-5) | **steps without end, armed or stopped. The box reads armed and lit.** Only the power switch stops it. Older than Step 9t | the sound of the pump, juice with no request. **No reader sees it** | 1 | **sees it, cannot stop it** |
-  | `PRIME_RAW` or `PURGE_RAW` LOW; `PRIME_ACTIVE` or `PURGE_ACTIVE` HIGH; `PANEL_CLEAR` LOW | the same, with the gate closed: as if the button were held. The owner accepted this for a stuck or shorted lead (2026-12-13) | the pump; `why=gate`; the witness reads disarmed | 1 | cannot tell it from a held button |
+  | **The pump runs, and dropping `ARM_SW` does not stop it. The motor cut-off can (fix round 5)** | | | | |
+  | **`PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` HIGH** (`U28.11`, `U27.6`, `U28.13`; R4-5) | **steps without end, armed or stopped. The box reads armed and lit.** Until Step 9u drives the cut-off, only the power switch stops it. Older than Step 9t | the sound of the pump, juice with no request. **No reader sees it** | 1 | sees it; **with the cut-off, can stop it** |
+  | `PRIME_RAW` or `PURGE_RAW` LOW; `PRIME_ACTIVE` or `PURGE_ACTIVE` HIGH; `PANEL_CLEAR` LOW | the same, with the gate closed: as if the button were held. The owner accepted this for a stuck or shorted lead (2026-12-13) | the pump; `why=gate`; the witness reads disarmed | 1 | cannot tell it from a held button; **the time limit stops it** (the owner, 2026-12-24) |
   | `PARK_R_N` HIGH or `IDX_TICK` LOW | healthy until a `PRIME`; then the park never ends | the pump runs on after the button is up; `why=gate` | 4 | as above |
   | **Doses nobody asked for; a stop ends them** | | | | |
   | `QUEUE_NOT_EMPTY`, `QUEUE_OR_AB`, `QUEUE_OR_CD`, `QUEUE_QA`, `QUEUE_QB`, `QUEUE_QC` or `QUEUE_QD` HIGH; `DOSE_START_X` HIGH | dose after dose while armed, with no request; for `DOSE_START_X` with no pause between them | a reader sees more darks than requests, or one long dark | 1 | stops it |
@@ -831,7 +831,7 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   | `REWARD_EDGE_P` HIGH (`U16.13`, its ~Q still working) | nothing until a request; then dose after dose: the counter can no longer count down. New with fix round 2 | more darks than requests | 1 | stops it |
   | **Rewards given late or at the wrong time** | | | | |
   | **`QUEUE_CLR` LOW** (R4-6) | **undoes this step unseen:** requests made while stopped are kept, and given at the re-arm | nothing, until doses come at a re-arm | **4** | stops it, if credit is cleared at every stop |
-  | `ARM` or `ARM_SW` HIGH | requests are given while the MCU says stopped, also inside the re-arm's frame | the witness's darks while `armed=0` | 4 | **sees it, cannot stop it** |
+  | `ARM` or `ARM_SW` HIGH | requests are given while the MCU says stopped, also inside the re-arm's frame | the witness's darks while `armed=0` | 4 | sees it; **with the cut-off, can stop it** |
   | `ARM_GATE_X` HIGH | no button, park or stall closes the gate: a dose can run during a `PRIME` or after a jam | the status line stays `armed=1` while `PRIME` is held | 4 | nothing |
   | `ARM_PERMIT_PARK` HIGH | the same for the buttons and the park; a stall still closes it | the same | 4 | nothing |
   | **`STALL_N` HIGH** (`U34.8`; new in fix round 4) | nothing until the pump jams. **Then the jammed dose reads as a good one:** dark for 193 or 334 ms, then lit and armed (a reader takes 152.6 to 500 ms as one dose). The box goes on trying against the jam. Two faults at once, but the first is hidden. Older than Step 9t | **nothing on any line.** The animal gets no juice and the record says it did | **6** | nothing |
@@ -854,6 +854,12 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   | `DOSE_ACTIVE_BAR` HIGH; `DOSE_END_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_1` or `DOWN_BORROW_2` LOW | each dose is one step or none | the dose shows as a fault | 1 | nothing |
   | `PRIME_ACTIVE`, `PURGE_ACTIVE`, `PRIME_BYPASS_STEP` or `PRIME_OR_PURGE_OR_PARK` LOW; `PRIME_RAW` or `PURGE_RAW` HIGH | that button does nothing, or the pump does not turn | the person pressing it | 4; `PURGE` by the daily checklist | not needed |
   | `PARK` or `PARK_R_N` LOW; `PANEL_CLEAR` or `IDX_TICK` HIGH | no park: the head stops off the index | the next dose ends early as a fault, or the box does not re-arm | 4 | not needed |
+  | **The motor cut-off's own faults (fix round 5; *reasoned*, not in the 62 nets)** | | | | |
+  | **`MOTOR_CUT_MCU` LOW or its track open; `Q203` open; PB5 dead** | **nothing: the cut-off is gone,** and with it the time limit and the stop for R4-5 | **nothing** | **7** | is lost |
+  | `MOTOR_CUT_MCU` HIGH; `Q203` shorted drain to source | no torque: no doses, no `PRIME` | each dose shows as a fault; the pump does not turn | 1 | not needed |
+  | `R223` open | nothing while the MCU drives the pin. In a reset the gate floats: doses are stopped then anyway, and a `PRIME` may be weak | nothing | none | not needed |
+  | `Q203` leaking more than its data sheet allows | less torque, then stalls | jams with nothing in the line | 1, if large | nothing |
+  | `Q203` shorted drain to gate | PB5's LOW pulls `VREF` down: no torque, as the row above. **But asserting the cut then drives `VREF` to about 3 V: the coils limit the current, at 2 to 3 A a phase instead of 0.68, and a held `PRIME` runs.** A pump that does not turn under `PRIME` must be switched off, not held | each dose shows as a fault; the pump does not turn | 1 | **makes it worse:** see left |
   | **The rest** | | | | |
   | `PARK_REV` HIGH, `DIR` LOW | a dose turns backwards and the stall latch stops it within two steps | `why=gate` | 1 | not needed |
   | **`PARK_REV` LOW, `DIR` HIGH** | **`PURGE` pumps towards the animal** | the person pressing it, if they watch the line | the daily checklist | nothing |
@@ -863,7 +869,7 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
 
   **New parts that alone can stop every dose:** `U20` unit 2, `U209`, `U8` section 2, and their R and C. They fail to no reward.
   **For the owner (R4-5):** the first row has the effect accepted on 2026-12-13 for a stuck `PRIME` lead, but that answer covered the lead, not these gates, and
-  here the box also reads healthy. `STALL_N` HIGH is also new to the owner: it is the one fault found here that makes a missed reward read as given. A cut-off the MCU can drive was proposed to the controller in fix round 4; nothing of it is built.
+  here the box also reads healthy. `STALL_N` HIGH is also new to the owner: it is the one fault found here that makes a missed reward read as given. **The owner approved the cut-off for the first row on 2026-12-24 (fix round 5, below).** It does nothing for `STALL_N` HIGH.
 - **A limit on doses, whatever the cause (ruling R-L113).** The controller did not accept doses without end as a documented fault. The MCU will count
   requests against doses and stop the box. **The wiring is on this board** (`U50`'s spare section, `R221`, `R222`, PA8; spec §3.1). **The firmware is
   its own step: until it is done, nothing below is caught.** The rule was tried on the netlist model as a prototype (doses of 20 steps):
@@ -875,17 +881,28 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   | the count race back (`REQ_BUSY_N`, `ARM_NO_REQ` HIGH, `C216` open) | reasoned: an added dose is caught, a lost one is not |
   | `REWARD_IN` or `REQUEST_TAP` noisy, or a far end sending requests nobody meant | **not caught:** each edge counts as a request |
   | `STEP_TAP` open or stuck | **not caught:** the MCU sees no dose. Spec §12's STEP tap row finds it |
-  | `ARM` or `ARM_SW` stuck HIGH after the MCU | **not stopped:** the MCU sees it and cannot act |
-  | `PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` stuck HIGH (R4-5) | **not stopped:** `ARM_SW` is not in that path |
+  | `ARM` or `ARM_SW` stuck HIGH after the MCU | `ARM_SW` cannot stop it; **the cut-off can** (fix round 5), if the step drives it when doses run while it withholds `ARM_SW` |
+  | `PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` stuck HIGH (R4-5) | `ARM_SW` is not in that path; **the cut-off can stop it** (fix round 5), if the step drives it |
   | a dose without end (`PRESET_LOAD_N`, `DOSE_END_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_*`; R4-2) | caught **only if** the step adds a cap on one unbroken run: the preset plus a small margin |
   | `QUEUE_CLR` stuck LOW (R4-6) | caught **only if** credit is cleared at every stop and requests while stopped earn none |
   | `U50` dead (R4-7) | **all three taps at once:** the limit is blind and nothing shows. The step must treat "armed, requests counted, no steps" as a fault; with the request tap dead too, only a dose with no request is left to see. Its own failure is found by the check's item 3 |
   | the MCU dead | its watchdog resets it and `ARM_SW` falls. An MCU that runs but no longer counts is **not caught** |
 
-  **Where it is not caught, only these limit the doses:** a person (`PRIME`, the DIP or the power switch; for `ARM` stuck HIGH, the power
+  **Where it is not caught, only these limit the doses:** a person (`PRIME`, the DIP or the power switch; for `ARM` stuck HIGH without the cut-off, the power
   switch), a reader that sees more darks than requests, and in the end an empty reservoir. The float switch acts through `ARM_SW` too.
   - **The dose count must use the gap between doses.** A dose is 200 or 201 `STEP` edges (spec §2.2's runt first step). A plain division
     stopped 12 of 150 healthy runs; counting by the gap stopped 0 of 400, and 0 of 130 requests placed round the arm edge.
+- **Fix round 5 (2026-12-24): the motor cut-off, approved by the owner that day.** `Q203` (AO3400A) shorts `VREF` to GND when the MCU drives
+  `MOTOR_CUT_MCU` (`U56.44`, PB5) HIGH; `R223` 100 kΩ holds its gate LOW otherwise (spec §4.2). 373 → 375 parts, no new part number, +€0.52, to **€642.69** priced.
+  **The hardware is built (1f949d9). The firmware that uses it is Step 9u's and is not:** until then BL-46's first group stands as before.
+  - **Pins:** `Q203` 1 `MOTOR_CUT_MCU`, 2 GND, 3 `VREF`; `R223` 1 `MOTOR_CUT_MCU`, 2 GND. No reference and no other net changed. ERC 0.
+  - **Placed** inside the motor corner, on the GND `VREF` refers to (floorplan §7 item 14). `U209` and `C217` take the places Step 9q's routing gave them.
+  - **No harm in health** (`hardware/spice/motor_cut.py`, `tests/test_spice_motor_cut.py`; nothing measured): the hot leakage lowers `VREF`, so the current, by at most
+    1.0 % at 55 °C (the data sheet's row) and 2.1 % scaled to 66 °C; `Q203`'s capacitance is 0.11 % of `C91`'s. With the MCU in reset, all of a 110 mm gate track's 10 pF coupled to `PHASE_A_DIR`
+    and as much again to a motor lead: the gate peaks at 0.32 V and `VREF` moves by 0.09 %. Ten times that coupling, the control, turns `Q203` on. `R223` stays 100 kΩ, with no capacitor.
+  - **It works in simulation:** 0.68 A to at most 0.04 A a phase within 5 ms, over the coils, packs and op-amp offset; the peak on release is at most 1.18 A, as in an ordinary reversal.
+  - **What it does not do:** help with the MCU dead; show its own silent failure (spec §12's item 7 tests each new board); stop anything before Step 9u's firmware exists.
+  - **For Step 9u:** after a cut the rotor is free, so the box needs a `PRIME` before the next certified dose; and see `Q203`'s drain-to-gate row in BL-46.
 - **Evidence:** `tests/test_stop_discard.py` on the placed netlist, with Step 9p's wiring as the failing control. ERC 0.
   Simulated and calculated, not measured: spec §12's rows carry the bench checks.
 
@@ -1030,6 +1047,15 @@ Step 9o Part B accepted, and `9e935a2` pushed.
 **Also of 2026-12-19, recorded as other repositories' decisions, not his answers here:** wl-sync's owner ends
 the status fiber on the sync box's CM5 (a GPIO19 PIO UART behind an SN74LVC541A on +3V3, `R321` 2.2 kΩ 1 % to
 +3V3, `U99`, the MCP2221A, removed; final: wl-sync's review closed 2026-12-19, dark ≥ 2.58 V at the draft's corner and ≥ 2.67 V at their board's, both tested; their commit local); wl-touchtrain's owner's R77 and R78 (wl-touchtrain `feab07b`). The draft's §11 and §12.
+
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-24)
+
+Given through the controller's question dialog on 2026-12-24, and relayed to the Step 9t implementer.
+
+1. **The motor cut-off: "Add it (Recommended)".** The question gave its cost as about €0.52 and the total as about €642.69, up from €641.50, and said that it needs the
+   safety software, does not help if the processor itself fails, and is tested on each new board because its own failure shows nowhere. The computed total is the same.
+2. **A time limit on `PRIME` and `PURGE` in software: "Yes, with a generous limit (Recommended)".** This changes the answer of 2026-12-13 (a stuck or shorted lead runs the pump until the box
+   is switched off; no limit). It is decided, not built. The time is Step 9u's to propose, and the owner sees it first. The daily checklist stays.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 
