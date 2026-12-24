@@ -569,6 +569,11 @@ def with_track(text, a, c, net, layer="F.Cu", w=0.2) -> str:
     return text[:i] + seg + text[i:]
 
 
+def _load_on(text, net) -> tuple[float, float]:
+    """A pad of `net` on some part that is neither a FET nor a controller."""
+    return next((p.x, p.y) for p in parse(text).on_net(net) if p.ref[0] in "CRJ" and "F.Cu" in p.layers)
+
+
 def without_fill(text, name) -> str:
     out = []
     for chunk in re.split(r"(?=\t\(zone\n)", text):
@@ -590,7 +595,7 @@ def _wider(text, net, w) -> str:
 
 
 BREAKS = [
-    ("a load taken off U4's sense trace", check_kelvin, lambda t: with_track(t, (108.32, 20.0), (110.5, 17.0), "VCELL")),
+    ("a load taken off U4's sense trace", check_kelvin, lambda t: with_track(t, (108.32, 20.0), _load_on(t, "VCELL"), "VCELL")),
     ("a via on U5's VIN trace", check_kelvin, lambda t: with_via(t, 139.68, 19.9, "PACK_B")),
     ("CHASSIS leaves by a via", check_chassis, lambda t: with_via(t, 170.0, 129.0, "CHASSIS")),
     ("the crystal on B.Cu", check_crystal, lambda t: with_track(t, (118.0, 63.2), (123.5, 62.41), "OSC_IN", "B.Cu")),
@@ -697,12 +702,15 @@ def warning_faults(d: dict) -> list[str]:
 
 @kicad
 def test_no_track_dangles_and_the_labels_people_use_are_clear(tmp_path):
-    """NEGATIVE CONTROLS: a loose track; F2's label on C23, where the usual rule puts it."""
+    """NEGATIVE CONTROLS: a net's longest track taken out, which leaves two loose ends; F2's label on C23, where the usual rule puts it."""
     def warned(text=None):
         return warning_faults(_drc(_copy(tmp_path, text) if text else _copy(tmp_path), "--severity-warning"))
     assert warned() == []
     text = PCB.read_text()
-    assert any("dangling" in w for w in warned(with_track(text, (30.0, 56.0), (40.0, 56.0), "HOLD")))
+    net = f"(net {_net_no(text, 'PURGE_RAW')})"
+    cut = max((m[0] for m in re.finditer(r"\t\(segment\n(?:\t\t[^\n]*\n)*?\t\)\n", text) if net in m[0]),
+              key=lambda s: math.dist(*[[float(v) for v in re.search(rf"\({e} (\S+) (\S+)\)", s).groups()] for e in ("start", "end")]))
+    assert any("dangling" in w for w in warned(text.replace(cut, "", 1)))
     i = text.index('(property "Reference" "F2"')
     bad = text[:i] + re.sub(r"\(at [^)]*\)", "(at 4.96 6.52 0)", text[i:], count=1)
     assert any("F2" in w for w in warned(bad))
@@ -713,7 +721,7 @@ def fill_faults(have: dict, want: dict) -> list[str]:
     for name in sorted(set(have) | set(want)):
         for lay in sorted(set(have.get(name, {})) | set(want.get(name, {}))):
             h, w = (sum(map(area, q.get(name, {}).get(lay, []))) for q in (have, want))
-            if abs(h - w) > max(0.2, 0.002 * w):
+            if abs(h - w) > max(0.2, 0.0002 * w):
                 out.append(f"{name} on {lay}: {h:.1f} mm^2, KiCad fills {w:.1f}")
     return out
 
@@ -747,8 +755,9 @@ def class_faults(pro: dict) -> list[str]:
     out += [f"{net}: not in Clock" for net in CLOCKS if of.get(net) != "Clock"]
     nets = {n[2] for n in kids(sexpr(PCB.read_text()), "net")}
     out += [f"{n}: a class for a net the board has not" for n in of if n not in nets]
-    for c in cls.values():       # PCBWay's standard process, no surcharge
-        if c["track_width"] < 0.15 or c["clearance"] < 0.15 or c["via_drill"] < 0.3 \
+    # PCBWay's capabilities page: ring 0.15 at least; it charges extra for a hole under 0.2, and names no charge for 0.2.
+    for c in cls.values():
+        if c["track_width"] < 0.15 or c["clearance"] < 0.15 or c["via_drill"] < 0.2 \
                 or (c["via_diameter"] - c["via_drill"]) / 2 < 0.15 - 1e-9:
             out.append(f"{c['name']}: under PCBWay's standard")
     return out

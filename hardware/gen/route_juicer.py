@@ -32,12 +32,14 @@ import re
 import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gen_juicer_pcb as G  # noqa: E402
 import juicer_routing as R  # noqa: E402
+import push_route as P  # noqa: E402
 
 KRT = Path.home() / "GitHub" / "KiCadRoutingTools"
 KICAD_PY = "/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3"
@@ -218,26 +220,58 @@ def shorten(text: str, ids: set[str]) -> tuple[str, set[str]]:
     return re.sub(r"\t\(segment\n(?:\t\t[^\n]*\n)*?\t\)\n", one, text), cut
 
 
+def spokes(text: str, ids: set[str]) -> str:
+    """For each via of `ids`, a track to its middle from every track end inside it, on that track's layer."""
+    tracks, _vias, _fills = G.read_copper(text)
+    add = []
+    for blk in re.findall(r"\t\(via\n(?:\t\t[^\n]*\n)*?\t\)\n", text):
+        if re.search(r'\(uuid "([^"]*)"', blk)[1] not in ids:
+            continue
+        (net, x, y, size, _d), = G.read_copper("\n" + blk)[1]
+        for n, lay, w, *xy in tracks:
+            for end in (tuple(xy[:2]), tuple(xy[2:])):
+                if n == net and 0.001 < math.dist(end, (x, y)) < size / 2:
+                    add.append(f'\t(segment\n\t\t(start {end[0]} {end[1]})\n\t\t(end {x} {y})\n\t\t(width {w})\n'
+                               f'\t\t(layer "{lay}")\n\t\t(net "{net}")\n\t\t(uuid "{uuid.uuid4()}")\n\t)\n')
+    at = text.index("\t(segment\n")
+    return text[:at] + "".join(add) + text[at:]
+
+
 def trim(pcb: Path) -> int:
     """KiCad's dangling tracks and vias off `pcb`, until none is left (nothing is locked by now). It calls a via
-    dangling that has copper on one layer only, even where two tracks meet in it: what opens a net is put back."""
-    n, keep, before = 0, set(), still_open(pcb)
-    for _turn in range(40):
+    dangling that has copper on one layer only, even where two tracks meet in it: there a track to its middle from
+    each takes its place. What opens a net is put back, and that net's others are then tried one by one."""
+    def net_of(i):
+        return re.search(r"\[([^\]]+)\]", ends[i])[1]
+    n, keep, slow, before = 0, set(), set(), still_open(pcb)
+    for _turn in range(80):
         old = pcb.read_text()
         ends = {i["uuid"]: i["description"] for v in drc(pcb, "warning")["violations"]
                 if v["type"] in ("track_dangling", "via_dangling") for i in v["items"]}
         old, cut = shorten(old, set(ends))
-        ids = set(ends) - keep - cut
+        ids, one = set(), set()
+        for i in sorted(set(ends) - keep - cut):
+            net = net_of(i)
+            if net not in slow or net not in one:
+                ids.add(i)
+                one.add(net)
         new = without(old, ids)
         if not ids and not cut:
             break
         pcb.write_text(new)
         opened = {net for net, k in still_open(pcb).items() if k > before.get(net, 0)}
         if opened:
-            back = {i for i in ids if any(f"[{net}]" in ends[i] for net in opened)}
-            keep |= back or ids
-            pcb.write_text(without(old, ids - keep))
-        n += len(ids - keep) + len(cut)
+            back = {i for i in ids if net_of(i) in opened} or ids
+            alone = {i for i in back if sum(net_of(j) == net_of(i) for j in back) == 1}
+            slow |= opened
+            ids -= back
+            mended = spokes(old, {i for i in alone if ends[i].startswith("Via")})
+            new = without(mended, ids | {i for i in alone if ends[i].startswith("Via")})
+            pcb.write_text(new)
+            if any(k > before.get(net, 0) for net, k in still_open(pcb).items()):
+                pcb.write_text(without(old, ids))
+                keep |= alone
+        n += len(ids) + len(cut)
     return n
 
 
@@ -262,11 +296,22 @@ def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None
         """A net of KEEP is not routed again, so a rectangle takes only its tracks under its class's width."""
         return hit(*at) and (narrow or not any(fnmatch.fnmatchcase(net, p) for p in KEEP))
     rule = {n: R.NET_CLASSES[R.class_of(n)] for n in nets}
-    tracks = [q for q in old["tracks"] if q[0] in nets and G._track_key(q) not in drawn_t
-              and not (q[0] in RAILS and q[2] < rule[q[0]][0])            # a rail's necks are laid again, wide
+    def thin(net, w):
+        """An LED's copper below its class's width: a second, thin way beside the wide one, or a dead end."""
+        return R.class_of(net) == "FiberLED" and w < rule[net][0]
+    tracks = [q for q in old["tracks"] if q[0] in nets and G._track_key(q) not in drawn_t and not thin(q[0], q[2])
               and not goes(q[0], q[2] < rule[q[0]][0], *q[3:7])]
     vias = [q for q in old["vias"] if q[0] in nets and G._via_key(q) not in drawn_v
+            and not (R.class_of(q[0]) == "FiberLED" and q[3] < rule[q[0]][2][0])
             and not goes(q[0], q[3] < rule[q[0]][2][0], q[1], q[2], q[1], q[2])]
+    # KiCad gives a via that stands in another net's drawn copper that copper's net, and says nothing: such go here.
+    def clash(net, lay, w, a, b, hole=0.0):
+        return any(net != n and (lay is None or lay == la) and _gap(a, b, (x0, y0), (x1, y1)) < (w + wd) / 2 + 0.15 - 1e-3
+                   for n, la, wd, x0, y0, x1, y1 in R.drawn_tracks()) or any(
+            net != n and _gap(a, b, (x, y), (x, y)) < (w + s) / 2 + 0.15 - 1e-3
+            or hole and _gap(a, b, (x, y), (x, y)) < (hole + d) / 2 + 0.25 - 1e-3 for n, x, y, s, d in R.drawn_vias())
+    tracks = [q for q in tracks if not clash(q[0], q[1], q[2], q[3:5], q[5:7])]
+    vias = [q for q in vias if not clash(q[0], None, q[3], q[1:3], q[1:3], q[4])]
     out = side(work, "9-rail")
     seed(out, tracks, vias)
     for _turn in range(10):
@@ -291,8 +336,6 @@ def main(argv: list[str]) -> None:
         rest_of = argv[argv.index("--resume") + 1:]
         board = Path(rest_of.pop(0)).resolve() if rest_of and rest_of[0].endswith(".kicad_pcb") else None
         clear = [tuple(float(v) for v in a.split(",")) for a in rest_of]
-        if (work / "10-rest1.done").exists():               # a stopped run goes on where it was
-            return passes(work, work / "9-via.kicad_pcb", [])
         cur = side(work, "9-via")
         stitch(resume(work, clear, board), cur, "--every-pad")
         stitch(cur, side(work, "9-gnd"))
@@ -305,7 +348,7 @@ def main(argv: list[str]) -> None:
             stitch(cur, side(work, "9-gnd"))
             left = still_open(work / "9-gnd.kicad_pcb")
             print(f"resume: then open {left}", flush=True)
-        return passes(work, cur, [n for n in left if n != "GND"])
+        return finish(work, cur, [n for n in left if n != "GND"])
     cur = side(work, "0-seed")
     if not (work / "1-led.done").exists():
         seed(cur)
@@ -387,6 +430,33 @@ def push(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
     return out
 
 
+def shove(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
+    """`nets` joined by push_route.py, which cuts only what it must and joins that again."""
+    text, js = cur.read_text(), work / f"{name}-pads.json"
+    subprocess.run([KICAD_PY, "-B", str(HERE / "push_route.py"), "--pads", str(cur), str(js)], check=True, stderr=subprocess.DEVNULL)
+    drill = {G._via_key(v)[:3]: v[4] for v in G.read_copper(text)[1]}
+    held = set(re.findall(r'\(locked yes\)\n(?:\t\t[^\n]*\n)*?\t\t\(uuid "([^"]*)"', text))
+
+    def fixed(uid, net):
+        return uid in held or R.class_of(net) != "Default" or net == "GND" or any(fnmatch.fnmatchcase(net, p) for p in KEEP)
+    copper = [(n, lay, w, a, b, 0.0 if lay else drill[n, round(a[0], 3), round(a[1], 3)], fixed(u, n))
+              for u, n, lay, w, a, b in items(text)]
+    shut = FED + [(G.screw_keepout(*G.MOUNT_HOLES["H5"], r=G.BOND_KEEPOUT_R), G.COPPER)]
+    for z in G._blocks(text, "zone"):
+        if "(tracks not_allowed)" in z:
+            pts = [(float(x), float(y)) for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", z)]
+            shut.append((pts, re.findall(r'"([FB]\.Cu)"', re.search(r"\(layers? ([^)]*)\)", z)[1])))
+    gaps = {n: R.NET_CLASSES[R.class_of(n)][1] for n in {c[0] for c in copper}}
+    # Every other signal is looked at too: a joint where two tracks only graze is laid again.
+    nets = nets + sorted({c[0] for c in copper if R.class_of(c[0]) == "Default" and c[0] != "GND"} - set(nets))
+    tracks, vias, left = P.route(copper, json.loads(js.read_text()), nets, shut, G.outline(), gaps, (0.0, 2.0, G.W, G.H))
+    drawn_t, drawn_v = {G._track_key(q) for q in R.drawn_tracks()}, {G._via_key(q) for q in R.drawn_vias()}
+    out = side(work, name)
+    seed(out, [q for q in tracks if G._track_key(q) not in drawn_t], [q for q in vias if G._via_key(q) not in drawn_v])
+    print(f"{name}: {len(nets)} nets; left {left}", flush=True)
+    return out
+
+
 def passes(work: Path, cur: Path, nets: list[str]) -> None:
     seen: list[dict] = []
     for turn in range(1, PASSES + 1):
@@ -402,15 +472,22 @@ def passes(work: Path, cur: Path, nets: list[str]) -> None:
         if not nets or turn == PASSES:
             break
         if len(seen) > 1 and sum(left.values()) >= sum(seen[-2].values()):          # no better than the last pass
-            cur = work / f"10-push{turn}.kicad_pcb"
-            if not (work / f"10-push{turn}.done").exists():
-                push(work, work / f"{name}.kicad_pcb", f"10-push{turn}", nets)
-                (work / f"10-push{turn}.done").touch()
-            probe = side(work, f"10-push{turn}-gnd")
-            stitch(cur, probe)
-            nets, seen = [n for n in still_open(probe) if n != "GND"], []
-    open_ = side(work, "11-open")                           # the router's areas out, KiCad's fill in
-    text = reopen((work / f"{name}-gnd.kicad_pcb").read_text(), "router: ")
+            break
+    finish(work, cur, nets)
+
+
+def finish(work: Path, cur: Path, nets: list[str]) -> None:
+    """The last nets by push_route.py; then the router's areas out, KiCad's fill in and the loose ends off."""
+    for turn in range(1, 5):                                # GND's stitching goes in between, and may cut off an island
+        cur = shove(work, cur, f"10-push{turn}", nets)
+        stitch(cur, side(work, "11-gnd"))
+        left = still_open(work / "11-gnd.kicad_pcb")
+        print(f"push {turn}: open {left}", flush=True)
+        nets = [n for n in left if n != "GND"]
+        if not nets:
+            break
+    open_ = side(work, "11-open")
+    text = reopen((work / "11-gnd.kicad_pcb").read_text(), "router: ")
     open_.write_text(re.sub(r"(\t\((?:segment|via)\n(?:\t\t[^\n]*\n)*?)\t\t\(locked yes\)\n", r"\1", text))
     fill(open_, side(work, "final"))
     trimmed = trim(work / "final.kicad_pcb")

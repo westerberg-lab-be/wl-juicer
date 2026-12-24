@@ -1346,7 +1346,7 @@ def build(mode: str = "frozen", frozen: dict | None = None, routed: bool = True)
 
 # The references a person reads with the board in hand (fuses, gate selects, the DIP switch), where the usual
 # place just above the part falls on a neighbour's pad or outline. The others follow the usual rule.
-LABEL_AT = {"F2": (97.5, 10.5), "F3": (129.5, 10.5), "J201": (139.0, 110.5), "J202": (154.75, 92.0),
+LABEL_AT = {"F2": (97.5, 10.5), "F3": (129.5, 10.5), "J201": (139.0, 110.5), "J202": (162.4, 92.4),
             "SW2": (96.5, 93.75)}
 BOARD_NAME, BOARD_NAME_AT = "wl-xreward rev A 2026-12", (30.0, 58.5)
 

@@ -170,6 +170,8 @@ def drawn_vias() -> list[list]:
     out += [["+5V", 83.3, 29.6, *VIA]]
     # The fiber LEDs' drivers, Q201 and Q202: a second way to the planes for each source.
     out += [["GND", 132.88, 125.62, *VIA_SMALL], ["GND", 119.11, 124.72, *VIA_SMALL]]
+    # The surge clamps, D2 and D3: more ways to the planes, or one via takes two thirds of what it may carry.
+    out += [["GND", x, y, *VIA] for x, y in ((93.7, 16.1), (93.7, 17.9), (125.7, 17.9))]
     # Under each regulator's tab: in the paste mask's own gaps (KiCad's TO-263-5 prints four windows).
     for u, (cx, cy) in {"U1": (132.7, 34.15), "U2": (151.75, 34.15), "U3": (31.5, 82.0)}.items():
         out += [["GND", cx, round(cy + dy, 3), *VIA] for dy in (-4.6, -3.45, -2.3, -1.15, 0, 1.15, 2.3, 3.45, 4.6)]
