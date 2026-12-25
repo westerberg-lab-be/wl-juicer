@@ -15,11 +15,17 @@ Microcontroller hangs,NUMBER_F PERM_MOTOR,LCMXO2-1200HC@NUMBER_F,the FPGA misses
 Microcontroller hands over a wrong limit,NUMBER_F,LCMXO2-1200HC@NUMBER_F,the bound is logic in the FPGA
 FPGA invents requests,ACCEPTED REQ_M,STM32G081RBT6@REQ_M STM32G081RBT6@ACCEPTED,
 FPGA clock stops,HEARTBEAT FPGA_RESTART,STM32G081RBT6@HEARTBEAT BSS138@FPGA_RESTART,
+The FPGA doesn't get one of its permissions,PERM_MOTOR_F PERM_READY_F READY,R0805_10k@PERM_MOTOR_F R0805_10k@PERM_READY_F,
+"Same, it always reads the permission",PERM_MOTOR_F PERM_READY_F,BAT54@PERM_MOTOR_F BAT54@PERM_READY_F,not seen
+"`HEARTBEAT`, `ACCEPTED`, `FRAME` or `READY` open",HEARTBEAT ACCEPTED FRAME READY,R0805_10k@HEARTBEAT R0805_10k@ACCEPTED R0805_10k@FRAME R0805_10k@READY,
+The microcontroller's 8 MHz clock dead,CLOCK_M,ECS-2520MV-080@CLOCK_M,
 Limiter transistor open,GNODE_A GNODE_B ISENSE_A_MCU ISENSE_B_MCU,MMBT3904@GNODE_A MMBT3904@GNODE_B TLV9001@AMP_IN_A TLV9001@AMP_IN_B,
-Pass transistor shorted,DPASS_A DPASS_B ISENSE_A_MCU ISENSE_B_MCU IMOT,IXTH75N10L2@DPASS_A IXTH75N10L2@DPASS_B INA180A2@IMOT_RAW,
+Pass transistor shorted,DPASS_A DPASS_B ISENSE_A_MCU ISENSE_B_MCU IMOT DRIVE_A DRIVE_B HOLD_A HOLD_B,SN74HCT08@DRIVE_A SN74HCT08@DRIVE_B BSS138@HOLD_A BSS138@HOLD_B R0805_10k@HOLD_A R0805_10k@HOLD_B IXTH75N10L2@DPASS_A IXTH75N10L2@DPASS_B INA180A2@IMOT_RAW,
 "Same, and the microcontroller has failed too",LEG_A1 LEG_A2 LEG_B1 LEG_B2,TC4427A@DIN_A1 TC4427A@DIN_B1,
 "Same, and the legs stay apart as well",RTN_A FUSED_A RTN_B FUSED_B,3557-2@FUSED_A 3557-2@FUSED_B,the fuse itself is ordered with the holder
 Bridge and pass transistor both shorted,FUSED_A FUSED_B,3557-2@FUSED_A 3557-2@FUSED_B IRF4905@COIL_A1 IRLZ44N@COIL_A1,
+One bridge transistor shorted,FUSED_A FUSED_B COIL_A1,IRF4905@COIL_A1 IRLZ44N@COIL_A1,
+Coil shorted,COIL_A1 COIL_A2 COIL_B1 COIL_B2 ENC_A_M,B4P-VH@COIL_A1,
 Phase fuse blown,ISENSE_A_MCU ISENSE_B_MCU,3557-2@FUSED_A 3557-2@FUSED_B TLV9001@AMP_IN_A,
 Leak from the motor rail,VMOT_SENSE SW_GATE,R2512_1k@VMOT C_470u_35V@VMOT BSS138@SW_GATE,bleeder and capacitor give the healthy time
 Coil wire leaking to the box,CHASSIS COIL_A1 COIL_A2 COIL_B1 COIL_B2,B4P-VH@COIL_A1 R1206_1M_800V@CHASSIS,1 Mohm to the box: a leak finds no way back
@@ -29,10 +35,11 @@ Damping capacitor shorted,DAMP_A DAMP_B,R2512_33R@DAMP_A R2512_33R@DAMP_B,not se
 Broken coil wire,ISENSE_A_MCU ISENSE_B_MCU ENC_A_M,B4P-VH@COIL_A1 TLV9001@AMP_IN_A,
 Supply switch shorted,VMOT_SENSE GATE_SW,SQM120P04-04L@GATE_SW,
 The motor rail doesn't come up,VMOT_SENSE SWITCH_ON,SQM120P04-04L@GATE_SW BSS138@SW_GATE,
+Motor rail shorted to ground,VMOT VMOT_SENSE,SMCJ20A@VMOT C_470u_35V@VMOT SQM120P04-04L@GATE_SW,the supply switch: being simulated
 Motor permission stuck high,PERM_MOTOR VMOT_SENSE,STM32G081RBT6@PERM_MOTOR SQM120P04-04L@GATE_SW,
 Main switch or power button fails closed,PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
 "Same, fails open",PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
-9 V low,V9_SENSE,TPS7A4901@+9V,
+9 V low or high,V9_SENSE,TPS7A4901@+9V,
 One 3.3 V regulator fails,V3F_SENSE VREF,TPS7A4533@+3V3_FPGA TPS7A4533@+3V3_MCU,its own supply the microcontroller compares with its built-in reference
 One 3.3 V shorted to ground,+5V +3V3_FPGA +3V3_MCU,TPS7A4501@+5V,
 A pack shorted on the board,PACK_A PACK_B GATE_A GATE_B,LTC4414@PACK_A LTC4414@PACK_B SMCJ20A@PACK_A SMCJ20A@PACK_B,
@@ -42,11 +49,14 @@ The ports' 5 V missing,+5V_PORTS V5P_SENSE,TPS7A4501@+5V_PORTS,the reading stand
 The reading of the ports' 5 V,V5P_SENSE,STM32G081RBT6@V5P_SENSE,only a warning
 "Same, a joint of about 4 to 440 kΩ",V5P_SENSE,STM32G081RBT6@V5P_SENSE,run anyway
 The FPGA's request input open or dead,REQ_F REQ_M ACCEPTED,LCMXO2-1200HC@REQ_F R0805_10k@REQ_F STM32G081RBT6@REQ_M,the microcontroller hears the requests at its own pin and compares
+"The reward receiver dead, or its transistor",REQ_RX REQ,HFBR-2412TZ@REQ_RX BSS138@REQ_RX,not seen by the pump
+"One of the two pull-ups at the request line, or at PRIME",REQ BTN_PRIME,,not seen; the pairs are being drawn on sheets 7 and 8
+Both at the request line open,REQ,,only the sender's comparison
 The chips' 5 V missing,LIGHT_GATE STATUS_GATE,R0805_10k@LIGHT_GATE R0805_10k@STATUS_GATE AO3400A@LIGHT_GATE,
 A power switch half on,SLOPE_SW SLOPE_MAIN VBUS_SENSE VMOT_SENSE VPACK_A,C0603_100n_50V@SLOPE_SW C0603_100n_50V@SLOPE_MAIN,
 One of these two capacitors shorted,SLOPE_SW SLOPE_MAIN,C0603_100n_50V@SLOPE_SW C0603_100n_50V@SLOPE_MAIN,not seen
 The chips' 5 V regulator passes,V5_SENSE,TPS7A4501@+5V R0805_10k@V5_ADJ,
-Encoder dead,ENC_A_M ENC_B_M ENC_Z_M,B5B-PH-K-S@ENC_A_W R0805_10k@ENC_A_W,
+Encoder dead,ENC_A_M ENC_B_M ENC_Z_M ENC_A_F ENC_B_F,SN74LVC541A@ENC_A_F SN74LVC541A@ENC_A_M B5B-PH-K-S@ENC_A_W R0805_10k@ENC_A_W,
 "Same, run anyway, and the shaft blocked",ENC_A_W,B5B-PH-K-S@ENC_A_W,not seen
 Temperature sensor broken,TEMP,B8B-PHDSS@TEMP_W,
 Temperature sensor reads too low,TEMP,B8B-PHDSS@TEMP_W,not seen
@@ -59,7 +69,7 @@ CLEAR's wire shorted to ground after the lock,BTN_CLEAR_M,B4B-XH-A@BTN_CLEAR_W,
 "Same, but the short opens again",BTN_CLEAR_M,B4B-XH-A@BTN_CLEAR_W,not seen
 "Same, three times",BTN_CLEAR_M,B4B-XH-A@BTN_CLEAR_W,not seen; the status line tells
 CLEAR's wire touches PRIME's,BTN_CLEAR_M BTN_PRIME_M BTN_PURGE_M,STM32G081RBT6@BTN_PRIME_M STM32G081RBT6@BTN_CLEAR_M,the microcontroller reads all of them
-PRIME or PURGE stuck pressed,BTN_PRIME_F BTN_PURGE_F BTN_PRIME_M,LCMXO2-1200HC@BTN_PRIME_F LCMXO2-1200HC@BTN_PURGE_F,
+PRIME or PURGE stuck pressed,BTN_PRIME_F BTN_PURGE_F BTN_PRIME_M BTN_PRIME,BSS138@BTN_PRIME R0805_10k@BTN_PRIME_W SM05@BTN_PRIME_W LCMXO2-1200HC@BTN_PRIME_F LCMXO2-1200HC@BTN_PURGE_F,
 Motor rail lost in a movement,VMOT_SENSE READY,SQM120P04-04L@GATE_SW,
 Plug of the encoder or temperature sensor shorted,ENC_5V TEMP_W,MIC2091-1@ENC_5V R0805_10k@TEMP_W,
 Supply comes and goes,VBUS_SENSE,C_2200u_35V@VBUS,
@@ -75,9 +85,10 @@ FPGA restarts alone,HEARTBEAT,STM32G081RBT6@HEARTBEAT,
 Power or FPGA fails between shaft and counter,VBUS_SENSE HEARTBEAT,C_2200u_35V@VBUS,
 Light output stuck on,LIGHT_OUT PERM_READY,SN74HCT08@LIGHT_OUT AO3400A@LIGHT_GATE,a shorted transistor stays on
 Light path broken,LIGHT_OUT LIGHT_GATE LIGHT_K LIGHT_A,HFBR-1414TZ@LIGHT_A R2512_33R@LIGHT_A,the pump doesn't see it
+Status path broken alone,STATUS_TX STATUS_GATE STATUS_K,HFBR-1414TZ@STATUS_A AO3400A@STATUS_GATE,
 False light on the fiber,,,outside the board
 Pulse seen twice,,,outside the board
-Request line stuck high,REQ_F,HFBR-2412TZ@REQ_RX LCMXO2-1200HC@REQ_F,
+"Request line stuck at ""request""",REQ_F REQ,HFBR-2412TZ@REQ_RX LCMXO2-1200HC@REQ_F,
 Request line sticks again and again,REQ_F REQ_M,HFBR-2412TZ@REQ_RX STM32G081RBT6@REQ_M,
 Sender repeats,REQ_F,LCMXO2-1200HC@REQ_F,
 Sender asks steadily,REQ_F,LCMXO2-1200HC@REQ_F,not seen

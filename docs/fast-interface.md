@@ -135,9 +135,9 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `stop` | New | A stop from Xcon held for 2 s (8.6) | **Locked, the same** |
 | `stuck` | New | The reward line stayed high for 1 s or longer, for the third time in 10 minutes | **Locked: find the cause first** |
 | **`short`** | New | Current flows although the motor should be off, or the permission can't stop it | Tries again by itself. **Can't be run anyway:** repair |
-| **`logic`** | New | The dose logic stopped, runs far off its speed, or leaves the motor on without a reason; or the number line is broken | The same |
+| **`logic`** | New | The dose logic stopped, never gets ready, runs far off its speed, or leaves the motor on without a reason; or the number line is broken | The same |
 | `current` | New | Too much motor current was read, or more current flows than the two motor phases show, or the motor rail falls too fast or too slowly | Tries again by itself; **or run anyway** |
-| `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late | The same |
+| `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late; or the second chip's own clock has stopped | The same |
 | `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked, or the phase drive has a fault | The same |
 | `memory` | New | The memory can't be written | The same |
 | `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order. Or the motor's supply doesn't come up at the start. Or the supply of the fiber ports is too low, but not gone; `ports` stands with it | The same |
@@ -406,6 +406,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
   - **Stop and alert** if the line falls silent too, if a reward doesn't settle, or **while the encoder is run anyway:** then nothing confirms a dose.
   - **Until your programs can do this, they send no requests and alert.** That holds for wl-xcon and for the kiosk. The kiosk's board counts by the light and sends one pulse per confirmation, so its rewards would end short and stop after three; it needs a change by its own project.
   - Text: "The pump is ready, but its light can't be seen. Check the light fiber, its plugs and the receiver. If they are in order, the pump's light has failed: have it repaired. Rewards go on without the exact time of each dose." Until your programs can go on, end it with: "No rewards until then: use the slow pump."
+- **An alert for requests without a dose** (**new, not agreed;** our proposal). If the pump's reward receiver is dead, it hears nothing, so it can't warn: the light says ready, `warn=none`, and no juice comes. `warn=input` covers only the part behind the receiver. **Raise the alert when three requests in a row were settled as "not given" (6) and all four totals stood still, while every line said `armed=1`.** At the kiosk your alert after a short reward already covers it; the chair rig has none. Text: "The pump is ready, but it doesn't hear requests. Check the reward fiber and its plugs. If they are in order, use the slow pump and have this one repaired."
 - **A switch that clears a lock** (the owner: "Or a switch in xcon"). **Agreed on paper, not built.** It is a serial message on a fourth fiber, as you proposed, with three changes (8.6). The full text and the reasons: specification, 4.3.1.
   - **Before it unlocks** ("In person or on camera"; this replaces "Look on camera, confirm" of the same day): a person confirms with their name that they looked at the animal and the juicer, there or on camera. This also works on a rig without a camera, if someone has gone to look. The name and the reason for the lock are recorded. The pump can't check any of this.
   - **Which locks:** all of them ("All from Xcon"), also `limit` and `extra`. No exception is left: every lock has a number.
@@ -524,6 +525,7 @@ These four are real differences in what each project counts or records. The revi
 |---|---|
 | **2026-12-25, new, not agreed, the owner is asked:** an alert for "ready but dark": light dark for 3 s while every line says `armed=1`. **Rewards go on by the totals,** one at a time; until your programs can do that they stop and alert (8.5) | wl-xcon, wl-sync, wl-xarcade |
 | **2026-12-25, new, not agreed yet:** two warnings (4.3). `ports`: the supply of the pump's fiber ports is or was wrong. `input`: three requests came, and the dose logic heard none; no juice, use the slow pump | wl-xcon, wl-sync |
+| **2026-12-25, new, not agreed yet:** an alert when three requests in a row gave no dose and the totals stood still (8.5): a dead reward receiver, which the pump can't see. `logic` also when the dose logic never gets ready, `clock` also when the second chip's own clock has stopped (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `supply` also when the motor's supply doesn't come up at the start, and when the supply of the fiber ports is too low, but not gone. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `current` also when more current flows than the two motor phases show; the text for `encoder` names the phase drive as a possible cause. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** a stop is repeated **until** `why=stop` stands, not once (8.6) | wl-xcon, wl-sync |

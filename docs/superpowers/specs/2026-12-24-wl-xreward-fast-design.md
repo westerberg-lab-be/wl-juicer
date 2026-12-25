@@ -76,7 +76,7 @@ For readers who want the reasons. "9y" is the concept study before this specific
 
 **Changed after the tenth review and sheet 6** (2026-12-25, [K]): the microcontroller reads the fiber ports' 5 V; what it reads decides what the pump does (next paragraph); the FPGA reads buttons, request and fourth fiber behind 10 kΩ (3.1.1); which frame counts at the restart (4.3); a warning when the FPGA doesn't hear requests, `input` (5.1), from the eleventh review; when the rail is judged against the phases (5.1). **Proposed, the owner is asked:** rewards go on when the pump is ready but its light can't be seen (8).
 
-**Changed after the twelfth and thirteenth review and sheets 7 to 10** (2026-12-25, [K]): the reading of the ports' 5 V: in between, 0.5 to 4.6 V, the pump isn't ready, `supply`; about 0 V only warns, `ports`; what is left (3.1, 5.1); light and status go dark if that supply is far too high (5.1); 1 kΩ pull-ups at three buttons (3.1.1); a BSS138 in the line as clamp (15.1); 16.8 V on a button's wire (8); the sounder's gain (3.7).
+**Changed after the twelfth and thirteenth review and sheets 7 to 10** (2026-12-25, [K]): the reading of the ports' 5 V: in between, 0.5 to 4.6 V, the pump isn't ready, `supply`; about 0 V only warns, `ports`; what is left (3.1, 5.1); light and status go dark if that supply is far too high (5.1); 1 kΩ pull-ups at three buttons (3.1.1); a BSS138 in the line as clamp (15.1); 16.8 V on a button's wire (8); the sounder's gain (3.7). **After the fourteenth review:** two resistors in parallel hold the request line and PRIME's line (3.1.1); a pump that has every permission and doesn't get ready says `logic`; the microcontroller's own clock stopped: `clock` (5.1); the faults that had no row (8).
 
 **Changed after the review of that rewrite** (2026-12-24, [K] unless marked): "run anyway" passes over readings only, so the words `current` and `clock` are split and `short` and `logic` are new (5.1, 5.5); the microcontroller checks both "run" lines without the encoder (5.1); PRIME counts only after 1 s of release (4.2); phase current, rail comparison and temperature sensor only warn (5.1); a fuse in each phase (7.1); a count in each frame and a test of that watch (4.3); CLEAR three times only within 2 s of each other (5.2).
 
@@ -259,7 +259,7 @@ Decided 2026-12-24 for the signal list (`hardware/fast/signals.csv`). Parts and 
 - **If one 3.3 V rises to 5 V, no pin of the other chip gets more than it may bear** [K, C; checked by `hardware/fast/gen/check_pins.py` with 5.3 V, the most that still passes as a good 5 V]. A series resistor alone can't do that: it only works against a clamp.
   - **Microcontroller at 5.3 V, its lines to the FPGA:** the FPGA bears 3.75 V [V]. Its bottom bank has clamps, but a clamp holds the pin at the FPGA's supply and a diode's drop: **about 3.9 to 4.2 V behind 1 kΩ,** too much, and a larger resistor changes little. (The drop, 0.5 to 0.7 V, isn't in the sheet [A].) **So the number line has a divider at the FPGA: 1 kΩ and 2.2 kΩ to ground, 1 %. At most 3.67 V;** a high level still gives at least 2.08 V, and 2.0 V is enough. Delay about 10 ns. **Each permission has 33 kΩ and a BAT54 to the FPGA's 3.3 V:** with a sound regulator there, 3.4 V at most [V], the pin gets at most 3.66 V, even at 0 °C, where the diode drops most [C]. **Only with a second fault,** the FPGA's 3.3 V at 3.5 V, the edge of the firmware's window, is it 3.72 V at 25 °C and 3.76 V at 0 °C. A high level is at least 2.72 V. The three lines stand in the bottom bank with the clamps on as well; those work only while the FPGA has its supply and its settings.
   - **Lines that both chips read (the buttons for PRIME and PURGE, the request, the fourth fiber):** pull-ups to the *FPGA's* 3.3 V, and **22 kΩ ahead of the microcontroller's pin.** Even if the broken microcontroller drives its input with 5.3 V, at most 3.65 V are on the line.
-    - **The FPGA reads these five lines behind 10 kΩ of its own, not 1** [K, from sheet 6]. If it is broken and drives such a pin low, the microcontroller still reads at least 2.71 V at PRIME and 2.79 V at the two PURGE lines, the request and the fourth fiber, all with 1 kΩ as pull-up [C]. PRIME has the least, because its pin PD3 may leak 4.5 µA [V]. From 2.45 V up the microcontroller surely reads high [V: 0.7 of its supply]. **So a broken FPGA can't show the microcontroller a press or a request that nobody made.** With 1 kΩ it could: about 1 V.
+    - **The FPGA reads these five lines behind 10 kΩ of its own, not 1** [K, from sheet 6]. If it is broken and drives such a pin low, the microcontroller still reads at least 2.71 V at PRIME and 2.79 V at the two PURGE lines, the request and the fourth fiber, all with 1 kΩ as pull-up [C]. **At the request and at PRIME that is two resistors of 2 kΩ in parallel** [K]: with a single one open, the line would float, both chips would read the same false requests, and `extra` couldn't act. With one of two open the other holds the line; then a broken FPGA leaves 2.47 V at PRIME, still enough [C]. PRIME has the least, because its pin PD3 may leak 4.5 µA [V]. From 2.45 V up the microcontroller surely reads high [V: 0.7 of its supply]. **So a broken FPGA can't show the microcontroller a press or a request that nobody made.** With 1 kΩ it could: about 1 V.
   - **The low level of a permission at 60 °C:** the leakage of the BAT54 and of the pin lifts it. Together at most 19 µA: 10 for the pin [V], 9 for the diode [C: the sheet gives a maximum only at 25 °C; its typical curve, read by eye and interpolated, gives 0.8 µA at 60 °C, and at 25 °C the maximum is ten times the typical value]. **That makes at most 0.73 V; below 0.8 V is low.** The worst case is the microcontroller in reset, when only the resistors to ground hold the line. With 47 kΩ it would be about 1 V there; 39 kΩ and one resistor to ground would give 0.96 V.
     - *Why not a diode that leaks less:* BAS40 and BAS70 leak much less when hot, about a sixth and a twentieth at 85 °C, but drop more. At 0.1 mA and 25 °C their curves show about 0.26 and 0.30 V, typical, more when cold, and their sheets give no maximum below 1 mA (0.38 and 0.41 V) [V: onsemi]. With 3.5 V at the FPGA a drop above 0.25 V is too much, already without the cold. The BAT54 has at most 0.24 V at 0.1 mA and 25 °C [V]; here about 50 µA flow.
   - **The FPGA can't give a permission itself.** If it drives such a pin high by mistake while the microcontroller is in reset or blank, the line reaches at most **0.49 V** behind the 33 kΩ [C]. If at the same time its own supply is at 5.3 V, **0.74 V.** On `PERM_MOTOR` it is less, 0.36 and **0.55 V,** because the two resistors at the supply switch's transistor are one more way to ground. The AND gate takes everything below 0.8 V as low. With 1 kΩ the FPGA alone would hold both yeses. A solder bridge can't do it either: beside a permission's pin stand only spare pins, ground, and outputs that are low in reset.
@@ -686,7 +686,9 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 | **Count and leg states don't fit:** both phases switched at the same moment (new; below) | two readings, 1 ms apart or more, in one movement | While the encoder is run anyway: the same. Otherwise warn `watch` |
 | Does the step count itself still work? | **Encoder in use: a *confirmed* dose** where count and shaft differ by 3 steps or more. Missing, cut-off and `unknown` doses decide nothing. **Encoder run anyway:** 3 or more forward steps too few against 50 | Warn `watch`. The count then decides nothing until 100 doses in a row have fitted (below) |
 | Rate of the heartbeat, against the microcontroller's **own** crystal | off by 1 to 2 % | Reading: try again, `clock` |
+| **The microcontroller's own 8 MHz stopped, or missing at the start** (new) | At once: the chip then goes on with its internal clock and gets an interrupt [V] | Reading: try again, `clock`. Run anyway it uses the internal clock, up to 1.75 % off, so a healthy FPGA can also look 1 to 2 % off: the same word |
 | **Heartbeat missing for 10 ms, or rate off by more than 2 %** | | **Guard:** try again, `logic`; the FPGA is restarted |
+| **Never ready** (new) | Both permissions given, the request line low, no button, nothing else the matter, and no `READY` for 6 s [A; the way there takes 3.5 + 1.0 + 0.1 s] | **Guard:** try again, `logic`; the FPGA is restarted. For example a permission that doesn't reach the FPGA |
 | **No new valid frame from the FPGA: `up` stands still** | 100 ms (ten frames): reading, `clock`. **500 ms, or the FPGA reports that it gets no frame: guard,** `logic` | Try again. Until then and after it the line shows the old totals **with their own old `up`**, never as new |
 | Own reading of a dose against the FPGA's light | 12 ms (10 ms net + 2) | Warn `count` |
 | Shaft total, without `MANUAL`, against 50 steps × `given`, at each idle | 25 steps too few | Warn `count`. An `unknown` dose sets the comparison afresh |
@@ -948,9 +950,9 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 | `stop` | New | A stop from Xcon held for 2 s (4.3.1) | **Locked, the same** |
 | `stuck` | New | The reward line stayed high for 1 s or longer, for the third time in 10 minutes (5.2) | **Locked: find the cause first** |
 | **`short`** | New | Current flows although the motor should be off, or the permission can't stop it | Tries again by itself. **Can't be run anyway:** repair |
-| **`logic`** | New | The dose logic stopped, runs far off its speed, or leaves the motor on without a reason; or the number line is broken | The same |
+| **`logic`** | New | The dose logic stopped, never gets ready, runs far off its speed, or leaves the motor on without a reason; or the number line is broken | The same |
 | `current` | New | Too much motor current was read, **or more current flows than the two phases show,** or the motor rail falls too fast or too slowly | Tries again by itself; **or run anyway** |
-| `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late | The same |
+| `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late; or the second chip's own clock has stopped | The same |
 | `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked, **or the phase drive has a fault** | The same |
 | `memory` | New | The memory can't be written | The same |
 | `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order, **or the motor rail doesn't come up,** or the ports' 5 V reads in between, 0.5 to 4.6 V (3.1; `ports` stands with it). If it reads about 0 V: `ports` alone, a warning | The same |
@@ -1018,7 +1020,7 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 | Check | How the pump runs then |
 |---|---|
 | `current` | Without the stop at 6 A, with more current than the phases show, and with a rail that falls too fast or too slowly. The limiter and the fuse of each phase stay. **With a bridged sense resistor that limiter allows twice the current:** the motor and the bracket get hotter, `hot` still pauses |
-| `clock` | With a speed that is 1 to 2 % off, or a report up to 0.5 s late |
+| `clock` | With the internal clock if its own has stopped; with a speed that is 1 to 2 % off, or a report up to 0.5 s late |
 | `encoder` | 50 steps per dose without looking. The light comes when they are done, and **each dose is booked as `unknown`,** because nobody knows whether it was given. **A missing turn isn't seen: with a blocked shaft the animal gets nothing, and the record, also the daily minimum, fills up for up to 12 hours.** An extra turn ends after about 0.04 mL at most and locks, by the count of the commanded steps (5.1) |
 | `memory` | 5.3: 60 s without juice after each start; a lock doesn't survive a power cut |
 | `supply` | The chips' supplies (3.1), the motor rail, and the ports' 5 V if it reads in between: it only warns then. If it really sags and a receiver flickers, juice comes up to the minute limit. **All of them together:** whoever lets it run because of a wrong reading of the rail also passes over the check for a 5 V that is too high, and over a weak supply of the ports, for up to 12 hours. Without the motor rail doses only miss. As long as both chips work at all. **Kept on purpose, also for 5 V** [K]: a 5 V that is really too high hurts the chips whether anybody runs anyway or not (7.2), and a wrong reading must not be a dead end |
@@ -1175,7 +1177,7 @@ Everything else is software: the checks of 5.1, the new tries of 5.2, and each c
 | **PRIME's or PURGE's wire flickers all the time:** every change voids a CLEAR (5.2) | Switch off and repair the wire. Until then Xcon can clear a lock |
 | Limits set so low that the pump is useless | Xcon; or CLEAR held at switch-on: standard limits (5.6) |
 | Every dose misses | The pump goes on trying. Look at tube, head and motor |
-| **Reward receiver broken.** Stuck at light: `quiet`. Stuck dark: the pump looks ready, and no dose comes; the sender's count shows it | **Repair, or the slow pump** |
+| **Reward receiver broken.** Stuck at light: `quiet`. Stuck dark: the pump looks ready, no dose comes, and no warning either; only the sender's count shows it (8) | **Repair, or the slow pump** |
 | **The FPGA's own request input broken** (one resistor, one joint): the pump looks ready, and no dose comes | `warn=input` after three requests (5.1). **Repair, or the slow pump** |
 | **Number line broken** | `logic`: the FPGA reports that it gets no frames. **Repair, or the slow pump** |
 | **Main switch or its button failed open** | The pump stays off and its line is silent, which has an alert. **Repair, or the slow pump** |
@@ -1204,11 +1206,17 @@ Extra juice beyond what was asked [C].
 | **Microcontroller hands over a wrong limit** | The FPGA's fixed bound | up to 330 doses, about 24 mL in a minute; 260 quarter turns a press |
 | FPGA invents requests | Accepted pulses against the raw line: locked, `extra` | at most 1 dose |
 | FPGA clock stops, or its report freezes | Heartbeat, `up`: `logic`, FPGA restarted | none; totals aren't shown as new |
+| **The FPGA doesn't get one of its permissions:** a resistor or a joint open | Never ready: `logic` (5.1) | none; **no juice until it is repaired** |
+| Same, it always reads the permission: a clamp diode shorted | **Not seen.** The AND gates still obey the microcontroller, so nothing turns without it | none; one of two guards is gone |
+| `HEARTBEAT`, `ACCEPTED`, `FRAME` or `READY` open, one alone | `logic` or `clock` | none; no juice until it is repaired |
+| The microcontroller's 8 MHz clock dead | `clock`; may be run anyway (5.1) | none |
 | Limiter transistor open | At arming, with the motor held: 7.3 A at 16.8 V, `current`. **At 14.4 V 6.1 A, too close to the cut at 6.0 A to promise it:** a reading 3 % low gives only `phase`. At 10.5 V only 4.2 A, which passes and does no harm. While the motor turns the 6.0 A cut can miss it: 5.7 A are read at most | none; coil peaks to 8.8 A, and the phase fuse needn't open soon [S, eighth review] |
-| Pass transistor shorted | At arming, and by the leg test after a run (at the latest after 16 doses): `short`, can't be run anyway | none |
+| Pass transistor shorted, **or its gate held on:** the AND gate's output stuck high, or the small transistors or the resistor that hold the gate off | At arming, and by the leg test after a run (at the latest after 16 doses): `short`, can't be run anyway | none |
 | **Same, and the microcontroller has failed too** (two faults) | The FPGA stops 0.5 s after the last frame and sets both legs high: no current | none. Its series resistor takes 24 W, but only while doses turn. The 0.5 s don't harm the sense resistors (7.1) |
 | **Same, and the legs stay apart as well,** for example because the FPGA hangs too (three faults) | **The phase fuse:** at most 50 s from about 14.8 V up, at most 10 minutes from about 12.5 V; **below that perhaps never** (7.1) | none. Up to 9.1 A at 16.8 V: 83 W in the 1 Ω, 8.3 W in each sense resistor of 5 W. At 14.4 V 61 W and 6.1 W. At 10.5-12 V 32-42 W and 3.2-4.2 W standing. **The box can get hot enough to be damaged. The sense resistors are not promised to last until the fuse opens:** at 16.8 V their 75 J are used up after about 9 s. If one goes, small parts beside it burn. **A fire can't be excluded** (7.1) |
 | Bridge and pass transistor both shorted | `short`; the phase fuse, at most 5 s at 16.8 V | none; up to 184 W until then |
+| One bridge transistor shorted, alone | Missing doses, then `encoder`; the limiter holds the current | doses `unknown`; no juice |
+| **Coil shorted, in the motor or at its plug** | The current can read normal: missing doses, then `encoder` | doses `unknown`; no juice |
 | **Phase fuse blown** | Phase current at arming: `warn=phase`; doses miss | none; **no juice until it is replaced** |
 | **Leak from the motor rail, 0.1 A or more** (with 14.4 V about 1.4 W and more) | Timed rail fall at each arming | none |
 | **Coil wire leaking to the box while running** | Not seen: the rail test runs with the coils off. Yearly insulation check | none; noise, heat |
@@ -1218,10 +1226,11 @@ Extra juice beyond what was asked [C].
 | Broken coil wire | Phase current at arming: `warn=phase`; missing doses | doses `unknown`; no juice |
 | Supply switch shorted | At the next arming: `current`, after the test that the permission still stops the motor. May be run anyway | none by itself |
 | **The motor rail doesn't come up:** the transistor of the supply switch or a resistor at it has failed | `supply` at arming (5.1); may be run anyway, but nothing turns | none; no juice |
+| **Motor rail shorted to ground:** its clamp or a capacitor | `supply` after 50 ms, tried again at growing intervals; the fuse at the pack's plate. **Whether the supply switch Q104 survives is being simulated** | none; no juice |
 | **Motor permission stuck high** | The same test: `short`, can't be run anyway | none by itself |
 | **Main switch or power button fails closed** | A person: the pump doesn't go off | none by itself. **But the power button can't stop the pump then: take the packs off their plates** |
 | Same, fails open | The pump is off; alert, silent line | none; **no juice** |
-| 9 V low | `supply` | none; stall |
+| 9 V low or high (its regulator passes the pack voltage on) | `supply` | none; stall if low. The gates bear ±20 V |
 | One 3.3 V regulator fails, too high or too low | `supply`, or that chip is dead; the other one no longer agrees | none; no juice |
 | **One 3.3 V shorted to ground** | It pulls 5 V down to about 2 V, and the other 3.3 V with it: both chips are off, the motor stands [S]. Silent line, alert | none; no juice |
 | **A pack shorted on the board, at its own terminal** | 320 to 340 A flow back for a few µs, against the 330 A its transistor may take [S]: **no promise; it may be destroyed.** A short at the plate is harmless, 27 A | none; the board may be damaged |
@@ -1231,11 +1240,14 @@ Extra juice beyond what was asked [C].
 | **The reading of the ports' 5 V:** open, or shorted to ground | `ports` | none; the pump works on |
 | Same, a joint of about 4 to 440 kΩ | `supply` and `ports` | none; **no juice until somebody lets it run anyway** |
 | **The FPGA's request input open or dead** | Three requests without any answer: `warn=input` (5.1) | none; **no juice, although the light says ready.** An open input may invent one request: one dose, then `extra` |
+| **The reward receiver dead, or its transistor or joint open** | **The pump doesn't notice:** both chips hear nothing, so `input` can't come. It says ready, `warn=none`. **Only the sender sees it:** requests without a dose, and the totals stand still (interface note, 8.5) | none; **no juice, although pump and light say ready** |
+| One of the two pull-ups at the request line, or at PRIME, open | Not seen; the other one holds the line | none |
+| **Both at the request line open** (two faults) | The line floats. At rest low: `quiet`. If it wanders, both chips read the same requests, so `extra` can't come; above the minute limit `limit`. **Below it nothing in the pump stops it;** only the comparison of sent and given shows it | **up to 20 mL in a minute, then locked; below that without end** |
 | **The chips' 5 V missing, the ports' there** | Both chips are off, silent line. 10 kΩ hold light and status dark (3.1) | none |
 | **A power switch half on,** both its small capacitors shorted or its gate parts failed | More than 1 V across it in a movement: `warn=switch` (5.1) | none; it heats, 8 to 18 W |
 | One of these two capacitors shorted | **Not seen.** The switch works as before, only slower. The time the rail takes to rise at each arming might show it, but healthy and faulty times touch (3 to 4 ms, 4 to 7 ms); it would need a value stored for each board. Left | none |
 | The chips' 5 V regulator passes the pack voltage on | Perhaps nobody: 7.2 | usually none; no juice |
-| Encoder dead, cable off, encoder slips | `encoder` at the next arming, or after two missing doses in a row | none; doses booked `unknown` |
+| Encoder dead, cable off, encoder slips, **or only one chip's buffer for it dead** | `encoder` at the next arming, or after two missing doses in a row. With one buffer dead the two chips disagree | none; doses booked `unknown` |
 | **Same, run anyway, and the shaft blocked** | **Not seen** | none; **no juice for up to 12 hours, while the record and the daily minimum fill up** |
 | Temperature sensor broken, open, or reading nonsense | `warn=sensor`; the pump goes on (5.1) | none |
 | Temperature sensor reads too low | Not seen | none; no pause when hot (5.1) |
@@ -1264,9 +1276,10 @@ Extra juice beyond what was asked [C].
 | Power or FPGA fails between shaft and counter | Restart counts | at most 1 dose given, not counted |
 | Light output stuck on | AND with the microcontroller; no dark, so no count | none |
 | **Light path broken:** LED, fiber, receiver, the light's gate or a resistor at it | The pump doesn't notice; its line says `armed=1`. The reader sees "ready but dark" for 3 s and alerts (new, not agreed; interface note, 8.5) | none by itself. **The pump still takes requests,** and its totals count them right: `given` comes from the encoder, not from the light. **Proposed, the owner is asked:** the reader alerts and goes on by the totals, one reward at a time. Lost then: the exact time of each dose, and one of two confirmations. Until the readers can do that, they stop and alert |
+| **Status path broken alone:** LED, transistor or fiber | The line is silent while the light works: the reader's alert (7.3) | none by itself; nothing tells the totals or the reason of a stop |
 | **False light on the fiber** | Kiosk rules; totals compared | none; a dose may go uncounted |
 | **Pulse seen twice** | Sent and given differ | **1 dose** |
-| Request line stuck high | One dose, then not ready (`why=quiet`) | 1 dose |
+| Request line stuck at "request" | One dose, then not ready (`why=quiet`) | 1 dose |
 | **Request line sticks again and again** (a fault at the kiosk or in the sync box, a loose plug, a dead task program) | The third time within 10 minutes: locked, `stuck` (5.2) | about 3 doses, 0.2 mL |
 | Sender repeats | Volume limit | up to 20 mL in a minute, then locked |
 | **Sender asks steadily for less than 20 mL a minute** | **Not seen.** The owner wants no longer limit in the pump; the sync box's own stop covers only its own button (section 11, point 10) | without end, until a person stops it |
@@ -1275,13 +1288,13 @@ Extra juice beyond what was asked [C].
 | **Same, but the wire makes and breaks** (one fault) | It counts as a new press after each 1 s of release (4.2); after two fills in 10 minutes, four in an hour or six in 4 hours the next contact makes both buttons wait for CLEAR, `fill` | **about 28 mL, 31 after the weighing,** at up to 60 mL a minute. Never more than 56 (63) in an hour or 85 (94) in 4 hours. **A patient wire isn't caught: about 21 mL an hour (23.5)** |
 | Same, and the FPGA's count fails (two faults) | The microcontroller's count and its time of "run", 10 quarter turns later | about 15 mL, once; about 16 after the weighing |
 | **Same, and the microcontroller fails too** (three faults) | **Nobody** | without end, until switched off or the bottle is empty; it was 30 mL with the 25 s timer |
-| **The power button's wire touches a button's wire** | Not seen as such. **The main switch stays on, so the power button no longer switches the pump off: take the packs off their plates.** And the power button then works as that button too: at PRIME, switching off and on again starts a fill. The rules for two, four and six fills hold. **The cure is in the placement and the build:** that plug stands alone, 45 mm from the next one; its cable takes its own route, its wires twisted, sleeves on the lugs | about 14-16 mL each time |
+| **The power button's wire touches a button's wire** | Not seen as such. **The main switch stays on, so the power button no longer switches the pump off: take the packs off their plates.** And the power button then works as that button too: at PRIME, switching off and on again starts a fill; **at PURGE the pump runs backwards;** the rules for two, four and six fills hold. **At CLEAR, switching it on for 2 to 10 s and off again clears a lock, without a look at the animal.** **The cure is in the placement and the build:** that plug stands alone, at least 40 mm from the next one; its cable takes its own route, its wires twisted, sleeves on the lugs | PRIME: about 14-16 mL each time |
 | Wrong tube | Not seen by the pump. Only one type in stock, size checked at every change [O] | bore 3.2 mm instead of 2.4: 1.6 times the record; bore 1.6 mm: about half |
 | Tube burst or open | Not seen by the pump | bay fills; none at the spout, or a siphon if the bottle is higher |
 | **Damping part open** | Not seen; current rings at 11 kHz | none; more noise |
 | Sounder shorted, open or wired to the box | Not seen | none; no tone, at most 5 mA |
 | Volume knob or its wires shorted or open | Not seen | none; tone silent, or fixed at full volume (53 dB) |
-| The op-amp's 18 kΩ open | Staff hear it | none; a square wave, about 56 dB, that the knob hardly turns down |
+| The op-amp's 18 kΩ open, or its 10 kΩ shorted | Staff hear it | none; a square wave, about 56 dB, that the knob hardly turns down |
 | Sound op-amp shorted across its supply | Not seen | none; at most 50 mA from 5 V |
 | Tone stuck on, or missing | Heard by staff | none; the light and the counts don't depend on it |
 | Pack cuts out at start | `cuts` | none; dose unknown |
