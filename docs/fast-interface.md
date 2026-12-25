@@ -134,7 +134,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `extra` | New | The pump turned one dose or more without a request, or more than requested; or, without an encoder, it may have | **Locked, the same** |
 | `stop` | New | A stop from Xcon held for 2 s (8.6) | **Locked, the same** |
 | `stuck` | New | The reward line stayed high for 1 s or longer, for the third time in 10 minutes | **Locked: find the cause first** |
-| **`short`** | New | Current flows although the motor should be off, or the permission can't stop it | Tries again by itself. **Can't be run anyway:** repair |
+| **`short`** | New | Current flows although the motor should be off, or the permission can't stop it, or the motor's supply is shorted | Tries again by itself. **Can't be run anyway:** repair |
 | **`logic`** | New | The dose logic stopped, never gets ready, runs far off its speed, or leaves the motor on without a reason; or the number line is broken | The same |
 | `current` | New | Too much motor current was read, or more current flows than the two motor phases show, or the motor rail falls too fast or too slowly | Tries again by itself; **or run anyway** |
 | `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late; or the second chip's own clock has stopped | The same |
@@ -446,7 +446,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 **Run anyway** (the owner: "Yes, up to 12 hours (Recommended)")
 - Only a named person, one message per yes. Copy `fail` and the words from the line, as above.
 - **A check that fails later draws a new `fail`** and stops the pump, so an older message can't match. The new yes names all checks. **`hours` then holds for all of them, the older ones included: one end time, counted from the newest yes.**
-- **It passes over readings only:** `current`, `clock`, `encoder`, `memory`, `supply`. `short` and `logic` are guards against a motor that can't be stopped or doses that can't be counted: `fail=0`, no run anyway.
+- **It passes over readings only:** `current`, `clock`, `encoder`, `memory`, `supply`. `short` and `logic` are guards against a motor that can't be stopped, a short in its supply, or doses that can't be counted: `fail=0`, no run anyway. **While `current` is run anyway the pump tests its supply again:** when 10 minutes have passed without a new start, it goes dark for about 5 s in the first pause of 10 s without a request, `why=wait`. That is no fault.
 - **It stands for its hours, also when the check passes in between.**
 - `force=` shows the minutes left. **It survives a restart of the pump. Neither a restart nor a repeated message starts the time afresh:** each accepted `RUN` draws a new `fail`. Only a new yes with the number then shown does. If the memory is what failed, it ends at every restart.
 - **The pump counts only the time it has power.** If it is switched off in between, the 12 hours last longer on the wall clock. **So please end it yourself 12 hours after the person's yes,** with `hours=0`. A program may do that alone: it only makes things stricter. **While `short` or `logic` stands, `fail` is 0 and this can't work;** the pump gives nothing then. Send it once `fail` is no longer 0, or somebody holds CLEAR at the box.
@@ -526,6 +526,7 @@ These four are real differences in what each project counts or records. The revi
 | **2026-12-25, new, not agreed, the owner is asked:** an alert for "ready but dark": light dark for 3 s while every line says `armed=1`. **Rewards go on by the totals,** one at a time; until your programs can do that they stop and alert (8.5) | wl-xcon, wl-sync, wl-xarcade |
 | **2026-12-25, new, not agreed yet:** two warnings (4.3). `ports`: the supply of the pump's fiber ports is or was wrong. `input`: three requests came, and the dose logic heard none; no juice, use the slow pump | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** an alert when three requests in a row gave no dose and the totals stood still (8.5): a dead reward receiver, which the pump can't see. `logic` also when the dose logic never gets ready, `clock` also when the second chip's own clock has stopped (4.3) | wl-xcon, wl-sync |
+| **2026-12-25, new, not agreed yet:** `short` also when the motor's supply is shorted; while `current` is run anyway, about 5 s of dark at most every 10 minutes, in a pause (4.3, 8.6) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `supply` also when the motor's supply doesn't come up at the start, and when the supply of the fiber ports is too low, but not gone. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `current` also when more current flows than the two motor phases show; the text for `encoder` names the phase drive as a possible cause. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** a stop is repeated **until** `why=stop` stands, not once (8.6) | wl-xcon, wl-sync |

@@ -37,6 +37,9 @@ Broken coil wire,ISENSE_A_MCU ISENSE_B_MCU ENC_A_M,B4P-VH@COIL_A1 TLV9001@AMP_IN
 Supply switch shorted,VMOT_SENSE GATE_SW,SQM120P04-04L@GATE_SW,
 The motor rail doesn't come up,VMOT_SENSE SWITCH_ON,SQM120P04-04L@GATE_SW BSS138@SW_GATE,
 Motor rail shorted to ground,VMOT VMOT_SENSE,SMCJ20A@VMOT C_470u_35V@VMOT SQM120P04-04L@GATE_SW,a hard short overloads the supply switch unless the firmware cuts at once (power.md)
+"Same, but a soft short",VMOT VMOT_SENSE,R2512_1k@VMOT SMCJ20A@VMOT,the timed fall
+"Same, beginning while `current` is run anyway",VMOT IMOT VMOT_SENSE,INA180A2@IMOT_RAW,
+"Same, and the current reading is broken too",VMOT IMOT VMOT_SENSE,INA180A2@IMOT_RAW,only the next arming
 Motor permission stuck high,PERM_MOTOR VMOT_SENSE,STM32G081RBT6@PERM_MOTOR SQM120P04-04L@GATE_SW,
 Main switch or power button fails closed,PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
 "Same, fails open",PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
