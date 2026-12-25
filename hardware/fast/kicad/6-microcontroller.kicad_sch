@@ -8094,7 +8094,7 @@
 			(at 254.0 267.97 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "47k"
+		(property "Value" "47.0k 0.1%"
 			(at 254.0 270.51 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
@@ -8102,11 +8102,11 @@
 			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
 			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "47k, 0805, Yageo RC series"
+		(property "Description" "47.0k 0.1%, 0805, Yageo RT series"
 			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8114,7 +8114,7 @@
 			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0805FR-0747KL"
+		(property "MPN" "RT0805BRD0747KL"
 			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8122,7 +8122,11 @@
 			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "311-47.0KCRCT-ND"
+		(property "Supplier PN" "YAG1907CT-ND"
+			(at 251.46 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "0.1 %, 25 ppm/K: ageing of 1 % parts could use up the room below a healthy 4.80 V"
 			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8158,7 +8162,7 @@
 	)
 	(symbol
 		(lib_id "wl-fast:R0805_10k")
-		(at 266.7 269.24 0)
+		(at 271.78 269.24 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -8166,39 +8170,43 @@
 		(dnp no)
 		(uuid "1e3504f1-966d-5a67-b599-5329973b0517")
 		(property "Reference" "R621"
-			(at 269.24 267.97 0)
+			(at 274.32 267.97 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "2.2k"
-			(at 269.24 270.51 0)
+		(property "Value" "2.20k 0.1%"
+			(at 274.32 270.51 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 266.7 269.24 0)
+			(at 271.78 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
-			(at 266.7 269.24 0)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
+			(at 271.78 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "2.2k, 0805, Yageo RC series"
-			(at 266.7 269.24 0)
+		(property "Description" "2.20k 0.1%, 0805, Yageo RT series"
+			(at 271.78 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Manufacturer" "Yageo"
-			(at 266.7 269.24 0)
+			(at 271.78 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0805FR-072K2L"
-			(at 266.7 269.24 0)
+		(property "MPN" "RT0805BRD072K2L"
+			(at 271.78 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier" "DigiKey"
-			(at 266.7 269.24 0)
+			(at 271.78 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "311-2.20KCRCT-ND"
-			(at 266.7 269.24 0)
+		(property "Supplier PN" "YAG1853CT-ND"
+			(at 271.78 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "0.1 %, 25 ppm/K"
+			(at 271.78 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "de8a8021-e654-563c-93eb-df8e07fa06f0"))
@@ -8213,27 +8221,27 @@
 	)
 	(global_label "V5P_SENSE"
 		(shape bidirectional)
-		(at 266.7 265.43 90)
+		(at 271.78 265.43 90)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "1efc0569-9f0d-599a-ac85-82533a65257d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 266.7 265.43 0)
+			(at 271.78 265.43 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(global_label "GND"
 		(shape bidirectional)
-		(at 266.7 273.05 270)
+		(at 271.78 273.05 270)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "22c10433-af4c-50f5-8248-ab16622092fb")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 266.7 273.05 0)
+			(at 271.78 273.05 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(symbol
 		(lib_id "wl-fast:C0603_100n_50V")
-		(at 281.94 269.24 0)
+		(at 292.1 269.24 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -8241,39 +8249,39 @@
 		(dnp no)
 		(uuid "53082516-f99e-55c7-adaf-911e9dc447da")
 		(property "Reference" "C612"
-			(at 284.48 267.97 0)
+			(at 294.64 267.97 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Value" "100n"
-			(at 284.48 270.51 0)
+			(at 294.64 270.51 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
-			(at 281.94 269.24 0)
+			(at 292.1 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H104KA57-01A-EN_PDF_CERAMICCAPACITORSMD"
-			(at 281.94 269.24 0)
+			(at 292.1 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Description" "100 nF, 50 V, X7R, 0603"
-			(at 281.94 269.24 0)
+			(at 292.1 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Manufacturer" "Murata"
-			(at 281.94 269.24 0)
+			(at 292.1 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GCM188R71H104KA57D"
-			(at 281.94 269.24 0)
+			(at 292.1 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier" "DigiKey"
-			(at 281.94 269.24 0)
+			(at 292.1 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier PN" "490-4779-1-ND"
-			(at 281.94 269.24 0)
+			(at 292.1 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "71eb2f81-2bcc-57e8-abc8-14322fb5ea23"))
@@ -8288,21 +8296,21 @@
 	)
 	(global_label "V5P_SENSE"
 		(shape bidirectional)
-		(at 281.94 265.43 90)
+		(at 292.1 265.43 90)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "4d8722dd-e2aa-595d-b257-ddb8ade4b3b3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 281.94 265.43 0)
+			(at 292.1 265.43 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(global_label "GND"
 		(shape bidirectional)
-		(at 281.94 273.05 270)
+		(at 292.1 273.05 270)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "451ed87f-e76d-5bed-9a72-5a41e7220893")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 281.94 273.05 0)
+			(at 292.1 273.05 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)

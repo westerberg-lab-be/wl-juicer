@@ -13,6 +13,7 @@ import csv
 import re
 import sys
 from collections import Counter
+from pathlib import Path
 
 from check_agree import line
 from check_power import FAST, number, read
@@ -28,6 +29,7 @@ PROGRAMMING = {"TMS", "TCK", "TDI", "TDO", "SCL", "SDA", "SN", "CSSPIN", "DONE",
 LEAK_F = 10e-6                 # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]
 LEAK_M = {"BTN_PRIME": 4.5e-6}   # A: PD3 is of type FT_d [V, DS12231 tables 12 and 51]; the others at most 150 nA, taken as 1 uA
 VIH_M = .7 * 3.4               # V: the microcontroller's high, with its own 3.3 V at the top
+TIGHT = ("V5P_SENSE", "V5_SENSE", "V5_ADJ", "V5P_ADJ")   # every resistor at these nets must be 0.1 %, 25 ppm/K: regulators and readings of both 5 V
 AWAY = {"TEMP"}   # its divider's lower half is the sensor, outside the board: check_ports.py
 
 
@@ -48,7 +50,7 @@ def expected():
     e += [f"U FM25CL64B 1>MEM_CS 2>MEM_MISO 3>{M} 4>GND 5>MEM_MOSI 6>MEM_SCK 7>{M} 8>{M}", f"R 10k {M} MEM_CS"]
     e += [f"R 22k {s} {s}_M" for s in ("BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "FOURTH", "REQ")] + ["C 680p REQ_M GND", "C 15n ACCEPTED GND"]
     e += [f"R 1k {s} {s}_M" for s in ("BTN_CLEAR", "FLOAT", "LEG_A1", "LEG_B1")] + [f"R 10k {s} GND" for s in ("PERM_MOTOR", "PERM_READY", "STATUS_TX", "RESTART_GATE")]
-    e += [f"R 68k {s} {s}_M" for s in ("RUN_A", "RUN_B", "LIGHT")] + ["R 47k +5V_PORTS V5P_SENSE", "R 2.2k V5P_SENSE GND", "C 100n V5P_SENSE GND"]
+    e += [f"R 68k {s} {s}_M" for s in ("RUN_A", "RUN_B", "LIGHT")] + ["R 47.0k +5V_PORTS V5P_SENSE", "R 2.20k V5P_SENSE GND", "C 100n V5P_SENSE GND"]
     return e + ["Q BSS138 1>RESTART_GATE 2>GND 3>FPGA_RESTART"]
 
 
@@ -136,11 +138,22 @@ def pin_faults(parts, all_parts):
     return out
 
 
+def tight_faults(all_parts):
+    """The resistors at TIGHT by value and by order number: Yageo RT0805, B = 0.1 %, D = 25 ppm/K [V, sheet PYu-RT, page 2]."""
+    order = {r["value"]: r["MPN"] for r in csv.DictReader(open(Path(__file__).with_name("values.csv"), newline=""))}
+    out = []
+    for net in TIGHT:
+        side = [(r, v) for r, (k, v, p) in all_parts.items() if r[0] == "R" and net in p.values()]
+        out += [f"{net}: {len(side)} resistors, wanted two"] if len(side) != 2 else []
+        out += [f"{net}: {r}, {v}, {order.get(v)}: must be 0.1 %, 25 ppm/K" for r, v in side if not v.endswith(" 0.1%") or not str(order.get(v)).startswith("RT0805BRD07")]
+    return out
+
+
 def faults(parts, all_parts):
     have = Counter(line(r, v) for r, v in parts.items() if v[0] not in ("LCMXO2-1200HC", "STM32G081RBT6"))
     want = Counter((w[0], w[1], *sorted(w[2:])) for w in map(str.split, expected()))
     out = [f"missing or wrong: {' '.join(i)}" for i in (want - have)] + [f"not expected: {' '.join(i)}" for i in (have - want)]
-    out += pin_faults(parts, all_parts)
+    out += pin_faults(parts, all_parts) + tight_faults(all_parts)
     now = plans(ahead=False)
     out += [f"{k} pin {n}: the plan has it now, take it out of AHEAD" for (k, n), new in AHEAD.items() if all(now[k][n][c] == v if c != "outside" else wanted(now[k][n][c]) == wanted(v) and v.startswith("divider") == now[k][n][c].startswith("divider") for c, v in new.items())]
     out += shared_faults(all_parts)
@@ -223,6 +236,8 @@ def selftest(parts, all_parts):
     value = lambda ref, v: {ref: [parts[ref][0], v, parts[ref][2]]}  # noqa: E731
     u, m, plug = find("LCMXO2-1200HC"), find("STM32G081RBT6"), find("PRPC008SAAN-RC")
     cases = [
+        ("a 1 % part at the reading of the ports' 5 V", value(find("R0805_10k", "+5V_PORTS", "V5P_SENSE"), "47k"), "must be 0.1 %"),
+        ("a 1 % part below it", value(find("R0805_10k", "V5P_SENSE", "GND"), "2.2k"), "must be 0.1 %"),
         ("TDI and TDO swapped at the FPGA", pins(u, p94="TDO", p95="TDI"), "JTAG: the FPGA's pin 94"),
         ("TDI and TDO swapped at the plug", pins(plug, p2="TDI", p3="TDO"), "PRPC008SAAN-RC"),
         ("both permissions swapped at the FPGA", pins(u, p40="PERM_MOTOR_F", p42="PERM_READY_F"), "pin 42 PB18A"),

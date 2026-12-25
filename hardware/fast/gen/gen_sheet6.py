@@ -58,8 +58,8 @@ def build():
     for line in ("RUN_A", "RUN_B", "LIGHT"):
         s.part("R68k", [line, line + "_M"])
     s.row("5 V of the fiber ports: is it there? The pin bears only 0.3 V without its supply, so the divider gives 0.22 V")
-    s.part("R47k", ["+5V_PORTS", "V5P_SENSE"])
-    s.part("R2k2", ["V5P_SENSE", "GND"])
+    s.part("R47k_01", ["+5V_PORTS", "V5P_SENSE"], "0.1 %, 25 ppm/K: ageing of 1 % parts could use up the room below a healthy 4.80 V")
+    s.part("R2k2_01", ["V5P_SENSE", "GND"], "0.1 %, 25 ppm/K")
     s.part("C0603_100n_50V", ["V5P_SENSE", "GND"])
     s.row("Lines of this chip alone. The 1 kohm of LEG_A1 and LEG_B1 stand close to the FPGA")
     for line in ("BTN_CLEAR", "FLOAT", "LEG_A1", "LEG_B1"):
