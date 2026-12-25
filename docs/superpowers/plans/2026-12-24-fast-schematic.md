@@ -9,7 +9,7 @@ microcontroller's code and the light decoder for wl-xarcade.
 **Spec:** [`../specs/2026-12-24-wl-xreward-fast-design.md`](../specs/2026-12-24-wl-xreward-fast-design.md). This plan is its section 15 as separate
 tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`](../../fast-interface.md).
 
-**Status, 2026-12-24:** on paper only. No task is started.
+**Status, 2026-12-24:** on paper only. Only the first half of task 2 is written (the signal list, with open points F1 to F8).
 
 ## Rules
 
@@ -51,8 +51,8 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 2: Signal list and pin plan
 - **In:** spec sections 3, 4.3, 5, 7; for the pin plans also the pin table of task 1 and the makers' sheets.
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
-- [ ] List every signal that crosses a sheet.
-- [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time.
+- [x] List every signal that crosses a sheet: `hardware/fast/signals.csv`, checked by `hardware/fast/gen/check_signals.py`.
+- [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time. **Proposed; the open points F1 to F8 in `hardware/fast/signals.md` must be decided and go into the specification first.**
 - [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1): the unlock message with the pump's own lock number, the stop that locks after 2 s, `HELLO`, and the new status fields `lock` and `rx`.
 - [ ] The microcontroller's pin for the fourth fiber must be a serial receive pin; the FPGA's may be any input.
 - [ ] Plan the pins, the reserved fourth input and the number line (4.3) included; count them.
