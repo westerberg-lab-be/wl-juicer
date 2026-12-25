@@ -143,8 +143,8 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 10: Parts list, placement, firm price
 - **In:** task 9; section 13; `hardware/fast/placement/`.
 - **Out:** parts list with stock; the placement with the real parts; a quote.
-- [ ] Check the stock of every part; name a second source for motor, buffer capacitor, box and knob, which were low on 2026-12-24.
-- [ ] Repeat the placement with the real part count and the fourth fiber port at X 142; add that port to the floor plan.
+- [x] Check the stock of every part; name a second source for motor, buffer capacitor, box and knob, which were low on 2026-12-24.
+- [x] Repeat the placement with the real part count and the fourth fiber port at X 142; add that port to the floor plan. (`hardware/fast/kicad/parts-list.md`. The motor has no second source.)
 - [ ] Get a firm price for board, assembly and machined parts and **put it to the owner.** The spec's estimate, about €1,350, is already about €40 above what the owner agreed to.
 - [ ] **Confirm the price again after P2:** the lever test can change the motor or the pack.
 - **Closed when:** the placement has no overlap, also in KiCad's check; the owner has answered on the price. **The board is still not ordered before P2.** Routing gets its own plan.

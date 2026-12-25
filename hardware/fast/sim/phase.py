@@ -337,7 +337,7 @@ def plants(parts):
     yield "limiter transistor missing, cold start", "sense resistors", lambda: cold(without(find("MMBT3904")))
     yield "hold transistor missing: leg test", "healthy", lambda: legs(without(find("BSS138", "gnode_a")), volts=(14.4,))
     yield "hold transistor missing: 9 V first", "pass gate", lambda: hold(without(find("BSS138", "gnode_a")))
-    yield "limiter transistor missing, motor running", "pass transistor, mean / peak", lambda: corners(without(find("MMBT3904")), levels=("start",), **one)
+    yield "limiter transistor missing, motor running", "sense peak", lambda: corners(without(find("MMBT3904")), levels=("start",), **one)
     yield "no damping", "phase margin", lambda: loop(value(find("R2512_33R", "damp_a"), "1000k"), cs=(dict(),))
 
 

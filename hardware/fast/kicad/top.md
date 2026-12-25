@@ -41,8 +41,4 @@ Task 8 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 - **No row asks for a part that isn't drawn.**
 
 ## Number of parts
-| | Drawn | Trial | First trial, 9.4 |
-|---|---|---|---|
-| Footprints | 416 | 446 | 462 |
-
-The trial has more parts in all. Drawn more often than placed: capacitors 0603 51 (26, but 0805 20 instead of 63), test posts 39 (35), 1210 resistors 9 (5), 2512 resistors 7 (5), 5 V regulators in TO-263 2 (1), clamps SMC 3 (2) and 1210 capacitors 15 (14). Four 2-pin headers of the trial are in no document, so they aren't drawn; its three lamps are taken out. **Task 10 repeats the trial with the real list.**
+**416 footprints. The placement trial now takes exactly these parts,** from the netlist by way of [`bom.csv`](bom.csv): 48 % of the board, no overlap ([`parts-list.md`](parts-list.md)). The first trial of the specification (9.4) had 462, counted by hand.

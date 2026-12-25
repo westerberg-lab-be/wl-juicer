@@ -112,7 +112,7 @@ As in section 3.7 of the specification, with 220 kΩ at the amplifier's input, s
 
 **5 V leaves the board only in the encoder's plug,** behind the limiter. So a wire "to 5 V" can take at most 250 mA from us.
 
-**No wire to 0 V, to 5 V or to its neighbour harms a part of the board** [C for the levels, argued for the rest]. **A wire at 16.8 V burns its clamp.** None gives more juice than section 8 allows: one fill. The speaker's plug is 94 mm from the nearest button's plug in the placement trial, and `place.py` now demands 80. **Until this task it was 36 mm.**
+**No wire to 0 V, to 5 V or to its neighbour harms a part of the board** [C for the levels, argued for the rest]. **A wire at 16.8 V burns its clamp.** None gives more juice than section 8 allows: one fill. The speaker's plug is 95 mm from the nearest button's plug in the placement trial, and `place.py` now demands 80. Before task 7 it was 36 mm.
 
 **Wires of two cables touching** weren't calculated one by one. The chips bear 16.8 V on every button wire and the float's, the clamps don't. A speaker wire on `PRIME`'s is in section 8.
 
@@ -127,7 +127,7 @@ It hangs on the packs through 4.7 and 120 kΩ and has no clamp of its own. The c
 The float's wire does the first; its 0 V reads "juice there".
 
 **Made less likely without a new part** [proposal, in the placement trial]:
-- **The power button's plug stands by itself,** right below its button (board X 116 to 128), 45 mm from the nearest plug of a button or the float. `place.py` demands 40. The other buttons' cables leave to the left, this one goes straight up: they never cross.
+- **The power button's plug stands by itself,** right below its button (board X 116 to 128), 46 mm from the nearest plug of a button or the float. `place.py` demands 40. The other buttons' cables leave to the left, this one goes straight up: they never cross.
 - **The pin order stays:** 1 and 3, with the open pin between. Ground there would only turn a slipped strand into "can't be switched off".
 - **For the build:** this cable apart from all others, its two wires twisted, a sleeve on each lug of the button.
 

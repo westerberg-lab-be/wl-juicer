@@ -19,7 +19,7 @@ P=[("Pump head 114DV",[(4.5,46.5,14,78,12,76)],MG),
 ("Inlet gland, rear wall",[(20,32,0,8,31,43)],TE),
 ("Outlet union, front wall",[(19.5,32.5,214,240.3,24,37)],TE),
 ("Drain in the floor",[(22,30,172,180,8,10)],TE),
-("Fiber ports: status, witness, reward",[(x,x+12.7,228.3,240.3,17.6,30.3) for x in(157.7,179.7,201.7)],TE),
+("Fiber ports: fourth (from Xcon), status, witness, reward",[(x,x+12.7,228.3,240.3,17.6,30.3) for x in(135.7,157.7,179.7,201.7)],TE),
 ("Buttons: PRIME, PURGE, PURGE (stays in), CLEAR, power",[(x-9,x+9,210,240.3,53,71) for x in(62,82,102,142,166)],MG),
 ("Volume knob (left) and sounder (right), front wall",[(184,200,224.8,240.3,54,70),(209,223,223.8,240.3,55,69)],SK),
 ("4 battery feedthroughs, right wall, 60 mm up",[(227.8,240.3,y-2.5,y+2.5,57.5,62.5) for y in(24,38,52,66)],N)]

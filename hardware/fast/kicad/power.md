@@ -32,7 +32,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | Main switch off under 8 A | off in 8 to 14 ms, +1.5 K | 50 ms |
 | Motor rail after the permission | 95 % in 2.6 to 3.7 ms, at most 3.5 A | 10 ms |
 | Supply switch, on or off under 8 A | +18 K | +40 K |
-| Rail to half, healthy | 325 ms; 261 and 390 ms with the capacitor at −20 and +20 %. With the bleeder 1 % high too about 394 ms [C] | 118-400 ms |
+| Rail to half, healthy | 325 ms; 261 ms with the capacitor at −20 %, 394 ms at +20 % and the bleeder 1 % high [S, 2026-12-25] | 118-400 ms |
 | A pack snapped on, one slope capacitor shorted, worst corner (independent review) | 29 to 35 A for a moment, +27 K; the pack may cut out for a moment, nothing breaks | 330 A, +40 K |
 | Rail to half, 0.1 A leak, capacitor +20 % | 37 ms at 14.4 V, 43 ms at 16.8 V | 60 ms |
 | Pack pulled under 8 A, and put back | 3.3 V stays at 3.30, 5 V at 4.95 V; 2200 µF at least 10.4 V | 3.1 V, 4.7 V |
