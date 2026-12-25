@@ -45,7 +45,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
 | 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
 
-`power.py plant` plants 16 faults, at least one per closing test. Each makes its test fail.
+`power.py plant` plants 18 faults, at least one per closing test. Each makes its test fail.
 
 **Rail fall: the limit of 600 ms is right, 500 would be too short.** 1 kΩ and 470 µF give 325 ms, whatever the voltage. On top: capacitor +20 % when new and up to +25 % over its life [V], +5 % when warm [A], four ceramics on sheets 3a and 3b +1.4 %, bleeder +2 %, converter 2.4 %, the chip's internal clock 1.75 %. All at once 552 ms. What the limit has to find, a shorted supply switch or an open bleeder, takes seconds or never falls: 600 finds it as surely as 400.
 
@@ -61,6 +61,19 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 - **Nothing in the circuit limits this current** but the pack, its lead and the fuse. The phase limiters lie behind the rail.
 - **If Q104 fails, it most likely shorts** [A]: the short then hangs on the pack until the 10 A fuse opens, 8 to 26 ms. The other pack takes over and loses its fuse too. No juice: the motor has no supply, and the pass gates are off. The heat ends with the fuses.
 - **Cure, proposed, software only:** in the first 10 ms after the permission the converter's own limit watches `IMOT`, sampled every 0.1 ms. Above 10 A its interrupt takes the permission away. Filling a healthy rail reads at most 5 A. With the 100 nF drawn at `IMOT` that is fast enough; with a cut 2 ms late the test fails.
+
+- **No false alarm** [S, `softshort`]: a healthy start reads at most 5.7 A, with both packs, a plate contact that opens for 0.5 to 5 ms, or a full pack snapped on beside an empty one (truly up to 16 A for a moment). The 100 nF at `IMOT` do that; with 10 nF it fails.
+
+**A soft short, 0.3 to 3 Ω, passes the test after 50 ms** [S, `softshort`]: the rail is only 0.03 to 0.4 V low. Q104 bears it, +6 to +57 K. **The shorted part doesn't:** 32 to 755 W, and below 10 A the pack's fuse never opens.
+
+| Full pack | Rail current | Rail below 2200 µF | Pack lower by | In the short | To half after "off" |
+|---|---|---|---|---|---|
+| 0.3 Ω | 43 A, reads 20, the most it can | 0.35 V | 3.3 V | 9.6 J in 20 ms, 549 W | 2.9 ms |
+| 1 Ω | 15 A | 0.13 V | 1.2 V | 4.2 J, 236 W | 3.2 ms |
+| 3 Ω | 5.4 A | 0.04 V | 0.4 V | 1.6 J, 89 W | 3.8 ms |
+| 3 Ω, weak pack 10.5 V | 3.3 A | 0.03 V | 0.55 V | 0.6 J, 32 W | 3.5 ms |
+
+**The second reading that confirms the current is the rail's fall,** with "run" off: 2 to 4 ms with a short, at least 195 ms without one (capacitor −20 % and −25 % over its life). It has its own divider and pin, apart from the current reading. The voltages can't confirm it: 0.03 to 0.4 V drown in the 1 % of the dividers, and with two stiff packs the pack falls by only 0.1 to 1 V.
 
 **Two capacitors in series at each switch** because one 100 nF that fails short from drain to gate turned the transistor into a heater: about 2.7 V across it, 8 W at 3 A and 17 to 18 W at 6 A, and the switch no longer went off (found by the independent review). Now one short only halves the slope.
 
@@ -116,7 +129,7 @@ Target: the largest load plus 25 %, 16.8 V, 60 °C in the box, junction at most 
 
 - **Sheet 7 shows both** ([`ports.md`](ports.md)): with +5V gone and +5V_PORTS there, light and status stay dark; the transmitters' transistors bear 5 V at the gate with +5V_PORTS missing.
 - **The load of the four ports, as drawn:** at most 192 mA, both lights steadily on and every part at its worst. That is 2.4 W and about 120 °C with 1000 mm² [C]: inside 125 °C, but without 25 % to spare. In use the status line is lit only in its 0 bits.
-- **Its reading: `V5P_SENSE`, PA4 of the microcontroller,** behind 47 and 2.2 kΩ (sheet 6, [`chips.md`](chips.md)). Without +5V_PORTS the light and the status line are dark, which the other side sees; the receivers read "no request, no stop"; the pump keeps `ports` for later.
+- **Its reading: `V5P_SENSE`, PA4 of the microcontroller,** behind 47 and 2.2 kΩ, both 0.1 % (sheet 6, [`chips.md`](chips.md)). Without +5V_PORTS the light and the status line are dark, which the other side sees; the receivers read "no request, no stop"; the pump keeps `ports` for later.
 
 ## One regulator passing its input on
 **5 V of the chips at up to 16.8 V** (+5V_PORTS the same way destroys only the ports; a receiver destroyed like that can put its voltage on the reward input of both chips, so sheet 7 has a transistor as clamp there, [`ports.md`](ports.md))

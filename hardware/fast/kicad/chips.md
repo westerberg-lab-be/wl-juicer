@@ -17,7 +17,7 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 | `LEG_A1`, `LEG_B1` to the microcontroller | 1 kΩ each. Drawn on sheet 6, so that no new signal name is needed. **In the layout they stand at the FPGA** | 6 |
 | `RUN_A`, `RUN_B`, `LIGHT` at the microcontroller | **68 kΩ each, on a branch of its own:** this chip can't say the FPGA's yes, see [`agree.md`](agree.md). With 15 pF about 1 µs late [C]; the shortest step is 250 µs | 6 |
 | The buttons `PRIME`, `PURGE`, `PURGE_LATCH`, `REQ` and `FOURTH` at the microcontroller | 22 kΩ; `REQ` also 680 pF | 6 |
-| `V5P_SENSE`: is the fiber ports' 5 V there? | 47 kΩ and 2.2 kΩ, 100 nF. See below | 6 |
+| `V5P_SENSE`: is the fiber ports' 5 V there? | 47 kΩ and 2.2 kΩ, both 0.1 %, 100 nF. See below | 6 |
 | `ACCEPTED` | 15 nF at the microcontroller | 6 |
 | Encoder | Each chip has its own buffer. 10 kΩ to ground at both, so 5 kΩ for the gate on sheet 8 | 5, 6 |
 | Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | See [`ports.md`](ports.md) | 7 to 10 |
@@ -89,7 +89,8 @@ The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. 
 
 - **Why PA4:** it is the only free pin with a converter input. All others with one are taken [V, DS12231 table 12].
 - **Why such a small divider:** PA4 is of the kind TT_a. It takes no current from above its supply and bears 0.3 V while the chip has none [V]. The ports' 5 V can be there without the chip's 3.3 V. 47 and 2.2 kΩ give 0.22 V, at most 0.24 V at 5.25 V [C].
-- **What it can tell:** there or not, and roughly right. One step of the converter is 18 mV on the rail; all errors together about 10 % [A]. So: below 4.0 V or above 6.0 V it is wrong.
+- **What it can tell:** there or not, and roughly right. One step of the converter is 18 mV on the rail. Errors: below.
+- **Both resistors are 0.1 %, 25 ppm/K,** Yageo RT, one series [V]. After the calibration all errors add up to 2.1 %; with 1 %, 100 ppm/K parts 2.6 %. Ageing comes on top: the sheet allows ±0.5 % for each in 1000 h of full load at 70 °C, 1 % for the 1 % parts. Worst sum 3.1 %: a rail of 4.80 V then reads 4.65, still above 4.6. With 1 % parts it could read 4.58, and a healthy pump would stop [C]. `check_chips.py` finds a 1 % part there, and at both regulators and the reading of the chips' 5 V.
 - **At 16.8 V on that rail** the pin gets 0.77 V. Harmless with the chip running. In the few ms at power-on it is above the 0.3 V, with at most 0.4 mA behind 47 kΩ. That needs a broken regulator first.
 
 ## Pins nobody uses

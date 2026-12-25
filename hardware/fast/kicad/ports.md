@@ -26,7 +26,7 @@ Sheets: `7-fibers`, `8-encoder-buttons`, `9-sensors`, `10-speaker`, written by `
 
 **16.8 V on the ports' rail and the light.** The LED then gets about 0.35 A, three and a half times its limit, and the 43 Ω about 5 W instead of 1 W. **Both break, and the resistor can burn.** The transistor doesn't: it carries that current, bears the voltage, and nothing leads from that rail to its gate. So it still turns the light off when the chips say so. 
 
-**The rule, decided 2026-12-25:** `V5P_SENSE` at 6 to 20 V on the rail: light and status go dark within 100 ms and stay dark. Above 20 V it can't be true (2.2 kΩ open reads full scale): only the warning `ports`, so a wrong reading doesn't darken a healthy pump. A transmitter's transistor shorted as well would be a second fault.
+**The rule, decided 2026-12-25:** `V5P_SENSE` (47 and 2.2 kΩ, both 0.1 %) at 6 to 20 V on the rail: light and status go dark within 100 ms and stay dark. Above 20 V it can't be true (2.2 kΩ open reads full scale): only the warning `ports`, so a wrong reading doesn't darken a healthy pump. A transmitter's transistor shorted as well would be a second fault.
 
 **What isn't covered:** a transistor that is itself shorted keeps its light on, at healthy 5 V as well. That is the row "light output stuck on" in section 8 of the specification: no dark, so no count.
 

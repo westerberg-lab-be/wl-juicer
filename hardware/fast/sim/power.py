@@ -312,6 +312,37 @@ def case_railshort(parts, scale={}, lag=CUT_LAG, only=None):
               f"10 A fuse melts at {blown[0]} (115 A2s, typical) to {blown[1]} (360 A2s, slowest of the sheet); main switch +{warming(t, power(s, 'V(vpacks)', 'V(vbus)', 'I(VQ103)')):.0f} K")
 
 
+def case_softshort(parts, scale={}, ohms=(.3, 1, 3), start=True):
+    """A soft short on the motor rail that the test after 50 ms passes. What confirms the current: how fast the rail falls once the permission is off, "run" off."""
+    print("Soft short on the motor rail; permission from 0.10 to 0.17 s, cut switched off")
+    rail = {r: 1.575 for r, (k, v, p) in parts.items() if k == "C_470u_35V"}
+    sense = {r: 1.375 for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"vmot_sense", "0"}}
+    imot = next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"})
+    names = ["V(vbus)", "V(vmot)", "I(VQ104)", "V(vmot_sense)", "V(imot)", "V(pack_a)"]
+    for what, v, r, two in (("full pack", 16.8, "75m", False), ("two stiff full packs", 16.8, "40m", True), ("weak pack", 10.5, "165m", False)):
+        for x in ohms:
+            packs = (pack("a", v) + "\n" + (pack("b", v) + "\n" if two else "")).replace("75m", r)
+            t, s = run(parts, packs + BUTTON.format("1") + "\n" + PERM.format("PWL(0 0 .1 0 .10001 1 .17 1 .17001 0)") + f"\nRshort vmot 0 {x}", .25, "20u", names, scale | rail | sense)
+            k = (t > .15) & (t < .169)
+            i = s["I(VQ104)"][k].mean()
+            y = s["V(vmot_sense)"]
+            half = (when(t, y, np.interp(.1699, t, y) / 2, False, .17) - .17) * 1e3
+            check(f"{what}, {x} ohm: {i:.1f} A, reading {s['V(imot)'][k].mean() / (12 / 22) / .25:.1f}; rail {s['V(vbus)'][k].mean() - s['V(vmot)'][k].mean():.2f} V below the 2200 uF; pack "
+                  f"{v - s['V(pack_a)'][k].mean():.2f} V lower; the short {i * i * x:.0f} W. To half after", half, "below 10 ms; a healthy rail takes 195 at least", half < 10, "ms")
+    if not start:
+        return
+    big = {r: 1.2 for r, (k, v, p) in parts.items() if k in C_ESR} | {r: .8 for r in slope(parts, "gate_sw")}
+    open_ = lambda a, b: f"Vona ona 0 PWL(0 1 {a} 1 {a + 1e-7:.7f} 0 {b:.7f} 0 {b + 1e-7:.7f} 1)"  # noqa: E731
+    for what, packs, vth, sc in (("both packs, worst corner", pack("a", 16.8) + "\n" + pack("b", 16.8), -1, big),
+                                 ("plate contact open for 2 ms at the permission, worst corner", pack("a", 16.8, open_(.3, .302)), -1, big),
+                                 ("full pack snapped on beside an empty one after 2 ms", pack("a", 10.5) + "\n" + pack("b", 16.8, "Vonb onb 0 PWL(0 0 .302 0 .3020001 1)"), 0, {})):
+        t, s = run(parts, packs.replace("75m", "40m") + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 0 .3 0 .30001 1)"), .32, "5u", names,
+                   scale | sc | {imot: .9 * scale.get(imot, 1)}, vth)
+        k = (t > .3) & (t < .31)
+        reads = s["V(imot)"][k].max() / (12 / 22) / .25
+        check(f"healthy start, {what}: largest reading", reads, f"below 8 A, the cut is at {CUT}; true {s['I(VQ104)'][k].max():.1f} A", reads < 8, "A")
+
+
 def case_packs(parts, scale={}):
     print("Pack A pulled at 0.12 s, B takes over; A back at 0.16 s")
     for va, vb, load in ((16.8, 12.6, 8), (14.4, 14.4, 8), (12.6, 16.8, 8), (16.8, 10.5, .5)):
@@ -444,7 +475,7 @@ def case_alloff(parts, scale={}):
             print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
 
 
-CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "softshort": case_softshort, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
          "missing": case_missing, "alloff": case_alloff}
 
 
@@ -471,6 +502,8 @@ def plants(parts):
     yield "leak test with 1000 uF instead of 470", lambda: case_fall(parts, {find("C_470u_35V", "vmot", "0"): 2.1}, only="leak 0.1 A, capacitor +20 %")
     yield "motor rail shorted, cut 2 ms late", lambda: case_railshort(parts, lag=2e-3, only="10 mohm")
     yield "motor rail shorted, 1 uF in the filter of IMOT", lambda: case_railshort(parts, {next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"}): 10}, only="1 mohm, threshold 1 V low")
+    yield "a leak of 100 ohm taken for a short", lambda: case_softshort(parts, ohms=(100,), start=False)
+    yield "10 nF instead of 100 in the filter of IMOT", lambda: case_softshort(parts, {next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"}): .1}, ohms=())
     yield "transistor of pack B missing", lambda: case_packs(cut(find("SQM120P04-04L", "pack_b", "vpacks"), "2"))
     yield "no 2 x 1 uF at the main gate", lambda: case_plug({r: v for r, v in parts.items() if not (v[0] == "C0805_1u_50V" and "gate_main" in v[2].values())})
     yield "no clamp at pack A", lambda: case_reverse(without(find("SMCJ20A", "pack_a", "0")))
@@ -504,9 +537,11 @@ def joined_ports(parts):
 
 def main(args):
     parts = netlist()
-    if args == ["plant"]:
-        missed = []
-        for what, go in plants(parts):
+    if args[:1] == ["plant"]:   # after "plant": words that stand in the names of the plants to run; none = all
+        missed, chosen = [], [p for p in plants(parts) if not args[1:] or any(a in p[0] for a in args[1:])]
+        if not chosen:
+            raise SystemExit("no such plant")
+        for what, go in chosen:
             RESULTS.clear()
             print(f"PLANTED: {what}")
             go()

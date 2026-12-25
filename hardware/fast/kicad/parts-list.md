@@ -4,7 +4,7 @@ Task 10 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-
 
 | File | What |
 |---|---|
-| [`bom.csv`](bom.csv) | **The board, from the netlist:** 87 lines, 410 fitted parts for one board, how each is mounted. DigiKey first; the microcontroller from Farnell |
+| [`bom.csv`](bom.csv) | **The board, from the netlist:** 89 lines, 410 fitted parts for one board, how each is mounted. DigiKey first; the microcontroller from Farnell |
 | [`off-board.csv`](off-board.csv) | Everything else in and on the box, written by hand, with the place where each part was chosen |
 | [`stock.csv`](stock.csv) | Stock and state of every order number, **read 2026-12-25** |
 
