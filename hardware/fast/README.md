@@ -74,7 +74,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## `placement/`: does the board hold?
 | File | What | Time |
 |---|---|---|
-| `place.py` → `trial.json` | Places 475 footprints, KiCad's and those of `kicad/wl-fast.pretty`, and checks overlap (9.4), the copper of the sense resistors and that no plastic stands near them. Runs with KiCad's own Python | 30 s |
+| `place.py` → `trial.json` | Places 447 footprints, KiCad's and those of `kicad/wl-fast.pretty`, sheets 7 to 10 with their real counts. Checks overlap (9.4), the copper of the sense resistors, that neither plastic nor hot parts stand near them, and 80 mm between the speaker's plug and the buttons'. Runs with KiCad's own Python | 30 s |
 | `draw.py` → `placement.png` | Draws the result | 2 s |
 
 The numbers of small parts are an estimate. It is a trial, not a layout.

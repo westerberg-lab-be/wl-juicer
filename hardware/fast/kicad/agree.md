@@ -56,7 +56,7 @@ Every state of one chip against every state of the other, worst levels, 60 °C. 
 | no, in reset, blank, without supply | yes, or stuck high, at 3.3 or 5.3 V | off | off | on | none |
 | the same | no, in reset, blank, without supply | off | off | off | none |
 
-The table in full, 36 lines: `check_agree.py --table`. **No line in which only one chip says yes gives current.** "All pins" includes the pins that are meant as inputs. Until the review of this sheet the check left them out, and the statement was wrong.
+The table in full, 36 lines: `check_agree.py --table`. **No line in which only one chip says yes gives current.** "All pins" includes the pins that are meant as inputs. Until the review of this sheet the check left them out, and the statement was wrong. The script reads sheets 4 to 10; review 11 followed every line through the resistors of sheets 1 to 3 as well and found no further "yes".
 
 **Can one chip drive the other one's yes?** Every pin of both chips, from the netlist (`--reach`):
 

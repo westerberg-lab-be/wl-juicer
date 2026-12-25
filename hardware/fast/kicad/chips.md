@@ -23,13 +23,13 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 | Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | **not drawn yet** | 7 to 10 |
 
 ## The five lines that both chips read
-Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]:
+Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All five have 1 kΩ to the FPGA's 3.3 V:** the buttons too, because `PRIME` stands at PD3, which may leak 4.5 µA [V]. With 2 kΩ it had 2.47 V where 2.38 V are needed.
 
-| | Buttons, 2 kΩ pull-up | `REQ`, `FOURTH`, 1 kΩ | Wanted |
-|---|---|---|---|
-| At the microcontroller, while a broken FPGA pulls its pin to 0 V | 2.55 V | 2.79 V | 2.38 V, high at 3.4 V supply [V] |
-| At the FPGA, while a broken microcontroller does the same | 2.74 V | 2.86 V | 2.0 V [V] |
-| At the FPGA with the line low, 0.5 V | 0.60 V | 0.60 V | 0.8 V [V] |
+| | At the pin | Wanted |
+|---|---|---|
+| Microcontroller, while a broken FPGA pulls its pin to 0 V | 2.79 V; `PRIME` 2.72 V | 2.38 V, high at 3.4 V supply [V] |
+| FPGA, while a broken microcontroller does the same | 2.86 V | 2.0 V [V] |
+| FPGA with the line low, 0.5 V | 0.60 V | 0.8 V [V] |
 
 - **The FPGA's own leak:** at most 10 µA over the whole temperature range [V, FPGA-DS-02056 table 3.7], so 0.1 V across 10 kΩ. That holds only with `PULLMODE=NONE`, which `fpga.lpf` sets at all five. Within 0.97 V of its supply the pin may give 175 µA, but outwards, so it only lifts a high line.
 - **The filters** are 3 ms and longer. 10 kΩ and 10 pF add about 0.07 µs.
@@ -39,7 +39,8 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]:
 `../pins/fpga.lpf` holds them. Not yet run through Lattice's software.
 - **No pull inside at the two permissions, `PULLMODE=NONE`.** The inside pull-down draws 30 to 305 µA [V]. Behind 33 kΩ that is 1 to 10 V: **the permission would never read high,** and the pump would never start. A pull-up would do the opposite: the pin could read yes by itself. The number line and all other inputs have none either; each has its level from outside.
 - **`SDM_PORT=PROGRAMN`,** or the restart does nothing. JTAG stays on; SPI and I²C are off.
-- Clamps and the large hysteresis at the three lines from the microcontroller (3.1.1).
+- Clamps and the large hysteresis at the three lines from the microcontroller (3.1.1). **The names `CLAMP=ON` and `HYSTERESIS=LARGE` aren't proven:** Lattice's guide to the I/O pins wasn't read. A wrong name may fall back to the pull-down without an error [M]. The pump would then be useless, though safe. **So compare the software's pin report with the file at every build,** line by line: pull, clamp, hysteresis, `SDM_PORT`, every port name.
+- The clock's 25 MHz, so that the software checks the timing against it. The figure comes from the oscillator in the drawing.
 - With `SDM_PORT=PROGRAMN` the DONE pin is an ordinary port once the FPGA runs [V]. Its test point then shows only the 10 kΩ, not that the chip has started. **The heartbeat shows that.**
 - **INITN has 10 kΩ to 3.3 V.** The guide asks for an external resistor in 5.2; by 5.14.1 and table 5.7 it matters only when the pin is in use. One resistor ends the question.
 
@@ -60,6 +61,25 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]:
 **The order of the pins is ours** [K]; no sheet of a programming cable was read. So compare the names, not the positions.
 
 **Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, 10 kΩ up at CSSPIN [V]. SN, SCL and SDA are pulled up [V], with 10 and 4.7 kΩ [K]. DONE and INITN 10 kΩ [K]. PROGRAMN 10 kΩ [K].
+
+**Order at the first board** (review 11):
+1. Motor unplugged. **The FPGA first,** while the microcontroller is still blank.
+2. Then the microcontroller, with its brown-out setting. **Power off and on;** a reset isn't enough.
+3. **For any later programming of the FPGA, hold the microcontroller in reset:** pin 5 of its plug to pin 3. During JTAG programming the FPGA's pins follow its test cells, not its logic, so a wrong file could drive "run" high. The microcontroller in reset then keeps motor and light off by itself. A running one would also miss the heartbeat and pull PROGRAMN.
+4. Measure once during JTAG programming: `RUN_A`, `RUN_B` and both permissions low.
+5. A debugger that only halts the microcontroller leaves its pins as they are, so a permission may stay on. The FPGA then stops because the number no longer changes.
+
+**Measure at the build, without power, for solder bridges between neighbours.** Beside the pins of the SN74HCT08 in [`agree.md`](agree.md):
+
+| Chip | Pins | Lines |
+|---|---|---|
+| FPGA | 52-53, 53-54 | `LEG_A1`, `RUN_A`, `RUN_B` |
+| | 57-58 | `I_START`, `LIGHT` |
+| | 74-75 | `PRIME`, `PURGE` |
+| | 98-99 | `FOURTH`, `REQ` |
+| Microcontroller | 2-3 | `REQ`, `PURGE` |
+| | 47-48 | restart, `PERM_MOTOR` |
+| | 55-56 | status, `PERM_READY` |
 
 ## The restart can't do more than restart
 The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.

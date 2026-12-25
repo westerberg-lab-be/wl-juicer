@@ -19,12 +19,13 @@ from check_power import FAST, number, read
 
 F, M, NC = "+3V3_FPGA", "+3V3_MCU", "NC"
 SERIES = "HEARTBEAT READY FRAME ACCEPTED RUN_A RUN_B I_START LIGHT".split()
-READS = {"BTN_PRIME": 2e3, "BTN_PURGE": 2e3, "BTN_PURGE_LATCH": 2e3, "REQ": 1e3, "FOURTH": 1e3}   # read by both chips: pull-up to the FPGA's 3.3 V
+READS = dict.fromkeys(("BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "REQ", "FOURTH"), 1e3)   # read by both chips: pull-up to the FPGA's 3.3 V
 # FPGA-TN-02155 5.1, table and text on the JTAG port: TDI, TMS and TCK are inputs of the FPGA, TDO is its output
 JTAG = {"90": ("TMS", "in"), "91": ("TCK", "in"), "94": ("TDI", "in"), "95": ("TDO", "out")}
 PLUG = {"1": F, "2": "TDO", "3": "TDI", "4": NC, "5": NC, "6": "TMS", "7": "GND", "8": "TCK"}
 PROGRAMMING = {"TMS", "TCK", "TDI", "TDO", "SCL", "SDA", "SN", "CSSPIN", "DONE", "INITN"}
-LEAK_F, LEAK_M = 10e-6, 1e-6   # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]; the microcontroller's [A, more than its sheet's 150 nA]
+LEAK_F = 10e-6                 # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]
+LEAK_M = {"BTN_PRIME": 4.5e-6}   # A: PD3 is of type FT_d [V, DS12231 tables 12 and 51]; the others at most 150 nA, taken as 1 uA
 VIH_M = .7 * 3.4               # V: the microcontroller's high, with its own 3.3 V at the top
 LATER = {"REQ": "7", "FOURTH": "7", "BTN_PRIME": "8", "BTN_PURGE": "8", "BTN_PURGE_LATCH": "8", "BTN_CLEAR": "8", "FLOAT": "9", "TEMP": "9"}  # pull-ups and divider there
 
@@ -52,7 +53,8 @@ def expected():
 
 # Drawn ahead of the pin plans; their author enters it. As soon as a plan says it, the line here must go.
 AHEAD = {("STM32G081RBT6", "21"): {"signal": "V5P_SENSE", "direction": "in", "function": "ADC", "outside": "divider"}} | {
-    ("LCMXO2-1200HC", n): {"outside": f"{k} kohm pull-up to the FPGA's 3.3 V; 10 kohm in series"} for n, k in (("74", 2), ("75", 2), ("78", 2), ("98", 1), ("99", 1))}
+    ("LCMXO2-1200HC", n): {"outside": f"{k} kohm pull-up to the FPGA's 3.3 V; 10 kohm in series"} for n, k in (("74", 1), ("75", 1), ("78", 1), ("98", 1), ("99", 1))} | {
+    ("STM32G081RBT6", n): {"outside": "1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series"} for n in ("3", "53", "54")}
 
 
 def plans(ahead=True):
@@ -152,19 +154,26 @@ def faults(parts, all_parts, drawn):
     return out
 
 
+def clock(parts, net):
+    """MHz of the oscillator on a net, from its order number: ECS-2520MV-250 is 25.0."""
+    return next(f"{int(k[-3:]) / 10:.1f}" for k, v, p in parts.values() if k.startswith("ECS-2520MV") and net in p.values())
+
+
 def files(parts):
     """Both pin files. Which pin, from the netlist; which way and which function, from the plans."""
     plan, f, m = plans(), chip(parts, "LCMXO2-1200HC"), chip(parts, "STM32G081RBT6")
     lpf = ["# Pins of the fast pump's FPGA, LCMXO2-1200HC-4TG100C. Written by gen/check_chips.py from the schematic; don't edit.",
            "SYSCONFIG JTAG_PORT=ENABLE SDM_PORT=PROGRAMN SLAVE_SPI_PORT=DISABLE MASTER_SPI_PORT=DISABLE I2C_PORT=DISABLE ;",
            "# Inputs have no pull inside. At a permission that isn't a matter of taste: a pull-down of up to 305 uA behind 33 kohm would hold it low for ever,",
-           "# a pull-up could make it read yes. Clamps and the large hysteresis: specification, 3.1.1."]
+           "# a pull-up could make it read yes. Clamps and the large hysteresis: specification, 3.1.1.",
+           "# NOT PROVEN: the names CLAMP=ON and HYSTERESIS=LARGE. Lattice's guide to the I/O pins wasn't read. A wrong name may fall back to the pull-down",
+           "# without an error, so compare the software's pin report with this file at every build: pull, clamp, hysteresis, SDM_PORT, every port name."]
     for n, net in sorted(f.items(), key=lambda x: int(x[0])):
         r = plan["LCMXO2-1200HC"][n]
         s = net.removesuffix("_F")
         if r["direction"] in ("in", "out") and s != "FPGA_RESTART":
             attr = "IO_TYPE=LVCMOS33" + (" PULLMODE=NONE" + (" CLAMP=ON HYSTERESIS=LARGE" if "clamp on" in r["outside"] else "") if r["direction"] == "in" else "")
-            lpf += [f'LOCATE COMP "{s}" SITE "{n}" ;', f'IOBUF PORT "{s}" {attr} ;']
+            lpf += [f'LOCATE COMP "{s}" SITE "{n}" ;', f'IOBUF PORT "{s}" {attr} ;'] + ([f'FREQUENCY PORT "{s}" {clock(parts, net)} MHZ ;'] if s == "CLOCK" else [])
     h = ["/* Pins of the fast pump's microcontroller, STM32G081RBT6. Written by gen/check_chips.py from the schematic; don't edit.",
          "   X(signal, port, pin, direction, function) */", "#ifndef WLX_PINS_H", "#define WLX_PINS_H", "#define WLX_PINS(X) \\"]
     rows = []
@@ -190,7 +199,7 @@ def shared(all_parts):
         if None in (f, m):
             continue   # the list of parts reports it
         far = lambda ohms, low: low + (3.1 - low) * ohms / (ohms + up)  # noqa: E731
-        out[s] = far(f, 0) - LEAK_M * m, far(m, 0) - LEAK_F * f, .5 + LEAK_F * f * 1.02, .7 * f * 1.02 * 10e-12 * 1e9
+        out[s] = far(f, 0) - LEAK_M.get(s, 1e-6) * m, far(m, 0) - LEAK_F * f, .5 + LEAK_F * f * 1.02, .7 * f * 1.02 * 10e-12 * 1e9
     return out
 
 
@@ -245,11 +254,12 @@ def selftest(parts, all_parts, drawn):
         hit = any(want in g for g in faults(p, a, drawn))
         print(f"  {'found ' if hit else 'MISSED'} {name}")
         missed += [] if hit else [name]
-    p = parts | pins(m, p2="REQ_M", p3="REQ_M")
-    hit = any("pins.h" in g for g in file_faults(p))
-    print(f"  {'found ' if hit else 'MISSED'} pin file older than the drawing")
-    missed += [] if hit else ["pin file"]
-    print(f"{len(cases) + 1 - len(missed)} of {len(cases) + 1} planted faults found")
+    y = find("ECS-2520MV-250")
+    for name, p, want in (("pin file older than the drawing", parts | pins(m, p2="REQ_M", p3="REQ_M"), "pins.h"), ("another clock at the FPGA", parts | {y: ["ECS-2520MV-080", *parts[y][1:]]}, "fpga.lpf")):
+        hit = any(want in g for g in file_faults(p))
+        print(f"  {'found ' if hit else 'MISSED'} {name}")
+        missed += [] if hit else [name]
+    print(f"{len(cases) + 2 - len(missed)} of {len(cases) + 2} planted faults found")
     return missed
 
 

@@ -17,9 +17,9 @@ G={
 'both must agree':([(S14,1,1.8,'AND gates'),(S23,1,1.2,'gate of the supply switch'),(R,10,.7),(C6,1,.9),(TP,4,5)],[(2,51,28,71)]),
 'FPGA':([('Package_QFP/TQFP-100_14x14mm_P0.5mm',1,1.6,'FPGA'),('Oscillator/Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm',1,1),('Package_SO/SSOP-20_5.3x7.2mm_P0.65mm',1,2,'buffer 5 V to 3.3 V'),(H(8),1,9,'programming'),(C6,16,.9),(C,6,1.4),(R,30,.7),(S23,2,1.2),(TP,7,5)],[(74,51,106,96),(108,80,140,96)]),
 'microcontroller':([('Oscillator/Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm',1,1,'its own clock'),('Package_QFP/LQFP-64_10x10mm_P0.5mm',1,1.6,'microcontroller'),(S,1,1.8,'FRAM'),('Package_SO/SSOP-20_5.3x7.2mm_P0.65mm',1,2,'buffer 5 V to 3.3 V'),(S14,1,1.8,'encoder filter'),(H(5),1,9,'debug'),(C6,9,.9),(C,8,1.4),(R,26,.7),(S23,1,1.2),(TP,5,5)],[(142,80,173,107.5),(108,98,140,107),(30,51,72,89)]),
-'sound':([(S235,1,1.5,'op-amp TLV9001'),(S23,1,1.2),('Resistor_SMD/R_1210_3225Metric',1,.8),(R,8,.7),(C,5,1.4),('WF/JST_XH_B5B-XH-A_1x05_Drill1.0mm',1,7,'knob and sounder')],[(108,115.5,173,127.5)]),
-'panel':([('WF/JST_XH_B4B-XH-A_1x04_Drill1.0mm',2,10,'buttons'),('WF/JST_XH_B3B-XH-A_1x03_Drill1.0mm',1,10,'power'),('WF/Encoder_5W_Keyed_Drill0.8mm',1,7,'encoder'),('WF/JST_XH_B2B-XH-A_1x02_Drill1.05mm',2,7,'float, CLEAR'),('WF/JST_PHD_B8B-PHDSS_2x04_Drill0.8mm',1,9,'temperature sensor'),('WF/JST_VH_B4P-VH_1x04_Drill1.75mm',1,10,'motor'),(S23,7,1.2,'ESD'),(R,22,.7),(C,14,1.4),(TP,3,5)],[(2,90,72,122)]),
-'fiber':([(H(2),1,9,'link of the fourth receiver'),(R,16,.7),(C,10,1.4),(S23,3,1.2),(Z,3,1.4),(TP,3,5)],[(74,108.5,173,114.5),(77,115,104,137)]),
+'sound':([(S235,1,1.5,'op-amp TLV9001'),(S23,2,1.2),('Resistor_SMD/R_1210_3225Metric',1,.8),(R,4,.7),(C,2,1.4)],[(108,115.5,173,127.5)]),
+'panel':([('WF/JST_XH_B4B-XH-A_1x04_Drill1.0mm',2,10,'buttons'),('WF/JST_XH_B3B-XH-A_1x03_Drill1.0mm',2,10,'power, PURGE that stays in'),('WF/Encoder_5W_Keyed_Drill0.8mm',1,7,'encoder'),('WF/JST_XH_B2B-XH-A_1x02_Drill1.05mm',1,7,'float'),('WF/JST_PHD_B8B-PHDSS_2x04_Drill0.8mm',1,9,'temperature sensor'),('WF/JST_VH_B4P-VH_1x04_Drill1.75mm',1,10,'motor'),(S23,11,1.2,'ESD, line transistors'),(S235,1,1.5,'limiter of the encoder supply'),(R,18,.7),(C,7,1.4)],[(2,90,72,122)]),
+'fiber':([(H(2),1,9,'link of the fourth receiver'),(R25,2,.8,'transmitters, 43 ohm'),(R,6,.7),(C,6,1.4),(S23,4,1.2),(TP,4,5)],[(74,108.5,173,114.5),(77,115,104,137)]),
 }
 def load(n):
     l,f=n.split('/');b=pcbnew.FootprintLoad(WL if l=='WL' else {'WF':WF}.get(l,FP+l+'.pretty'),f)
@@ -30,6 +30,7 @@ def court(fp):
     if p.OutlineCount()==0:p=fp.GetCourtyard(pcbnew.B_CrtYd)
     bb=p.BBox() if p.OutlineCount() else fp.GetBoundingBox(False)
     return [x/1e6 for x in (bb.GetLeft(),bb.GetTop(),bb.GetRight(),bb.GetBottom())]
+HOT=3.   # mm between a sense resistor and a high-side bridge transistor or the damping resistor (review 11)
 def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
     bd=pcbnew.BOARD();n=0;pl=[];miss=[];A={}
     P=[(0,0),(175,0),(175,138),(75.5,138),(75.5,130),(60.5,130),(60.5,138),(0,138)]
@@ -48,9 +49,12 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
         fp=pcbnew.FootprintLoad(FP+'OptoDevice.pretty','Broadcom_HFBR-x41xTZ_ST_Thread') if False else None
         fp=load(HF);n+=1;fp.SetReference(f'X{n}');fp.SetValue(t);bd.Add(fp);fp.SetOrientationDegrees(270);fp.SetPosition(V(F(x),F(132.7)));pl.append(('port',HF,court(fp),13,t,len(fp.Pads())))
     for x,y in((5,12),(170,12.5),(5,133),(170,133.2),(54,133),(106,49.5-.2)):put('MountingHole/MountingHole_3.2mm_M3',x,y,0,3,'hole','M3')
+    put('WF/JST_XH_B5B-XH-A_1x05_Drill1.0mm',168.8,117,90,7,'sound','knob and sounder')   # far from the buttons' plugs
     fixed=[p[2] for p in pl]
     for g,(items,regs) in G.items():
         L=[];fixed=[p[2] for p in pl]
+        warm=[p[2] for p in pl if p[4]=='sense'];hot=lambda f,m:f==T2 or 'damping' in m
+        near=lambda a,f,m:hot(f,m) and [(r[0]-HOT+gap,r[1]-HOT+gap,r[2]+HOT-gap,r[3]+HOT-gap) for r in warm] or []
         for it in items:
             fpn,k,h=it[:3];note=it[3] if len(it)>3 else ''
             c=court(load(fpn));w,t=c[2]-c[0],c[3]-c[1]
@@ -67,7 +71,7 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
                     if hh and t>hh or y+t>y1: i+=1;continue
                     xx=x
                     while xx+w<=x1:
-                        q=[r for r in fixed if xx<r[2]+gap and r[0]-gap<xx+w and y<r[3]+gap and r[1]-gap<y+t]
+                        q=[r for r in fixed+near(0,f,m) if xx<r[2]+gap and r[0]-gap<xx+w and y<r[3]+gap and r[1]-gap<y+t]
                         if not q:break
                         xx=max(r[2] for r in q)+gap+.01
                     if xx+w>x1:i+=1;continue
@@ -77,7 +81,7 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
                         j=next((j for j,q in enumerate(L) if q[1]<=w+.01 and yy+q[2]<=y+hh+.01),None)
                         if j is None:break
                         f2,w2,t2,h2,m2,r2=L.pop(j);c2=(xx,yy,xx+w2,yy+t2)
-                        if any(c2[0]<r[2]+gap and r[0]-gap<c2[2] and c2[1]<r[3]+gap and r[1]-gap<c2[3] for r in fixed):L.append((f2,w2,t2,h2,m2,r2));break
+                        if any(c2[0]<r[2]+gap and r[0]-gap<c2[2] and c2[1]<r[3]+gap and r[1]-gap<c2[3] for r in fixed+near(0,f2,m2)):L.append((f2,w2,t2,h2,m2,r2));break
                         put(f2,xx+w2/2,yy+t2/2,r2,h2,g,m2);yy+=t2+gap
                     x=xx+w+gap
                 if not took:break
@@ -97,6 +101,13 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
     away=lambda a,b:max(a[0]-b[2],b[0]-a[2],a[1]-b[3],b[1]-a[3])
     for f,c in thru:
         if any(k in f for k in('Fuse','PinH','Terminal','JST','CP_','HFBR')) and min(away(c,q) for q in sense)<10:bad.append(('plastic near a sense resistor',f))
+    for _,f,c,_,m,_ in pl:
+        if f==T2 and c[1]>10 or 'damping' in m:
+            if min(away(c,q) for q in sense)<HOT-.01:bad.append(('hot part near a sense resistor',f,[round(v,1) for v in c]))
+    print('nearest hot part to a sense resistor, mm:',round(min(away(c,q) for _,f,c,_,m,_ in pl if f==T2 or 'damping' in m for q in sense),1))
+    talk=[c for g,f,c,_,_,_ in pl if g=='sound' and 'JST' in f];push=[c for g,f,c,_,m,_ in pl if g=='panel' and any(k in m for k in('buttons','PURGE'))]
+    d=min(max(away(a,b),0) for a in talk for b in push);print('speaker plug to the nearest button plug, mm:',round(d,1))
+    if d<80:bad.append(('speaker plug near a button plug',d))
     own=[0]*len(sense);mid=[((c[0]+c[2])/2,(c[1]+c[3])/2) for c in sense]
     for i in range(175):
         for j in range(138):

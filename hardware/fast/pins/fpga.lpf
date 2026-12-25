@@ -2,6 +2,8 @@
 SYSCONFIG JTAG_PORT=ENABLE SDM_PORT=PROGRAMN SLAVE_SPI_PORT=DISABLE MASTER_SPI_PORT=DISABLE I2C_PORT=DISABLE ;
 # Inputs have no pull inside. At a permission that isn't a matter of taste: a pull-down of up to 305 uA behind 33 kohm would hold it low for ever,
 # a pull-up could make it read yes. Clamps and the large hysteresis: specification, 3.1.1.
+# NOT PROVEN: the names CLAMP=ON and HYSTERESIS=LARGE. Lattice's guide to the I/O pins wasn't read. A wrong name may fall back to the pull-down
+# without an error, so compare the software's pin report with this file at every build: pull, clamp, hysteresis, SDM_PORT, every port name.
 LOCATE COMP "HEARTBEAT" SITE "1" ;
 IOBUF PORT "HEARTBEAT" IO_TYPE=LVCMOS33 ;
 LOCATE COMP "READY" SITE "2" ;
@@ -46,6 +48,7 @@ LOCATE COMP "BTN_PURGE_LATCH" SITE "78" ;
 IOBUF PORT "BTN_PURGE_LATCH" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
 LOCATE COMP "CLOCK" SITE "88" ;
 IOBUF PORT "CLOCK" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
+FREQUENCY PORT "CLOCK" 25.0 MHZ ;
 LOCATE COMP "FOURTH" SITE "98" ;
 IOBUF PORT "FOURTH" IO_TYPE=LVCMOS33 PULLMODE=NONE ;
 LOCATE COMP "REQ" SITE "99" ;
