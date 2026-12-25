@@ -1,0 +1,395 @@
+"""Sheets 1 and 2 simulated from KiCad's own netlist, with ngspice.
+
+    python3 hardware/fast/sim/power.py            all cases, about a minute on an idle machine
+    python3 hardware/fast/sim/power.py on fall    only these
+    python3 hardware/fast/sim/power.py plant      one planted fault for each closing test: each must fail
+
+The drawing is exported with kicad-cli and every part of it becomes a line of the circuit; what isn't on the sheets (packs, leads,
+button, the transistor of sheet 4, the loads) is added per case. All models are our own fits to the makers' sheets, not the makers' models:
+  SQM120P04-04L  sheet 67047: 8 A at 3.0 V gate, 120 A at 4 V, 3.4 mohm at 10 V, Crss 1.0-8 nF; thermal steps of its page 6
+  LTC4414        4414fc: 20 mV forward and reverse, gate clamp 8.5 V, sinks 190 uA, off in about 15 us at 15 nF
+  regulators     reference, current limit and dropout as in the sheets; no loop dynamics, no thermal limit
+Assumed: pack 60 mohm, lead with fuse 15 mohm and 1 uH. Ceramic capacitors at 80 % of their value.
+"""
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+KICAD = HERE.parent / "kicad"
+sys.path.insert(0, str(HERE.parents[1] / "gen"))
+from check_juicer_netlist import parse_netlist  # noqa: E402
+
+VTH = 0.0  # shift of the threshold; the sheet allows +-0.5 V
+
+MODELS = """
+.param vth=0
+.subckt SQM D G S
+M1 D G S MSQ
+.model MSQ VDMOS pchan (vto={-2.55-vth} kp=110 rd=1.7m rs=0.5m rg=2.5 cgs=9.9n cgdmax=8n cgdmin=0.9n a=0.35 is=1e-11 n=1 rb=2m cjo=1n)
+.ends
+.subckt LTC4414 VIN SENSE GATE
+Bm m 0 V=max(V(VIN),V(SENSE))
+Rm m 0 1g
+Bku ku 0 V=0.5*(1+tanh((V(m)-2.8)/0.05))
+Brev rev 0 V=0.5*(1+tanh((V(SENSE)-V(VIN)-0.02)/1m))
+Bfe fe 0 V=max(-0.05,min(1,(V(VIN)-V(SENSE)-0.02)/3m))
+Bks ks 0 V=0.5*(1+tanh((V(GATE)-max(V(m)-8.5,0)-0.05)/0.05))
+Bkp kp 0 V=0.5*(1+tanh((V(m)-V(GATE)-0.35)/0.05))
+Bg GATE 0 I=V(ku)*((1-V(rev))*190u*V(fe)*(V(fe)>0 ? V(ks) : V(kp)) - V(rev)*8m*V(kp))
+Rg GATE 0 1g
+Iq VIN 0 20u
+.ends
+.subckt LDO IN OUT FB params: vref=1.21 ilim=2 rdrop=0.2 vmin=1.9 body=0
+Bp IN OUT I=0.5*(1+tanh((V(IN)-{vmin})/0.05))*max(0,min(min({ilim},(V(IN)-V(OUT))/{rdrop}),200*({vref}-V(FB))))
+Rb IN x {body>0 ? 1m : 1g}
+Db OUT x DBODY
+.ends
+.model DBODY D(is=1e-12 rs=0.5)
+.model BAT54 D(is=2e-7 n=1.1 rs=4 bv=30 ibv=10u cjo=8p)
+.model MMSZ D(is=1e-12 rs=2 bv=12 ibv=100u)
+.model SMCJ D(is=1e-9 rs=10m bv=23 ibv=1m)
+.model SW1 SW(vt=0.5 vh=0.1 ron=3.5 roff=1g)
+.model PULL SW(vt=0.5 vh=0.1 ron=1m roff=100meg)
+"""
+C_ESR = {"C_2200u_35V": (2200e-6, 13e-3), "C_470u_35V": (470e-6, 28e-3)}
+
+
+def number(v):
+    m = re.match(r"([\d.]+)([kun]?)", v)
+    return float(m[1]) * {"k": 1e3, "u": 1e-6, "n": 1e-9, "": 1}[m[2]]
+
+
+def netlist():
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "fast.net"
+        subprocess.run(["kicad-cli", "sch", "export", "netlist", "-o", f, KICAD / "fast.kicad_sch"], check=True, capture_output=True)
+        n = parse_netlist(f)
+    parts = {}
+    for (ref, pin), net in n.pin_nets().items():
+        if "unconnected" not in net and re.match(r"[A-Z]+[12]\d\d$", ref):   # sheets 1 and 2 only
+            parts.setdefault(ref, [n._lib[ref].split(":")[1], n.value_of(ref), {}])[2][pin] = re.sub(r"\W", "", net).lower() if net != "GND" else "0"
+    return parts
+
+
+def circuit(parts, scale={}):
+    """Every part of the drawing as a line for ngspice. A part without a rule stops the run."""
+    out = []
+    for ref, (kind, value, p) in sorted(parts.items()):
+        k = scale.get(ref, 1)
+        if ref[0] == "R":
+            out.append(f"{ref} {p['1']} {p['2']} {number(value) * k}")
+        elif kind in C_ESR:
+            c, r = C_ESR[kind]
+            out += [f"{ref} {p['1']} {ref}x {c * k}", f"Resr{ref} {ref}x {p['2']} {r}"]
+        elif ref[0] == "C":
+            out += [f"{ref} {p['1']} {ref}x {number(value) * 0.8 * k}", f"Resr{ref} {ref}x {p['2']} 5m"]
+        elif kind == "SQM120P04-04L":
+            out += [f"V{ref} {p['3']} {ref}s 0", f"X{ref} {p['2']} {p['1']} {ref}s SQM"]
+        elif kind == "LTC4414":
+            out.append(f"X{ref} {p['7']} {p['6']} {p['8']} LTC4414")
+        elif kind in ("BAT54", "MMSZ5242B", "SMCJ20A"):
+            a, c = (p["1"], p["3"]) if kind == "BAT54" else (p["2"], p["1"])
+            out.append(f"{ref} {a} {c} {dict(BAT54='BAT54', MMSZ5242B='MMSZ', SMCJ20A='SMCJ')[kind]}")
+        elif kind == "TPS7A4501":
+            out.append(f"X{ref} {p['2']} {p['4']} {p['5']} LDO\nIadj{ref} {p['5']} 0 3u")
+        elif kind == "TPS7A4533":
+            out.append(f"X{ref} {p['2']} {p['4']} {p['5']} LDO params: vref=3.3")
+        elif kind == "TPS7A4901":
+            out.append(f"X{ref} {p['8']} {p['1']} {p['2']} LDO params: vref=1.188 ilim=0.309 rdrop=2.2 vmin=2.8 body=1")
+        elif kind == "INA180A2":
+            out.append(f"B{ref} {p['1']} 0 V=max(0,min(V({p['5']}),50*(V({p['3']})-V({p['4']}))))")
+        elif kind not in ("OSTTC022162", "TestPoint_5000"):
+            raise SystemExit(f"{ref}: no model for {kind}")
+    return "\n".join(out)
+
+
+LOADS = {"5v": (0.14, 4), "3v3_fpga": (0.045, 2.5), "3v3_mcu": (0.03, 2.5), "9v": (0.004, 4)}
+
+
+def pack(p, volts, extra=""):
+    """Pack behind 60 mohm, 15 mohm and 1 uH. `volts`: a number or a PWL. Pulled when V(pull_p) is 0."""
+    return (f"Vp{p} b{p} 0 {volts}\nRp{p} b{p} c{p} 75m\nSp{p} c{p} l{p} on{p} 0 PULL\nLp{p} l{p} pack_{p} 1u\n"
+            f"Rlp{p} l{p} pack_{p} 5\n{extra or f'Von{p} on{p} 0 1'}")
+
+
+def run(parts, bench, stop, step, signals, scale={}, vth=0.0, ics="", loads=LOADS):
+    deck = ["sheets 1 and 2", MODELS.replace("vth=0", f"vth={vth}", 1), circuit(parts, scale), bench]
+    for i, (n, (a, v)) in enumerate(loads.items()):
+        deck.append(f"Bl{i} {n} 0 I={a}*max(0,min(1,V({n})/{v}))")
+    deck.append("Rrun runx 0 1k")
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d)
+        deck += [ics, ".options reltol=2e-3 abstol=1e-9 vntol=1e-5 method=gear gmin=1e-11", ".control", f"tran {step} {stop} 0 {step} uic", "set wr_singlescale",
+                 f"wrdata {f}/out.data {' '.join(signals)}", ".endc", ".end"]
+        (f / "x.cir").write_text("\n".join(deck))
+        r = subprocess.run(["ngspice", "-b", f / "x.cir"], capture_output=True, text=True, timeout=300)
+        if not (f / "out.data").exists():
+            raise SystemExit("ngspice: " + (r.stdout + r.stderr)[-1800:])
+        a = np.loadtxt(f / "out.data")
+    if a[-1, 0] < 0.98 * stop:
+        raise SystemExit(f"ngspice stopped at {a[-1, 0]:.4g} s of {stop}")
+    return a[:, 0], dict(zip(signals, a[:, 1:].T))
+
+
+ZTH = [(0.20, 0.8e-3), (0.20, 4e-3), (0.30, 0.1), (1.4, 1.0)]  # K/W, s: page 6 (case), page 5 (board) of 67047
+
+
+def warming(t, p):
+    """Largest rise of the junction in K for the power p(t)."""
+    total = np.zeros_like(t)
+    for r, tau in ZTH:
+        x = np.zeros_like(t)
+        for i in range(1, len(t)):
+            h = t[i] - t[i - 1]
+            k = np.exp(-h / tau)
+            x[i] = x[i - 1] * k + r * (p[i] + p[i - 1]) / 2 * (1 - k)
+        total += x
+    return total.max()
+
+
+def when(t, x, level, up=True, after=0.0):
+    hit = np.nonzero((t >= after) & ((x >= level) if up else (x <= level)))[0]
+    return t[hit[0]] if len(hit) else float("nan")
+
+
+RESULTS = []
+
+
+def check(name, value, limit, ok, unit=""):
+    RESULTS.append(bool(ok))
+    print(f"  {'ok  ' if ok else 'FAIL'} {name}: {value:.3g} {unit} ({limit})")
+
+
+BUTTON = "Sb pwr_btn 0 btn 0 SW1\nVb btn 0 {}"
+PERM = "Ss sw_gate 0 perm 0 SW1\nVs perm 0 {}"
+QMAIN = ["V(vpacks)", "V(vbus)", "I(VQ103)", "V(gate_main)"]
+
+
+def power(s, a, b, i):
+    return np.maximum(0, (s[a] - s[b]) * s[i])
+
+
+def case_on(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5), (10.5, .5))):
+    print("Main switch on, into the empty 2200 uF")
+    for v, vth in corners:
+        t, s = run(parts, pack("a", v) + "\n" + BUTTON.format("PWL(0 0 10m 0 10.01m 1)") + "\n" + PERM.format("0"), .4, "50u",
+                   QMAIN + ["V(5v)", "V(3v3_mcu)", "V(9v)", "V(gate_sw)", "V(vmot)"], scale, vth)
+        p = power(s, "V(vpacks)", "V(vbus)", "I(VQ103)")
+        up = when(t, s["V(vbus)"], .95 * v) - .01
+        i, dt = s["I(VQ103)"].max(), warming(t, p)
+        slope = (when(t, s["V(3v3_mcu)"], 3) - when(t, s["V(3v3_mcu)"], .3)) / 2.7 * 1e6
+        check(f"{v} V, threshold {vth:+.1f} V: largest current", i, "at most 8 A, the pack's rating", i < 8, "A")
+        check("   junction warms by", dt, f"at most 40 K; {np.trapezoid(p, t):.2f} J, peak {p.max():.0f} W; full after {up * 1e3:.0f} ms", dt < 40, "K")
+        check("   3.3 V rises in", slope, "at least 30 us per volt, FRAM", slope > 30, "us/V")
+        check("   motor rail without permission", s["V(vmot)"].max(), "below 1 V", s["V(vmot)"].max() < 1, "V")
+
+
+def case_off(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5))):
+    print("Main switch off under 8 A, the load goes on")
+    for v, vth in corners:
+        t, s = run(parts, pack("a", v + .6) + "\n" + BUTTON.format("PWL(0 1 .15 1 .15001 0)") + "\n" + PERM.format("PWL(0 0 50m 0 50.01m 1)")
+                   + "\nBload vmot 0 I=(time>0.08)*8*max(0,min(1,V(vmot)/2))", .25, "20u", QMAIN + ["V(vmot)"], scale, vth)
+        p = power(s, "V(vpacks)", "V(vbus)", "I(VQ103)") * (t > .15)
+        off = max(t[(s["I(VQ103)"] > .08) & (t > .15)]) - .15
+        dt = warming(t, p)
+        check(f"{v} V, threshold {vth:+.1f} V: off after", off * 1e3, "at most 50 ms", off < .05, "ms")
+        check("   junction warms by", dt, f"at most 40 K; {np.trapezoid(p, t):.2f} J, peak {p.max():.0f} W", dt < 40, "K")
+
+
+def case_rail(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (10.5, .5))):
+    print("Motor rail after the permission, and the supply switch off under 8 A")
+    for v, vth in corners:
+        t, s = run(parts, pack("a", v + .6) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 0 .1 0 .10001 1 .14 1 .14001 0)")
+                   + "\nBload vmot 0 I=(time>0.12)*8*max(0,min(1,V(vmot)/2))", .2, "20u",
+                   ["V(vbus)", "V(vmot_sw)", "V(vmot)", "I(VQ104)", "V(gate_sw)", "V(3v3_mcu)"], scale, vth)
+        bus = s["V(vbus)"][t < .1][-1]
+        up = when(t, s["V(vmot)"], .95 * bus, after=.1) - .1
+        p = power(s, "V(vbus)", "V(vmot_sw)", "I(VQ104)")
+        on, off = p * (t < .12), p * (t > .14)
+        ron = np.interp(.11, t, s["V(vbus)"] - s["V(gate_sw)"])
+        check(f"{v} V, threshold {vth:+.1f} V: rail at 95 % after", up * 1e3, "within 10 ms", up < .01, "ms")
+        check("   largest current", s["I(VQ104)"][t < .119].max(), "at most 8 A", s["I(VQ104)"][t < .119].max() < 8, "A")
+        check("   gate 10 ms after the permission", ron, "above 4.5 V, where the sheet gives the resistance", ron > 4.5, "V")
+        check("   junction warms by, on / off", max(warming(t, on), warming(t, off)), f"at most 40 K; {np.trapezoid(on, t):.2f} / {np.trapezoid(off, t):.2f} J",
+              max(warming(t, on), warming(t, off)) < 40, "K")
+
+
+def case_fall(parts, scale={}, only=None):
+    print("Rail fall, supply switch opened at 0.1 s, time from full to half")
+    c = next(r for r, (k, *_ ) in parts.items() if k == "C_470u_35V")
+    for name, v, tol, leak, lo, hi in (("healthy", 16.8, 1, "0", 118, 391), ("healthy, capacitor -20 %", 16.8, .8, "0", 118, 391),
+                                       ("healthy, capacitor +20 %", 16.8, 1.2, "0", 118, 391), ("healthy, 10.5 V", 10.5, 1, "0", 118, 391),
+                                       ("leak 0.1 A, capacitor +20 %", 14.4, 1.2, "0.1", 0, 60), ("leak 0.1 A, capacitor +20 %", 16.8, 1.2, "0.1", 0, 60)):
+        if only and name != only:
+            continue
+        t, s = run(parts, pack("a", v) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 1 .1 1 .10001 0)")
+                   + f"\nBleak vmot 0 I={leak}*max(0,min(1,V(vmot)/0.5))", .6, "100u", ["V(vmot)"], scale | {c: tol * scale.get(c, 1)})
+        full = np.interp(.1, t, s["V(vmot)"])
+        half = (when(t, s["V(vmot)"], full / 2, False, .1) - .1) * 1e3
+        check(f"{name}, {v} V", half, f"{lo}-{hi} ms", lo <= half <= hi, "ms")
+
+
+def case_packs(parts, scale={}):
+    print("Pack A pulled at 0.12 s, B takes over; A back at 0.16 s")
+    for va, vb, load in ((16.8, 12.6, 8), (14.4, 14.4, 8), (12.6, 16.8, 8), (16.8, 10.5, .5)):
+        t, s = run(parts, pack("a", va, "Vona ona 0 PWL(0 1 .12 1 .1200001 0 .16 0 .1600001 1)") + "\n" + pack("b", vb) + "\n" + BUTTON.format("1") + "\n"
+                   + PERM.format("PWL(0 0 60m 0 60.01m 1)") + f"\nBload vmot 0 I=(time>0.1)*{load}*max(0,min(1,V(vmot)/2))", .2, "10u",
+                   ["V(vbus)", "V(5v)", "V(3v3_mcu)", "V(3v3_fpga)", "V(9v)", "V(vpacks)", "V(pack_a)", "I(VQ101)", "I(VQ102)", "V(pack_b)", "I(VQ103)"], scale)
+        w = t > .1
+        lo = {k: s[k][w].min() for k in s}
+        check(f"A {va} V, B {vb} V, {load} A: lowest 2200 uF", lo["V(vbus)"], f"above 7.5 V; surge when A comes back {np.abs(s['I(VQ103)'][t > .16]).max():.0f} A", lo["V(vbus)"] > 7.5, "V")
+        ok = lo["V(3v3_mcu)"] > 3.1 and lo["V(3v3_fpga)"] > 3.1 and lo["V(5v)"] > 4.7
+        check("   lowest 3.3 V", min(lo["V(3v3_mcu)"], lo["V(3v3_fpga)"]), f"above 3.1 V; lowest 5 V {lo['V(5v)']:.2f}, above 4.7; lowest 9 V {lo['V(9v)']:.2f}", ok, "V")
+        low, high = min(s["V(pack_a)"].min(), s["V(pack_b)"].min()), max(s["V(pack_a)"].max(), s["V(vpacks)"].max())
+        check("   LTC4414 input", low, f"-14 to 40 V; highest {high:.1f}", low > -14 and high < 36, "V")
+
+
+def case_plug(parts, scale={}):
+    print("Pack snapped on: button off, and button already on; then the only pack taken off and put back")
+    t, s = run(parts, pack("a", 16.8, "Vona ona 0 PWL(0 0 1m 0 1.0001m 1)") + "\n" + BUTTON.format("0") + "\n" + PERM.format("0"), .02, "1u", QMAIN + ["V(pack_a)"], scale)
+    check("button off: highest voltage behind the LTC4414", s["V(vpacks)"].max(), "below 36 V", s["V(vpacks)"].max() < 36, "V")
+    check("   2200 uF charged by it", s["V(vbus)"].max(), "below 1 V", s["V(vbus)"].max() < 1, "V")
+    t, s = run(parts, pack("a", 16.8, "Vona ona 0 PWL(0 0 1m 0 1.0001m 1)") + "\n" + BUTTON.format("1") + "\n" + PERM.format("0"), .3, "20u", QMAIN, scale)
+    i = s["I(VQ103)"].max()
+    check("button on: largest current", i, "at most 8 A", i < 8, "A")
+    for gap in (.05, .1, .15, .2, .3, .5, 2):
+        t, s = run(parts, pack("a", 16.8, f"Vona ona 0 PWL(0 1 .3 1 .3000001 0 {.3 + gap} 0 {.3000001 + gap} 1)") + "\n" + BUTTON.format("1") + "\n" + PERM.format("0"),
+                   .45 + gap, "20u", QMAIN + ["V(3v3_mcu)"], scale)
+        k = t > .3 + gap
+        i = s["I(VQ103)"][k].max()
+        tj = warming(t[k], power(s, "V(vpacks)", "V(vbus)", "I(VQ103)")[k])
+        m = s["V(3v3_mcu)"]
+        rise = "" if m[~k][-1] > 3 or m[-1] < 3 else f", then 3.3 V rises in {(when(t, m, 3, after=.3 + gap) - .3 - gap) / (3 - m[~k][-1]) * 1e6:.0f} us/V"
+        print(f"  note only pack off for {gap} s, button on: 2200 uF had fallen to {s['V(vbus)'][~k][-1]:.1f} V, 3.3 V to {m[~k][-1]:.2f} V{rise}; "
+              f"surge {i:.0f} A (single pulse limit of the transistor 330 A), junction +{tj:.0f} K")
+
+
+def case_short(parts, scale={}):
+    print("Pack A shorted while it feeds, pack B at 12.6 V")
+    for where, l, r in (("at the plate, behind the lead", "1u", "20m"), ("on the board, at the terminal", "20n", "5m")):
+        t, s = run(parts, f"Vpa ba 0 16.8\nRpa ba la 75m\nLpa la pack_a 1u\nLsh pack_a sh {l}\nRlsh pack_a sh 5\nSsh sh 0 shx 0 SHORT\n"
+                   f".model SHORT SW(vt=0.5 vh=0.1 ron={r} roff=1meg)\nVshx shx 0 PWL(0 0 .12 0 .1200001 1)\n"
+                   + pack("b", 12.6) + "\n" + BUTTON.format("1") + "\n" + PERM.format("0"), .125, "2u",
+                   ["V(pack_a)", "V(vpacks)", "I(VQ101)", "V(3v3_mcu)", "V(vbus)"], scale)
+        k = t > .119
+        lo, i = s["V(pack_a)"][k].min(), s["I(VQ101)"][k].max()
+        check(f"{where}: lowest at the LTC4414's input", lo, "above -14 V", lo > -14, "V")
+        back = np.trapezoid((s["I(VQ101)"][k] > 10) * 1e6, t[k])
+        check("   current back through A's transistor", i, f"below 330 A, single pulse; above 10 A for {back:.0f} us", i < 330, "A")
+        p = np.maximum(0, (s["V(vpacks)"] - s["V(pack_a)"]) * s["I(VQ101)"])[k]
+        check("   its junction warms by", warming(t[k], p), "at most 40 K", warming(t[k], p) < 40, "K")
+        check("   lowest 3.3 V", s["V(3v3_mcu)"][k].min(), f"above 3.1 V; 2200 uF {s['V(vbus)'][k].min():.1f} V", s["V(3v3_mcu)"][k].min() > 3.1, "V")
+
+
+def case_reverse(parts, scale={}):
+    print("Pack A wired the wrong way round, without its fuse")
+    t, s = run(parts, pack("a", -16.8) + "\n" + pack("b", 12.6) + "\n" + BUTTON.format("1") + "\n" + PERM.format("0"), .15, "20u",
+               ["V(pack_a)", "I(Vpa)", "V(3v3_mcu)"], scale)
+    lo = s["V(pack_a)"].min()
+    check("lowest at the LTC4414's input", lo, f"above -14 V; {np.abs(s['I(Vpa)'][-1]):.0f} A through the clamp until the 10 A fuse opens", lo > -14, "V")
+    check("   3.3 V from pack B", s["V(3v3_mcu)"][-1], "above 3.1 V", s["V(3v3_mcu)"][-1] > 3.1, "V")
+
+
+RAILS = ["V(vbus)", "V(9v)", "V(5v)", "V(3v3_fpga)", "V(3v3_mcu)", "V(vmot)"]
+
+
+def case_missing(parts, scale={}):
+    print("One supply missing: its regulator taken out")
+    want = {"9v": 8.0, "5v": 4.7, "3v3_fpga": 3.1, "3v3_mcu": 3.1}
+    bench = pack("a", 14.4) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 0 60m 0 60.01m 1)")
+    for net in want:
+        out = {r: v for r, v in parts.items() if not (v[0].startswith("TPS7A") and net in v[2].values() and v[2]["1" if net == "9v" else "4"] == net)}
+        t, s = run(out, bench, .15, "20u", RAILS, scale)
+        end = {k[2:-1]: s[k][-1] for k in RAILS}
+        gone = {net} | ({"3v3_fpga", "3v3_mcu"} if net == "5v" else set())
+        ok = all((end[k] < .5) if k in gone else end[k] > want[k] for k in want)
+        check(f"{net} gone", end[net], "the others: " + ", ".join(f"{k} {end[k]:.2f}" for k in want if k != net), ok, "V")
+    print("The same rail shorted to ground instead (10 mohm at 0.12 s), 30 ms later")
+    for net in want:
+        t, s = run(parts, bench + f"\nSm {net} 0 mx 0 MISS\n.model MISS SW(vt=0.5 vh=0.1 ron=10m roff=1g)\nVm mx 0 PWL(0 0 .12 0 .12001 1)", .15, "20u", RAILS, scale)
+        print(f"  note {net} shorted: " + ", ".join(f"{k} {s[f'V({k})'][-1]:.2f}" for k in want))
+        if net == "5v":
+            w = t > .12
+            over = max((s["V(3v3_fpga)"] - s["V(5v)"])[w].max(), (s["V(3v3_mcu)"] - s["V(5v)"])[w].max())
+            check("   3.3 V above 5 V by at most", over, "20 V, the regulator's limit", over < 20, "V")
+
+
+def case_alloff(parts, scale={}):
+    print("Everything falls: button off at 0.3 s, motor current 0 and 5 A")
+    for load in (0, 5):
+        t, s = run(parts, pack("a", 16.8) + "\n" + BUTTON.format("PWL(0 1 .3 1 .30001 0)") + "\n" + PERM.format("1")
+                   + f"\nBload vmot 0 I=(time>0.2)*{load}*max(0,min(1,V(vmot)/2))", 3 if load == 0 else .6, "100u", RAILS, scale)
+        over = max((s["V(3v3_fpga)"] - s["V(5v)"]).max(), (s["V(3v3_mcu)"] - s["V(5v)"]).max())
+        nine = (s["V(9v)"] - s["V(vbus)"])[t > .3].max()
+        k = t > .3
+        fall = (when(t, s["V(3v3_mcu)"], .5, False, .3) - when(t, s["V(3v3_mcu)"], 3, False, .3)) / 2.5 * 1e6
+        check(f"{load} A: 3.3 V above 5 V by at most", over, "20 V, the regulator's limit", over < 20, "V")
+        check("   9 V above its input by at most", nine, "0.3 V, absolute limit", nine <= .3, "V")
+        if not np.isnan(fall):
+            check("   3.3 V falls in", fall, "at least 30 us per volt, FRAM", fall > 30, "us/V")
+        else:
+            print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
+
+
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "fall": case_fall, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse,
+         "missing": case_missing, "alloff": case_alloff}
+
+
+def plants(parts):
+    """(what, part changed, case). Every one must make its case fail."""
+    def find(kind, a, b):
+        return next(r for r, (k, v, p) in parts.items() if k == kind and {a, b} <= set(p.values()))
+
+    def without(ref):
+        return {r: v for r, v in parts.items() if r != ref}
+
+    def cut(ref, pin):
+        """The pin hangs on 1 kohm to ground instead of on its net."""
+        k, v, p = parts[ref]
+        return parts | {ref: [k, v, p | {pin: "cutpin"}], "R299": ["R0805_10k", "1k", {"1": "cutpin", "2": "0"}]}
+
+    one = ((16.8, 0),)
+    yield "main switch without its 100 nF", lambda: case_on(without(find("C0603_100n_50V", "gate_main", "vbus")), corners=one)
+    yield "main switch without the BAT54, off only through 120k", lambda: case_off(without(find("BAT54", "gate_main", "pwr_btn")), corners=one)
+    yield "supply switch with 1 Mohm instead of 22k", lambda: case_rail(parts, {find("R0805_10k", "gate_sw", "sw_gate"): 45}, corners=one)
+    yield "no bleeder", lambda: case_fall(without(find("R2512_1k", "vmot", "0")), only="healthy")
+    yield "bleeder of 220 ohm", lambda: case_fall(parts, {find("R2512_1k", "vmot", "0"): .22}, only="healthy")
+    yield "leak test with 1000 uF instead of 470", lambda: case_fall(parts, {find("C_470u_35V", "vmot", "0"): 2.1}, only="leak 0.1 A, capacitor +20 %")
+    yield "transistor of pack B missing", lambda: case_packs(cut(find("SQM120P04-04L", "pack_b", "vpacks"), "2"))
+    yield "no 2 x 1 uF at the main gate", lambda: case_plug({r: v for r, v in parts.items() if not (v[0] == "C0805_1u_50V" and "gate_main" in v[2].values())})
+    yield "no clamp at pack A", lambda: case_reverse(without(find("SMCJ20A", "pack_a", "0")))
+    yield "both 3.3 V on one regulator", lambda: case_missing(joined(parts))
+    yield "9 V with 100 uF behind it and no diode", lambda: case_alloff(without(find("BAT54", "9v", "vbus")), {find("C1210_2u2_100V", "9v", "0"): 45})
+
+
+def joined(parts):
+    """One 3.3 V regulator for both chips."""
+    second = next(r for r, (k, v, p) in parts.items() if k == "TPS7A4533" and p["4"] == "3v3_mcu")
+    return {r: v for r, v in parts.items() if r != second} | {"R299": ["R0805_10k", "0.001", {"1": "3v3_mcu", "2": "3v3_fpga"}]}
+
+
+def main(args):
+    parts = netlist()
+    if args == ["plant"]:
+        missed = []
+        for what, go in plants(parts):
+            RESULTS.clear()
+            print(f"PLANTED: {what}")
+            go()
+            if all(RESULTS):
+                missed.append(what)
+        print(f"not found: {missed}" if missed else "every planted fault fails its test")
+        return bool(missed)
+    for a in args or CASES:
+        CASES[a](parts)
+    print(f"{sum(RESULTS)} of {len(RESULTS)} checks in order")
+    return not all(RESULTS)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

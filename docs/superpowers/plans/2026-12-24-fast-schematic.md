@@ -77,12 +77,12 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 3: Packs, motor rail, small rails (sheets 1 and 2)
 - **In:** tasks 1, 2; sections 3.1, 5.1 (rail fall), 7.
 - **Out:** two sheets; simulation of switch-on and rail fall.
-- [ ] Draw sheet 1: pack inputs, LTC4414 pair, main switch with the power button, 2200 µF and its reading, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
-- [ ] Draw sheet 2: 9 V, 5 V and two 3.3 V, one for each chip, each with a test point. 9 and 5 V branch off before the supply switch; both 3.3 V are made from 5 V. Check that no 3.3 V stands above 5 V by more than its regulator allows while all fall.
-- [ ] Show that the motor rail is up within 10 ms of the motor permission, within the parts' limits (4.2).
-- [ ] Read the real load on the small rails.
-- [ ] **One regulator passing its input on:** list what each part on 5 V, and on each 3.3 V, sees then, and what the 1 kΩ between the chips let through (7.2).
-- [ ] Main switch bridged: what stays on? That is the text of the staff step "take the packs off".
+- [x] Draw sheet 1: pack inputs, LTC4414 pair, main switch with the power button, 2200 µF and its reading, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
+- [x] Draw sheet 2: 9 V, 5 V and two 3.3 V, one for each chip, each with a test point. 9 and 5 V branch off before the supply switch; both 3.3 V are made from 5 V. Check that no 3.3 V stands above 5 V by more than its regulator allows while all fall.
+- [x] Show that the motor rail is up within 10 ms of the motor permission, within the parts' limits (4.2).
+- [x] Read the real load on the small rails.
+- [x] **One regulator passing its input on:** list what each part on 5 V, and on each 3.3 V, sees then, and what the 1 kΩ between the chips let through (7.2).
+- [x] Main switch bridged: what stays on? That is the text of the staff step "take the packs off".
 - **Closed when, simulated:** switch-on current within the parts' limits; rail to half in 118-391 ms healthy, and under 60 ms with a leak of 0.1 A; one pack pulled out without a reset. The voltage on every part at 16.8 V is listed against its limit.
 
 ### Task 4: Phase drive (sheet 3, used twice)

@@ -226,6 +226,21 @@ The fast pump's footprints add 0.1 mm, and `hardware/fast/gen/check_parts.py` ch
 
 **Lesson:** drill = the maker's minimum plus the board house's tolerance.
 
+### A resistor that takes heat off a regulator burns when the rail is shorted
+
+Three 1 W resistors ahead of the fast pump's 5 V regulator took a sixth of its heat. The voltage
+list showed what a short on 5 V does: about 25 W in them, while the regulator behind them stays cool
+and so never switches itself off. They went.
+
+**Lesson:** ask of every series part what it gets when the rail behind it is shorted.
+
+### "Missing" and "shorted" are two tests
+
+"One supply missing" was first simulated as a short, and failed: a short on one 3.3 V pulls down the
+5 V that feeds both. Taken out instead, the other one stays. Both are real; only one was the claim.
+
+**Lesson:** write into the test how the supply goes away, and report the other way too.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

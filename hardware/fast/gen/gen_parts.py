@@ -385,7 +385,8 @@ def main():
             old.unlink()
     for n, t in fps.items():
         (pretty / f"{n}.kicad_mod").write_text(t)
-    (OUT / "sym-lib-table").write_text(table("sym", [("wl-fast", "${KIPRJMOD}/wl-fast.kicad_sym", "The fast pump's parts, from gen/gen_parts.py")]))
+    (OUT / "sym-lib-table").write_text(table("sym", [("power", "${KICAD10_SYMBOL_DIR}/power.kicad_sym", "Only PWR_FLAG"),
+                                                  ("wl-fast", "${KIPRJMOD}/wl-fast.kicad_sym", "The fast pump's parts, from gen/gen_parts.py")]))
     libs = sorted({v[3].split(":")[0] for v in PARTS.values()})
     uri = {"wl-fast": "${KIPRJMOD}/wl-fast.pretty", "wl-juicer": "${KIPRJMOD}/../../lib/wl-juicer.pretty"}
     (OUT / "fp-lib-table").write_text(table("fp", [(n, uri.get(n, "${KICAD10_FOOTPRINT_DIR}/" + n + ".pretty"), "") for n in libs]))
