@@ -380,7 +380,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 
 **Changed against your proposal**
 1. **The number comes from the pump.** The status line shows `lock=`, a new number for every lock and for every reason added to it. You copy it. You store nothing, and an old message never fits again.
-2. **A stop held for 2 s locks the pump** (part of the question the owner is asked about the stop). Otherwise a restart of your computer would end the stop, and the pump would get ready with nobody having looked. So you needn't hold the light for minutes. Shorter light is only a pause; the pump gets ready again after about 5 s.
+2. **A stop held for 2 s locks the pump** (**not decided yet:** it is part of the question wl-sync asks the owner about the stop). Otherwise a restart of your computer would end the stop, and the pump would get ready with nobody having looked. So you needn't hold the light for minutes. Shorter light is only a pause; the pump gets ready again after about 5 s.
 3. **A stop also ends PRIME and PURGE.**
 
 **What you keep to**

@@ -47,7 +47,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 | `limiter_loop.py` | 3 s |
 
 ## Signals between the sheets
-`signals.csv` is the list, `signals.md` explains it and names the open points. `gen/check_signals.py` checks the list's form; with `--selftest` it also shows that it finds planted faults. Under 1 s.
+`signals.csv` is the list, `signals.md` explains it. `gen/check_signals.py` checks the list's form and level rules; with `--selftest` it also shows that it finds planted faults. Under 1 s.
 
 ## `mech/`: floor plan and shaft parts
 | File | What | Time |

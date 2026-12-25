@@ -9,7 +9,7 @@ microcontroller's code and the light decoder for wl-xarcade.
 **Spec:** [`../specs/2026-12-24-wl-xreward-fast-design.md`](../specs/2026-12-24-wl-xreward-fast-design.md). This plan is its section 15 as separate
 tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`](../../fast-interface.md).
 
-**Status, 2026-12-24:** on paper only. Only the first half of task 2 is written (the signal list, with open points F1 to F8).
+**Status, 2026-12-24:** on paper only. Only the first half of task 2 is written (the signal list and its rules).
 
 ## Rules
 
@@ -52,11 +52,11 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** spec sections 3, 4.3, 5, 7; for the pin plans also the pin table of task 1 and the makers' sheets.
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
 - [x] List every signal that crosses a sheet: `hardware/fast/signals.csv`, checked by `hardware/fast/gen/check_signals.py`.
-- [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time. **Proposed; the open points F1 to F8 in `hardware/fast/signals.md` must be decided and go into the specification first.**
-- [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1): the unlock message with the pump's own lock number, the stop that locks after 2 s, `HELLO`, and the new status fields `lock` and `rx`.
+- [x] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time. On paper; the rules are in the specification, 3.1.1, 4.2 and 7.2.
+- [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1): the unlock message with the pump's own lock number, the stop that locks after 2 s (**not decided:** wl-sync asks the owner), `HELLO`, and the new status fields `lock` and `rx`.
 - [ ] The microcontroller's pin for the fourth fiber must be a serial receive pin; the FPGA's may be any input.
 - [ ] Plan the pins, the reserved fourth input and the number line (4.3) included; count them.
-- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the microcontroller needs at most 44 pins (the spec counts 43 with the reserved input and the number line). Otherwise the 64-pin type is taken.
+- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the pins fit the 64-pin microcontroller (46 counted). Its sheet and stock confirm the type; otherwise back to 48 pins, with 44 usable, and two signals must go.
 
 ## Group B
 
@@ -64,7 +64,9 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** tasks 1, 2; sections 3.1, 5.1 (rail fall), 7.
 - **Out:** two sheets; simulation of switch-on and rail fall.
 - [ ] Draw sheet 1: pack inputs, LTC4414 pair, 2200 µF, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
-- [ ] Draw sheet 2: 9, 5 and 3.3 V, each with a test point, all branching off before the supply switch.
+- [ ] Draw sheet 2: 9, 5 and 3.3 V, each with a test point. 9 and 5 V branch off before the supply switch; 3.3 V is made from 5 V. Check that 3.3 V never stands above 5 V by more than its regulator allows while both fall.
+- [ ] Show that the motor rail is up within 10 ms of "permit", within the parts' limits (4.2).
+- [ ] Read the real load on the small rails; 7.2 assumes 0.3 A for the 29 ms.
 - **Closed when, simulated:** switch-on current within the parts' limits; rail to half in 118-391 ms healthy, and under 60 ms with a leak of 0.1 A; one pack pulled out without a reset. The voltage on every part at 16.8 V is listed against its limit.
 
 ### Task 4: Phase drive (sheet 3, used twice)
@@ -79,7 +81,10 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** tasks 1, 2; section 7.
 - **Out:** one sheet; truth table; list of thresholds with tolerances.
 - [ ] Draw the cut-offs, the button mask at the timer's **input**, the trip latch, the injected test voltage, "permit".
-- [ ] Write the truth table of every cut-off and the latch, and of each single supply missing.
+- [ ] Draw the latch of 7.2: "armed" and "tripped" in one part, the supervisor on 5 V, the line "cut-off now".
+- [ ] Check each 10 kΩ of 3.1.1 against its driver and its filter, and the test voltage behind its diode against the highest threshold.
+- [ ] Write the truth table of every cut-off and the latch, from switch-on to switch-off, and of each single supply missing.
+- [ ] Simulate dips of 5 V, slow and fast: the supervisor acts before the latch can lose its state by itself.
 - **Closed when:** every line of the table is safe; thresholds with tolerances are 6.0 A for 0.5 ms, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s; a PRIME of 14.4 s (18.0 s at 200 rpm) doesn't trip; every latched trip stays until the power is switched off.
 
 ### Task 6: FPGA and microcontroller (sheets 5 and 6)
@@ -147,9 +152,9 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** task 2; section 4, all of it.
 - **Out:** the logic, its proofs, a simulation against models of the motor, the encoder and the peers.
 - [ ] Write the logic of 4.1 to 4.3.
-- [ ] Prove the 23 properties of 4.4.
+- [ ] Prove the 24 properties of 4.4.
 - [ ] Break the logic on purpose once per property.
-- **Closed when:** all 23 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. A reward of 17 is among the cases. **Only `q250` is supported with the kiosk and the chair rig.** Light times and pacing for `q200` and `q250s50` can be made here; each needs the peers' agreement and its own calibration before it may be used.
+- **Closed when:** all 24 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. A reward of 17 is among the cases. **Only `q250` is supported with the kiosk and the chair rig.** Light times and pacing for `q200` and `q250s50` can be made here; each needs the peers' agreement and its own calibration before it may be used.
 
 ### Task M1: Microcontroller code
 - **In:** task 2; section 5; the interface, sections 4 and 5.
@@ -162,6 +167,9 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
   - Unlocks: right message; wrong number, reason or checksum; one bit flipped at every place; the same message twice; a recording from an earlier lock; a second reason added while the message is on its way; not locked; `trip` without the power off; both chips restarted between lock and message; memory replaced.
   - Stop: light of 1, 49, 51 ms, 1.9 and 2.1 s; in a dose, in PRIME, while locked; light that ends when the sender restarts; light still on at CLEAR.
   - Noise: random light and dark for hours unlocks nothing. **Planted faults:** a pump that takes any number, and one that keeps the old number when a reason is added; the test must find both.
+- [ ] **CLEAR (5.2):** held through the lock, through a restart, through a rail that fails and returns; a break of 1 ms in the 2 s; never seen released. None may clear. **Planted fault:** a pump that doesn't ask for "released".
+- [ ] **The trip (7.2):** a fall of the line of 1 µs; 5 V lost before, during and after the writing of the lock, at every step of it; switching off, with and without a movement, leaves no lock; packs dipping below 10 V and back lock; the microcontroller restarting alone doesn't trip the latch. **Planted faults:** one that stores nothing below 10 V even when the packs return, and one that arms twice.
+- [ ] "Permit" lost at every step of a dose and of PRIME: nothing resumes, the totals add up, 15 steps of coasting don't lock, 16 do.
 - [ ] Remove each check once.
 - **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes (500 with the fourth fiber's fields) and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
 
