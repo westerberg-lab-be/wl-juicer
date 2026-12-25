@@ -19,6 +19,7 @@ Needs Python with numpy and numba.
 | `settle_kiosk.py` | The same at the kiosk; `settle_kiosk_out.txt` is the full run | interface 6 | 2 s |
 | `minute_after_restart.py` | The minute limit holds across power cuts and restarts; two wrong rules are found | 5.3 | 6 s |
 | `prime_totals.py` | PRIME and PURGE never change the four totals; a planted wrong rule is found | 4.2 | 1 s |
+| `trip_latch.py` | Trips, dips and power cuts: no trip forgotten, no lock from a power cut; seven planted faults are found | 7.2 | 8 s |
 
 `drive.py` (motor, drive, load), `fsm.py` (dose logic) and `kiosk_model.py` are used by the others.
 

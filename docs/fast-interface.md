@@ -142,7 +142,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 
 - **`gate` no longer means a pump jam.** At 02098ba the present box reports a jam as `gate`, as it does PRIME, PURGE, the index park and power-on. Here a jam reads `retry` the first time and `stall` when it locks. Power-on reads `wait`. There is no index park.
 - **`stall` always means locked.** The present box clears it with PRIME; here only CLEAR does, and PRIME is blocked while locked.
-- **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person: CLEAR at the pump (the switch in Xcon is only planned, 8.5). If such a word stands beside another, it wins.
+- **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person: CLEAR at the pump (the switch in Xcon is only planned, 8.5). If such a word stands beside another, it wins. If 8.6 is agreed, `stop` joins them.
 - As before, a line names every reason since the line before, in the order of this table. The lasting state is in the next line, at most 1.1 s later.
 - `armed=0` never comes with `why=none`.
 - "CLEAR" is the button at the box, for every lock: hold for 2 s, then let go. **It counts at the release.** After more than 10 s nothing happens: press again. The owner also wants a switch in Xcon: planned, not agreed (8.5, 8.6).
@@ -379,7 +379,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 | `HELLO *HH` | Only counts it: the test that the fiber works. At the start of each session |
 
 **Changed against your proposal**
-1. **The number comes from the pump.** The status line shows `lock=`, a new number for every lock and for every reason added to it. You copy it. You store nothing, and an old message never fits again.
+1. **The number comes from the pump.** The status line shows `lock=`, a new random number for every lock and for every reason added to it. You copy it. You store nothing, and an old message never fits again.
 2. **A stop held for 2 s locks the pump** (**not decided yet:** it is part of the question wl-sync asks the owner about the stop). Otherwise a restart of your computer would end the stop, and the pump would get ready with nobody having looked. So you needn't hold the light for minutes. Shorter light is only a pause; the pump gets ready again after about 5 s.
 3. **A stop also ends PRIME and PURGE.**
 
@@ -391,7 +391,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - A stop may be repeated and needs no confirmation. Check that `why=stop` comes with a `lock` number; if not, send it again.
 - With no status line there is no number, so no unlock. A stop still works.
 
-**New in the status line, only if this is agreed:** `lock=` (0 = not locked, any other number = locked), `rx=good,bad`, and the word `stop`. The longest line then has 500 bytes, still under your buffer of 512.
+**New in the status line, only if this is agreed:** `lock=` (0 = not locked, any other number = locked), `rx=good,bad`, and the word `stop`. **`stop` then belongs to the staff words of 4.3 and to the alert of 8.5;** "any `lock` number other than 0" covers all of them. `lock=1` means that the pump has no number to give: only CLEAR at the box. The longest line then has 500 bytes, still under your buffer of 512.
 
 ## 9. For wl-sync only
 

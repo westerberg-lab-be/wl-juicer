@@ -139,7 +139,7 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | Clock of the FPGA | ECS-2520MV-250-BN, 25 MHz | ±50 ppm all in, 1.6-3.6 V, output can be switched off by pin 1: tie it high [V] |
 | **Clock of the microcontroller** | **ECS-2520MV-080-BN, 8 MHz, its own part** | Same sheet, ±50 ppm. Never shared with the FPGA: a shared one would hide its own error. The internal oscillator is off by up to 1.75 % [10c], which could lock a healthy juicer |
 | **Current amplifier, 1 per phase** | TLV9002 (two in one case) | Input may go to 0.5 V below ground, beyond that at most 10 mA; offset 0.4 mV typical, 0-5 V supply [V: TLV900x sheet] |
-| Microcontroller | **STM32G081RBT6, 64 pins** (pins and stock to be confirmed; none was shown in stock). The count is now 46: 40, both "run" inputs, the reserved input, the number line (4.3), "cut-off now" and "armed" (7.2). The 48-pin type, STM32G081CBT6, has 44 usable [V]. The placement trial has room for 64 | True random-number generator, two 12-bit analog outputs [V]; same family as the G071, whose sheet says "Random number generator: No" [V]. **Erasing a flash page takes 22-40 ms** (G071 sheet), so nothing is written to flash in use |
+| Microcontroller | **STM32G081RBT6, 64 pins** (pins and stock to be confirmed; none was shown in stock). The count from the signal list is 48: 41 signals between the sheets, among them both "run" inputs, and 7 for memory, clock and programming (`hardware/fast/gen/check_signals.py`). The 64-pin type should have 60 usable [R]. The 48-pin type, STM32G081CBT6, has 44 usable [V]. The placement trial has room for 64 | True random-number generator, two 12-bit analog outputs [V]; same family as the G071, whose sheet says "Random number generator: No" [V]. **Erasing a flash page takes 22-40 ms** (G071 sheet), so nothing is written to flash in use |
 | **Memory for the lock and totals** | FM25CL64B-G, 64 kbit FRAM, SPI | **Sheet read** (Cypress rev. G) [V]: 2.7-3.65 V, 20 MHz, no write delay, never busy, 10^14 writes, first access 1 ms after power-up. Supply may not rise or fall faster than 30 µs per volt |
 | Hardware timers, **2** | LTC6994CS6-1 | Restart behaviour as needed (7.1); error at most ±3.0 % over temperature, ±0.6 % supply; up to 33.55 s; 2.25-5.5 V [V] |
 | Supply switch | SQM120P04-04L, P-channel, 40 V | 4-6 mΩ, gate ±20 V, 0.40 K/W [V]: 0.3 W at 7 A [C] |
@@ -160,14 +160,16 @@ All sheets named here are now read, except those marked [distributor]. The 67L07
 
 ## 3. Circuits
 ### 3.1 Power path
-Pack plates → 10 A fuse at each plate → feedthroughs → LTC4414 pair → 2200 µF → **supply switch** → **rail current resistor (5 mΩ) with its own amplifier to the microcontroller** → 470 µF + clamp (24 V class) + 1 kΩ bleeder → motor bridge. The 9 V and 5 V rails branch off **before** the supply switch. **3.3 V is made from 5 V,** so it never exists without 5 V.
+Pack plates → 10 A fuse at each plate → feedthroughs → LTC4414 pair → **main switch** → 2200 µF → **supply switch** → **rail current resistor (5 mΩ) with its own amplifier to the microcontroller** → 470 µF + clamp (24 V class) + 1 kΩ bleeder → motor bridge. The 9 V and 5 V rails branch off **before** the supply switch. **3.3 V is made from 5 V,** so it never exists without 5 V, except for about 3 ms while both fall (7.2).
+- **The power button works the main switch** (new, 2026-12-24) [K]: a P-channel transistor of the type of the supply switch, with a slow gate so that the 2200 µF fills gently. The button carries only its gate current. Everything in the box is behind it. The LTC4414's own control input can't do this: the body diodes of its transistors would go on conducting.
+- **Two readings:** each pack ahead of the main switch, for the status line; and the voltage at the 2200 µF, for 7.2.
 
 ### 3.1.1 Levels between the supplies
 Decided 2026-12-24 for the signal list (`hardware/fast/signals.csv`). Parts and limits come from the makers' sheets (plan, task 1).
 - **A digital 5 V signal reaches a 3.3 V chip only through a buffer** that runs on 3.3 V, takes 5 V at its input and is specified for its own supply missing.
 - **An analog signal reaches it only through a divider.** The pin stays inside its limits at the highest input, 5.25 V from an amplifier, also with the chip unpowered; the current into the pin stays below the sheet's figure.
 - **A 3.3 V signal enters 5 V logic only where 2.0 V counts as high.**
-- **10 kΩ to ground at the receiving end** of both "run", "permit", both permissions, "armed", the supply switch's transistor, light and status. The four bridge lines get none: behind their 10 kΩ in series it would halve the level to 1.65 V, between the driver's 0.8 and 2.4 V. They need none.
+- **10 kΩ to ground at the receiving end** of both "run", "permit", both permissions, "latch enable", the supply switch's transistor, light and status. The four bridge lines get none: behind their 10 kΩ in series it would halve the level to 1.65 V, between the driver's 0.8 and 2.4 V. They need none.
 - **The test voltage goes in through a diode,** so it can only raise a reading.
 ### 3.2 Phase drive (twice)
 Motor rail → high-side bridge pair → coil → low-side bridge pair → 1 Ω → pass transistor → 0.20 Ω → ground.
@@ -384,18 +386,18 @@ Decided by the owner, 2026-12-24: it sounds while juice is pumped, and is for st
   - "Run" off at once, without the 20 ms of holding, which needs a rail. Then `STOPPED`, queue emptied.
   - **A dose** that had begun ends as `unknown`; waiting ones are `cancelled` (property 18). **PRIME and PURGE** end and need a new press.
   - After a cut-off the pump is locked (`trip`). After the thermal switch it is `hot`, which ends by itself. That isn't a missing dose and doesn't count towards the second one in 100.
-  - **The motor coasts:** about 5 to 11 steps, up to 26 ms [C: 250 rpm, 0.05-0.09 N·m, inertia 3.7-5.0 × 10⁻⁵ kg·m²]. At the worst 11 steps are 0.014 mL, not in any total if they come after a confirmed dose. So for 100 ms after "permit" falls, up to 15 steps count as coasting, in both chips; more is `extra`. Otherwise the 3-step rule of 5.1 would lock a pump that was only hot.
+  - **The motor coasts:** about 5 to 11 steps, up to 26 ms [C: 250 rpm, 0.05-0.09 N·m, inertia 3.7-5.0 × 10⁻⁵ kg·m²]. So for 100 ms after "permit" falls, up to 15 steps count as coasting, in both chips; more is `extra`. **15 steps are 0.020 mL,** and they are in no total if they come after a confirmed dose. **This holds only if a movement was under way;** otherwise, as in the rail test, the 3 steps of 5.1 stay. Otherwise the 3-step rule of 5.1 would lock a pump that was only hot.
   - **The leg test after it is void:** without a rail it always reads zero. It counts neither as passed nor as failed.
   - "Run" comes on only when "permit" has been there for 10 ms, and only for a new movement. A button pressed while "permit" is off may wait for it as long as it is held, because nothing had begun.
   - "Permit" also falls at every arming, for the rail test (5.1). Nothing moves then, so it is no fault.
 - **MANUAL:** 216 quarter turns (240 after the weighing), or until release. Both buttons active: stop until both are released. **Every cut-off, the lock and the microcontroller's motor permission apply to it as to a dose.** Low battery, air and float hold back doses only, so a dry tube can still be filled.
 ### 4.3 Interfaces
-In: request, encoder A/B/Z, PRIME, PURGE, the permission, trip latch, straps, **the number line** (below). Out: bridge ×4, run ×2, start current, light, heartbeat, **one 100 µs pulse for each accepted request**, `ready`, status to the microcontroller (one direction).
+In: request, encoder A/B/Z, PRIME, PURGE, the permission, trip latch, straps, **the number line** (below). Out: bridge ×4, run ×2, start current, light, heartbeat, **one 100 µs pulse for each accepted request**, `ready`, status to the microcontroller (one direction). The light goes to the microcontroller too: the check "own reading of a dose against the light" (5.1) can't wait for the 10 ms frame.
 - **Snapshot:** every 10 ms one clock edge copies the four totals, `queued`, the count of the minute, `up`, the state and the bit "just started" into a holding register, which goes out as one frame with a checksum. The microcontroller uses a frame whole or not at all; a line never mixes two frames, and its first byte leaves at most 20 ms after the snapshot (design value). It is only put together when the fiber is free.
 - **`up`:** milliseconds since the FPGA started, 32 bits, from its crystal. It wraps after 49.7 days and starts again at 0 with `fboot`, not with `boot`.
 - **"Just started"** is 1 from the FPGA's start until its first permission `ready` (5.3). The FPGA has no memory of its own: `fboot` is counted by the microcontroller.
 - **Both "run" lines also go to the microcontroller,** as the start signal for the leg test. Read singly, a fault in the other would stay unseen.
-- **"Permit" comes back to the FPGA** (new, 2026-12-24), on one of its spare pins. Without it the FPGA wouldn't know that the motor rail is off: it sees `ready` and the trip, not the motor permission or the thermal switch. Rules: 4.2, "Permit".
+- **"Permit" comes back to both chips** (new, 2026-12-24), at the FPGA on one of its spare pins. The microcontroller needs it for the coasting (4.2). Without it the FPGA wouldn't know that the motor rail is off: it sees `ready` and the trip, not the motor permission or the thermal switch. Rules: 4.2, "Permit".
 - **Number line, microcontroller to FPGA** (new, 2026-12-24): after a restart, and only before the next permission `ready`, it hands over one number: the doses of the last minute (5.3). One wire, one pin on each side, sent with its complement and a checksum. **It can't ask for a dose, raise the limit or clear a lock.**
 - Programming pins on an inside connector only; none wired to the microcontroller.
 - **Reserved, not fitted: a fourth fiber port for unlock and stop from Xcon** [K], 4.3.1. Whether the stop is ever fitted is an open decision of the owner (section 14).
@@ -418,9 +420,10 @@ The owner wants a lock to be cleared by the button at the box "or a switch in xc
 | `*HH`, line end | Checksum as in the status line |
 
 - **The number comes from the pump, not from the sender** (changed against the proposal). A sender's own counter would have to survive restarts, a new computer and a new memory chip on two sides, and would either lock staff out or let an old message count again. Here the sender stores nothing.
-  - 32 bits, in the FRAM in the same record as the lock, read back like it (5.3). It starts at a random number, like `conf`, and goes up by one with **every new lock and every reason added to a lock.** It is never used twice, and it survives a restart together with the lock.
+  - 32 bits, in the FRAM in the same record as the lock, read back like it (5.3). **A new random number for every lock and every reason added to one,** from the chip's own generator. **Both copies are stored and read back before the first line shows it.** So nothing depends on the last number, which a power cut could lose. It survives a restart together with the lock.
   - So a recording, a repeat or a late message never fits a later lock, and a message for another pump doesn't fit this one. "Once per lock" follows by itself.
-  - If the FRAM can't be read (`memory`), the old number is gone: the chip's random generator draws a new one. An old message then fits with a chance of 1 in 4 billion.
+  - An old message fits by chance once in 4 billion.
+  - **If the generator or the memory fails, there is no number.** The line shows `lock=1`, which is never drawn and never accepted: only CLEAR at the box. **This narrows the owner's "All from Xcon"** for these two failures; the owner should hear it with the question about the stop.
   - If a second reason comes while a person is looking, the number changes and the unlock is refused: the person confirmed something else.
 - **Accepted only if everything fits:** the pump is locked; number and reason match; checksum right; at least 20 ms of dark before the first letter; the whole message within 500 ms; no framing error. One mistake discards all of it.
 - **It does what CLEAR does, no more.** `trip` still needs the power off for 10 s first. The count of the minute, the dark, the quiet line and the self-test stay.
@@ -431,7 +434,7 @@ The owner wants a lock to be cleared by the button at the box "or a switch in xc
 | Light without a break | What happens |
 |---|---|
 | up to 1 ms | Part of a letter (at most 9 bits, 0.94 ms) |
-| **50 ms** | **Pause:** the FPGA goes to `STOPPED` and empties its queue; the microcontroller takes `ready` away and, 30 ms later, the motor permission. A dose that is turning ends as `unknown` |
+| **50 ms.** Dark shorter than about 50 µs is no break; the shortest real gap in a message is 104 µs | **Pause:** the FPGA goes to `STOPPED` and empties its queue; the microcontroller takes `ready` away and, 30 ms later, the motor permission. A dose that is turning ends as `unknown` |
 | **2 s** | **Locked, `why=stop`** (new word), kept in the FRAM like every lock. CLEAR or an unlock ends it. **A proposal: nobody has decided this yet; it is part of wl-sync's question to the owner** |
 
 - **Why 50 ms:** 50 times longer than any letter, and less than one dose. A shorter flicker does nothing. A longer one costs a pause of about 5 s and the rest of that reward, never juice. **Both times are to be checked against wl-xcon's arrival tests.**
@@ -484,12 +487,12 @@ The owner wants a lock to be cleared by the button at the box "or a switch in xc
 24. **No step and no "run" without 10 ms of "permit" before it. When "permit" falls, "run" is off within 1 µs, and that dose, PRIME or PURGE never goes on.** A button needs a new press.
 
 ## 5. Microcontroller
-**It can only stop,** and after a restart hand over how many doses the last minute held (5.3). Two permissions: **motor** (missing = supply switch open) and **ready** (missing = light off by an AND gate *and* `STOPPED` in the FPGA). Inputs: raw request line, accepted-request pulse, `ready`, "run", each of the buttons, encoder, heartbeat, FPGA status, trip latch, "cut-off now" (7.2), thermal switch, pack voltages, rails, current of each phase, **current of the motor rail**.
+**It can only stop,** and after a restart hand over how many doses the last minute held (5.3). Two permissions: **motor** (missing = supply switch open) and **ready** (missing = light off by an AND gate *and* `STOPPED` in the FPGA). Inputs: raw request line, accepted-request pulse, `ready`, "run", each of the buttons, encoder, heartbeat, FPGA status, the light, "permit", trip latch, "cut-off now", "rails in order" (7.2), thermal switch, the voltage behind the power button, pack voltages, rails, current of each phase, **current of the motor rail**.
 
 ### 5.1 Checks
 | Check | Limit | Result |
 |---|---|---|
-| Turn without a request or button | 3 steps, **added up over the whole pause**, not restarted by a rest. After a loss of "permit", 15 steps in 100 ms are coasting (4.2) | Lock |
+| Turn without a request or button | 3 steps, **added up over the whole pause**, not restarted by a rest. If "permit" goes in a movement, 15 steps in 100 ms are coasting (4.2) | Lock |
 | Turns above accepted requests (one-sided; slack cleared at each idle) | 1 dose | Lock |
 | Accepted requests above raw edges, confirmed by the FPGA's own count | 1 | Lock |
 | Own volume count | limit + 5 doses in 60 s | Lock |
@@ -501,7 +504,7 @@ The owner wants a lock to be cleared by the button at the box "or a switch in xc
 | Rail current in `ALIGN` against the sum of the phases | ±20 % | Lock. Finds a sense fault |
 | Current with "run" off, legs still apart, read 4-5 ms after "run" falls (timer and converter started by the edge, not by the loop) | **Each phase: below 0.2 A is zero** (the amplifier's offset looks like about 0.01 A). **Rail: below 0.3 A counts as zero.** Bleeder, drivers and clamp path take up to about 55 mA, and the amplifier's offset (0.5 mV at most on 5 mΩ [V: INA180]) alone looks like 0.1 A | Lock. Finds a shorted pass transistor, which gives amperes |
 | **Rail fall, timed at every arming** (supply switch opened during the dark) | From full to half through the bleeder. Healthy 118-391 ms. With a leak of 0.1 A 17-56 ms, of 0.3 A 6-21 ms; with 0.06 A 26-86 ms, so found only sometimes [C, capacitor ±20 %] | **Below half in less than 60 ms: lock, `current`.** Not at half after 600 ms: lock, `current` (switch shorted, or bleeder open) |
-| Shaft total, without `MANUAL`, against 50 steps × `given`, at each idle | 25 steps **too few or too many** | Lock (`count`). The dose is already in `given`, which can't be taken back; so no longer treated as a missing dose |
+| Shaft total, without `MANUAL`, against 50 steps × `given`, at each idle | 25 steps **too few or too many** | Lock (`count`). The dose is already in `given`, which can't be taken back; so no longer treated as a missing dose. **An `unknown` dose sets the comparison afresh,** because nobody knows how far it turned |
 | Drift at rest | 2 steps | Report only |
 | Pack under load | 12.0 V | Finish the dose, then not ready |
 
@@ -543,6 +546,8 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
   3. Then it is pressed for 2 to 10 s without a break, **and let go** (steadily for 20 ms). **It counts at the release.**
 
   **After more than 10 s: nothing.** Let go and press again. The same after less than 2 s. So a wire that shorts to ground and stays so clears nothing.
+
+  **It doesn't count if PRIME, PURGE or the latching PURGE reads pressed at any time during it.** Otherwise a short between two button wires would let PRIME clear a lock.
 
   So a stuck button clears nothing, and neither does a supply that fails or returns. The buttons' pull-ups go to 3.3 V, which also feeds the chip that reads them. An unlock from Xcon needs point 1 too. A tripped cut-off also needs the power off for 10 s first. **For every lock** [O]. The owner also wants a switch in Xcon for it: planned, not agreed (4.3.1).
 - **CLEAR doesn't empty the count of the minute.** After `limit`, the next request may lock the pump again until the oldest doses are 60 s old. So wait a minute, and look for the cause.
@@ -644,7 +649,7 @@ XREWARD seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 
 
 - **`gate` no longer means a pump jam.** At 02098ba the present box reports a jam as `gate`, as it does PRIME, PURGE, the index park and power-on. Here a jam reads `retry` the first time and `stall` when it locks. Power-on reads `wait`. There is no index park.
 - **`stall` always means locked.** The present box clears it with PRIME; here only CLEAR does, and PRIME is blocked while locked.
-- **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person at the pump. If such a word stands beside another, it wins.
+- **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person at the pump. If such a word stands beside another, it wins. If the fourth fiber is agreed (4.3.1), `stop` joins them; then the simplest rule is: any `lock` number other than 0.
 - As before, a line names every reason since the line before, in the order of this table. The lasting state is in the next line, at most 1.1 s later.
 - `armed=0` never comes with `why=none`.
 - "CLEAR" is the button at the box: hold for 2 s, then let go. More than 10 s does nothing (5.2). The switch in Xcon is planned, not agreed (4.3.1).
@@ -694,7 +699,7 @@ XREWARD seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 
 What each project relies on is in `docs/fast-interface.md`.
 
 ## 7. Protection and power-on tests
-All cut-offs, their logic and the supply switch run on **5 V**. Any one opens the supply switch and pulls both pass gates to 0 V. **Each trip is held by a latch** (cleared only by switching off): cutting the motor ends the current, so without a latch the timers would let go at once and the motor would restart. How the latch starts: 7.2. The thermal switch is the exception; it lets go by itself, **possibly only 4 °C below opening**. So the microcontroller keeps `hot` for at least 60 s after it closes. It carries 5 mA from 5 V, inside its gold contacts' range.
+All cut-offs, their logic and the supply switch run on **5 V**. Any one opens the supply switch and pulls both pass gates to 0 V. **Each trip is held by a latch** (cleared only by switching off; the supply windows and the thermal switch are not held): cutting the motor ends the current, so without a latch the timers would let go at once and the motor would restart. How the latch starts: 7.2. The thermal switch lets go by itself, **possibly only 4 °C below opening**. So the microcontroller keeps `hot` for at least 60 s after it closes. It carries 5 mA from 5 V, inside its gold contacts' range.
 
 | Cut-off | Setting | Tested at every power-on? |
 |---|---|---|
@@ -702,7 +707,7 @@ All cut-offs, their logic and the supply switch run on **5 V**. Any one opens th
 | Current too high for too long | Filtered (20 ms) above 3.2 A for 60 ms | Yes, the same way |
 | Motor on too long | 2.2 s ±5 %. **While a button is held, the mask holds the timer's input low,** not only its output. Otherwise it would have run out during PRIME, and the 20 ms of current after release would trip the latch | Yes |
 | Motor on much too long | **25 s ±5 %**, a second chip, never masked. The longest PRIME takes 14.4 s, at 200 rpm 18.0 s; it may act from 23.75 s, so 5.75 s stay free | No: 25 s is too long for each start. Tested at build and once a year |
-| 3.3 V window, 9 V below 7.5 V | - | **Window: no. An accepted gap:** it is a second barrier |
+| 3.3 V window, 9 V below 7.5 V: not held by the latch (7.2) | - | **Window: no. An accepted gap:** it is a second barrier |
 | Bracket above 75 °C | Thermal switch in series | Wire break only |
 | Permission from the microcontroller | - | Yes |
 | Shorted pass transistor | Legs apart, gate off: each phase below 0.2 A | Yes, and after every run |
@@ -720,39 +725,73 @@ From its data sheet (Linear Technology, edition fb) [V]:
 - Error ±3.0 % over temperature, ±0.6 % supply, 1 % resistor: ±4.6 %, so ±5 % holds [C].
 
 ### 7.2 The trip latch, from switch-on to switch-off
-New, 2026-12-24. The first text said only "cleared by switching off". That left open how the latch starts, and how the cut-offs can be tested at every power-on without tripping it.
+New, 2026-12-24; changed the same day after the independent review. **On paper; the rules were run in a model** (`hardware/fast/sim/trip_latch.py`), which is not a circuit simulation.
 
-**Two halves of one part, both on 5 V:** "armed" and "tripped". A supervisor on 5 V clears both, **only when 5 V itself starts or falls too low.** The supply windows never clear anything.
+**What it holds:** the two current cuts and the two timers, nothing else. "Cut-off now" shows the same four, ahead of the latch.
+
+| Takes "permit" away | Held by the latch? | Afterwards |
+|---|---|---|
+| The two current cuts, the two timers | **Yes** | Lock `trip` |
+| Supply windows (9 V, 3.3 V) | No, only while they are open | Depends on the supply from outside, see below |
+| Thermal switch | No | `hot`, ends by itself |
+| Permission of the microcontroller | No | As the microcontroller says. It goes at every start for the rail test |
+
+The movement ends in every case and never resumes (4.2).
+
+**How the latch starts.** Two halves of one part, both on 5 V: "enabled" and "tripped". A supervisor on 5 V (at most 4.6 V) clears both, only when 5 V itself starts or falls too low. ("Enable" is used for the latch only, "arming" for the pump getting ready.)
 
 | | "Permit" | Latch |
 |---|---|---|
 | 5 V starts | off | both halves cleared |
-| **Not armed:** the microcontroller waits for the rails, then tests each cut-off and reads it on the line "cut-off now", ahead of the latch | **off, by hardware** | held cleared |
-| **Armed, once,** by the microcontroller, after all tests | as the cut-offs and the permission say | the first cut-off sets it, a rail outside its window included. It stays |
+| **Not enabled:** the microcontroller waits for the rails, tests each cut-off and reads it on "cut-off now" | **off, by hardware** | held cleared |
+| **Enabled, once,** after all tests, by **a pulse of about 1 ms, then low** | as the table above says | the first cut-off sets it, and it stays |
 | 5 V has been off | off | from the beginning |
 
-- **The microcontroller can arm but never disarm.** So it can't clear a trip: arming again does nothing. If it is dead, nothing is ever armed.
-- **The line to both chips: high = in order; low, open, unpowered or not armed = tripped.**
-- **If the microcontroller restarts alone,** the latch is still armed and a test would trip it. So it skips these tests then: a high line before arming means "already armed". If the line is still low after arming, the latch had tripped: locked, `trip`.
+- **The microcontroller can enable but never disable,** so it can't clear a trip. If it is dead, nothing is ever enabled. A level held high would enable the latch again by itself after a dip of 5 V; hence the pulse.
+- **The line to both chips: high = in order; low, open, unpowered or not enabled = tripped.**
+- **The line must be low before the latch is enabled, if the microcontroller comes from a power-on reset.** If it is high: locked, `trip`. Otherwise an "enable" stuck high, or a supervisor that clears nothing, would switch the tests off for good, unseen.
+- **Only after a reset of its own** (watchdog, software) does a high line mean "already enabled". Then it skips the tests, which would trip the latch.
+- If the line is still low after enabling: locked, `trip`.
 - A button held at switch-on masks the 2.2 s timer. The test waits until it is released.
-- **Not tested at every power-on: the latch itself.** A latch that can't trip lets the cut-off go again when the current ends. Tested at build and once a year, like the 25 s timer. Once armed, the microcontroller also locks on "cut-off now", so it notices a trip that the latch missed.
+- **Not tested at every power-on: the latch itself.** Tested at build and once a year, like the 25 s timer. Once enabled, the microcontroller also locks on "cut-off now", so it notices a trip that the latch missed.
 
-**The lock `trip` in the FRAM holds the pump whatever the latch does.** After arming, any fall of the line, however short, is caught by the input's own flag and stored as `trip`, apart from the switching off below. The record is written first of all, in under 1 ms, then read back.
+**What the microcontroller does when "permit" goes.** The line, "cut-off now" and "rails in order" each have a flag in hardware that catches any fall, however short. A lock is written first of all, in under 1 ms, then read back. **"The voltage" is the one at the 2200 µF, behind the power button (3.1),** never the packs'.
 
-**What a dip of 5 V does**
+| What fell | 5 V | The voltage | Result |
+|---|---|---|---|
+| The line or "cut-off now" | in order | any | **`trip` at once** |
+| The same | below 4.7 V | 10 V or more | **`trip` at once:** 5 V itself failed |
+| The same | below 4.7 V | below 10 V | Supply gone from outside: **no lock** |
+| "Rails in order" only | - | 10 V or more | **`trip` at once:** a regulator failed |
+| "Rails in order" only | - | below 10 V | Supply gone from outside: **no lock** |
+| **Any of these, and the rail took more than 9 A in the last 10 ms** | any | any | **`trip` at once** |
 
-| Case | Result |
-|---|---|
-| Short dip; the latch is lost, the microcontroller runs on | It sees the line fall and locks. It never arms twice in one run of its own, so "permit" stays off too |
-| Trip stored, then 5 V gone | After the restart the lock is there |
-| Trip, then the packs gone | The trip has stopped the motor. The buffer on the packs' side holds 5 V for about 29 ms from 10.5 V [C: 2200 µF -20 %, 0.3 A assumed], and storing takes 1 ms: the lock is there |
-| **Trip, and 5 V itself fails within the same millisecond** (its regulator, or a short on it) | **The trip isn't remembered.** The pump restarts as after a power cut: the dose is `unknown`, the minute's doses are counted, all tests run. A fault that is still there trips again or is found by a test. No extra juice: one dose at most, that was asked for, for each such restart. **What is lost is the person's look.** Needs two faults, or one that does both |
+- **If the supply returns while the microcontroller still runs** and 5 V had dipped, it restarts itself and begins as after any power cut. If 5 V had held, the latch is still enabled and the pump only goes dark, at least 3.4 s. Without this rule a cut of about 60 ms would leave it dead or locked.
+- If it still runs after 1 s without the supply: `trip`. That can only be a wrong reading.
+- **So switching off and power cuts of any length leave no lock,** as the owner wants ("start again at once").
 
-**Switching off must not leave a lock behind.** The 9 V window opens at a pack voltage of about 8 V, while the microcontroller still runs. It would store `trip` at every normal switching off, and at every power cut. That would contradict the owner's "start again at once". So:
-- The line falls and the packs are **below 10 V** at that moment: the motor is off, nothing is stored yet.
-- The power goes: no lock.
-- The packs come back above 10 V, or the chip still runs after 1 s: `trip` is stored. The latch hasn't let go meanwhile.
-- **Left over:** a fault that itself pulls the packs below 10 V until they cut out isn't remembered either. The tests at the next start must find it.
+**3.3 V outlives 5 V by about 3 ms,** so that a trip in the same moment as the loss of 5 V is still stored.
+- About 250 µF at 3.3 V [C: 50 mA assumed, from 3.3 to 2.7 V].
+- **Only with a regulator whose sheet allows its output above its input.** Otherwise the capacitor pushes current backwards through it. If no such part fits simply, this is left out. **Then the gap is accepted:** a trip in the same millisecond as a failure of 5 V isn't remembered. The dose is `unknown`, the minute's doses are counted, all tests run, no extra juice; what is lost is the person's look.
+
+**The 9 A**
+- The mean over 1 ms, only while "run" is on. Filling the 470 µF when the supply switch closes doesn't count.
+- **Healthy: at most about 7.8 A** [C: two phases at 3.7 A when cold, plus 0.2 A spread each]. Single peaks can touch 9 A for a moment: 5.5 A in one phase and 3.9 A in the other. Hence the mean.
+- **The reading:** INA180 with 50 V/V on 5 mΩ, 0.25 V per ampere, full scale 20 A. Tolerance at 9 A about ±0.5 A [C: offset 0.1 A; gain, resistor, divider and converter together 4 %]. So it acts between 8.5 and 9.5 A, 0.7 A above the healthy start.
+- **With a 4.2 A start (3.5) this no longer holds:** healthy would be about 9.2 A. Then the figure goes to 11 A.
+- To be shown on the drawn circuit, both phases together (plan, task 4).
+
+**What is left over**
+- A fault ahead of the 5 mΩ. There the fuse acts and the motor can't run.
+- A fault between about 8 and 9.5 A at which the packs cut out by themselves: it looks like a power cut.
+- Both restart as after a power cut; a fault that is still there is found by the tests or trips again.
+
+**A supply that comes and goes** (loose plug, worn pack)
+- It can make the pump ready again and again, without a lock. In the model, with a steady sender: 14 starts in a minute at worst, with a cut every 4.7 s. **Each start needs a new request;** none happens by itself.
+- Juice: the minute limit counts on through every cut. Beyond the counts only the coasting, at most 0.020 mL a time, about 0.3 mL a minute.
+- **The harm is the other way round:** each cut can leave a dose `unknown`, and that counts as given. The animal gets less than recorded.
+- With the windows in the latch only cuts of about 42 to 63 ms would have locked; longer ones never did. So the latch was no protection against this.
+- **Proposal, nobody has decided it:** a second movement ended by the supply within 60 s locks the pump. The count would have to be in the FRAM to hold for longer cuts too. It limits "start again at once", so it is the owner's question.
 
 ## 8. What one fault can do
 Extra juice beyond what was asked [C].
@@ -778,8 +817,13 @@ Extra juice beyond what was asked [C].
 | CLEAR stuck, or a supply lost or back | It must be seen released, then pressed for 2 to 10 s and let go, with all rails in order (5.2) | none |
 | CLEAR's wire shorted to ground after the lock, and staying so | More than 10 s don't count (5.2) | none; the lock stays |
 | **Same, but the short opens again after 2 to 10 s** | **Not seen:** it looks like a press | none; the lock is gone without a look |
-| Motor rail lost in a movement (cut-off, thermal switch, permission) | "Permit" at the FPGA: the movement ends and never resumes (4.2) | at most 0.014 mL from coasting |
+| Motor rail lost in a movement (cut-off, thermal switch, permission) | "Permit" at the FPGA: the movement ends and never resumes (4.2) | at most 0.020 mL from coasting |
 | 5 V dips, the trip latch is lost | The lock in the FRAM; the line's fall is caught (7.2) | none |
+| "Latch enable" stuck high, or the supervisor clears nothing | The line is high at a power-on: locked, `trip` (7.2) | none |
+| "Latch enable" stuck low | The line stays low: locked, `trip` | none |
+| CLEAR's wire touches PRIME's or PURGE's | CLEAR doesn't count while one of them reads pressed (5.2) | none |
+| Plug of the encoder or thermal switch shorted | Its own series resistor or limiter keeps 5 V up; missing dose, or `hot` | at most 2 doses, booked `unknown` |
+| Supply comes and goes | Not held against it (7.2). Each start needs a new request | at most 0.020 mL a time; **doses `unknown`: too little juice** |
 | Number line broken or stuck | Checksum; the FPGA's report. The minute counts as used up for 60 s after each start | none |
 | **Writing to the memory hangs** | Read-back, within 20 ms: locked, `memory` | none; one dose may be unfinished |
 | Wrong number, at a power cut (two faults, or wrong arithmetic in the firmware) | Tests only | at most one full limit too much **per restart** |
@@ -906,7 +950,7 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
 |---|---|
 | Before the board is ordered, not before the schematic | **Slot measured, then the lever test** (`hardware/fast/mech/lever-test.pdf`). Done in 10c: data sheets, placement trial, limiter with the makers' models |
 | FPGA and microcontroller | Section 4.4 proven; each property also shown to fail when the logic is broken on purpose; simulation against the peers' models. **Microcontroller and FPGA simulated together, with slow passes of the loop, single false edges, and requests during a closure** (the cases that found false stops in the slow design's firmware); every check also removed once, to see that a test fails |
-| Board, no motor | **9 V up before 5 V: pass gates stay below 2 V.** Rail off, driver inputs high: rail below 1 V. A resistor of 100 Ω on the rail: found at arming. Every cut-off, every power-on test, each supply fault. **The latch (7.2):** each rail out of its window for a moment: trips and stays. 5 V dipped to 0-4.5 V for 10 µs to 1 s, before, with and after a trip: `trip` kept, except in the one case named there. Switched off 100 times: no lock. "Permit" taken away in a dose and in PRIME: nothing resumes |
+| Board, no motor | **9 V up before 5 V: pass gates stay below 2 V.** Rail off, driver inputs high: rail below 1 V. A resistor of 100 Ω on the rail: found at arming. Every cut-off, every power-on test, each supply fault. **The latch (7.2):** 9 V and 3.3 V out of their windows for a moment, with good packs: locked. **Power cuts of 20 to 200 ms: no lock.** Latch enable held high at switch-on: locked. 5 V dipped to 0-4.5 V for 10 µs to 1 s, before, with and after a trip: `trip` kept, except in the one case named there. Switched off 100 times: no lock. "Permit" taken away in a dose and in PRIME: nothing resumes |
 | Board and motor | Both currents, 5-45 °C; no oscillation; torque with the disc and weights; 1,000 single doses and 100 runs at 12.0 V |
 | Faults provoked | Every row of section 8 that can be made. **A link across a pass transistor: found by the leg test after the first run.** PRIME pressed during a run and after a missing dose: totals unchanged by it. **PRIME for longer than 2.2 s must not end in `trip`.** FPGA's report stopped: `count` within 0.2 s |
 | Volume | Once per juicer: 1, 2, 3, 15 and 137 doses weighed, a + b × N fitted, straps set. Pass: every point within 5 % of the line |
@@ -981,14 +1025,14 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | Sheet | Blocks |
 |---|---|
 | 0 Top | The sheets below, lid link, board-to-box ground point, mounting holes |
-| 1 Packs and motor rail | Two pack inputs, LTC4414 pair, 2200 µF, supply switch, 5 mΩ with INA180, 470 µF, 24 V clamp, bleeder, rail voltage reading |
-| 2 Small rails | 9 V, 5 V, 3.3 V, each with test point; all branch off before the supply switch |
+| 1 Packs and motor rail | Two pack inputs, LTC4414 pair, main switch, 2200 µF, reading of its voltage, supply switch, 5 mΩ with INA180, 470 µF, 24 V clamp, bleeder, rail voltage reading |
+| 2 Small rails | 9 V, 5 V, 3.3 V, each with test point. 9 and 5 V branch off before the supply switch; 3.3 V is made from 5 V, with about 250 µF if its regulator allows it (7.2) |
 | 3 Phase drive (A and B) | Driver with 47 Ω, 1 µF, 18 V zener and **10 kΩ at each input**; bridge with 12 V zeners; damping; terminals for 1 Ω and coil; pass transistor; limiter; sense resistors; start/run offset; hold transistor BSS138; 1 kΩ and BAT54 to the TLV9002 |
-| 4 Cut-offs | 6.0 A, 3.2 A long, 2.2 s and 25 s timers with the button mask, supply windows, thermal switch, permission, trip latch with its "armed" half and the supervisor of 5 V (7.2), injected test voltage, "permit" and the switch's gate |
+| 4 Cut-offs | 6.0 A, 3.2 A long, 2.2 s and 25 s timers with the button mask, supply windows, thermal switch, permission, trip latch with its "enabled" half and the supervisor of 5 V (7.2), injected test voltage, "permit" and the switch's gate |
 | 5 FPGA | Supply, 25 MHz clock, straps, programming plug, 5 spare pins, the number line, "permit", the reserved fourth input, bench input |
-| 6 Microcontroller | Supply, 8 MHz clock, FRAM, analog inputs behind their dividers, both "run" inputs, "cut-off now", "armed" (out), the number line (out), the pin of the reserved fourth input, watchdog, programming plug |
+| 6 Microcontroller | Supply, 8 MHz clock, FRAM, analog inputs behind their dividers, both "run" inputs, "cut-off now", "rails in order", "permit", the light, "latch enable" (out), the number line (out), the pin of the reserved fourth input, watchdog, programming plug |
 | 7 Fibers | Request in, light out with its AND gate, status out; the reserved, unfitted fourth input |
-| 8 Encoder and buttons | Encoder plug and buffer, PRIME, PURGE, latching PURGE, CLEAR; filters and clamps |
+| 8 Encoder and buttons | Encoder plug and buffer, PRIME, PURGE, latching PURGE, CLEAR, power button; filters and clamps |
 | 9 Sensors | Air and float with their straps, thermal plug |
 | 10 Speaker | Knob, op-amp, sounder, clamps (3.7) |
 

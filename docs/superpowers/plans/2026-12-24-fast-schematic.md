@@ -56,17 +56,18 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1): the unlock message with the pump's own lock number, the stop that locks after 2 s (**not decided:** wl-sync asks the owner), `HELLO`, and the new status fields `lock` and `rx`.
 - [ ] The microcontroller's pin for the fourth fiber must be a serial receive pin; the FPGA's may be any input.
 - [ ] Plan the pins, the reserved fourth input and the number line (4.3) included; count them.
-- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the pins fit the 64-pin microcontroller (46 counted). Its sheet and stock confirm the type; otherwise back to 48 pins, with 44 usable, and two signals must go.
+- **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the pins fit the 64-pin microcontroller (48 counted). Its sheet and stock confirm the type; otherwise back to 48 pins, with 44 usable, and four signals must go.
 
 ## Group B
 
 ### Task 3: Packs, motor rail, small rails (sheets 1 and 2)
 - **In:** tasks 1, 2; sections 3.1, 5.1 (rail fall), 7.
 - **Out:** two sheets; simulation of switch-on and rail fall.
-- [ ] Draw sheet 1: pack inputs, LTC4414 pair, 2200 µF, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
+- [ ] Draw sheet 1: pack inputs, LTC4414 pair, main switch with the power button, 2200 µF and its reading, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
 - [ ] Draw sheet 2: 9, 5 and 3.3 V, each with a test point. 9 and 5 V branch off before the supply switch; 3.3 V is made from 5 V. Check that 3.3 V never stands above 5 V by more than its regulator allows while both fall.
 - [ ] Show that the motor rail is up within 10 ms of "permit", within the parts' limits (4.2).
-- [ ] Read the real load on the small rails; 7.2 assumes 0.3 A for the 29 ms.
+- [ ] Read the real load on the small rails; the model of 7.2 assumes 0.3 A.
+- [ ] **3.3 V outliving 5 V by 3 ms:** is there a simple regulator whose sheet allows its output above its input, with 250 µF behind it? If not, leave it out and mark the gap of 7.2 as accepted.
 - **Closed when, simulated:** switch-on current within the parts' limits; rail to half in 118-391 ms healthy, and under 60 ms with a leak of 0.1 A; one pack pulled out without a reset. The voltage on every part at 16.8 V is listed against its limit.
 
 ### Task 4: Phase drive (sheet 3, used twice)
@@ -75,16 +76,17 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Draw the sheet, with 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
 - [ ] Choose the start/run offset resistor with the diode's drop included.
 - [ ] Run the corners of 3.4 on the exported netlist.
+- [ ] Rail current with both phases, cold, at the start: the mean over 1 ms stays below 8.5 A (7.2).
 - **Closed when:** currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy and above 2 A with a shorted pass transistor; with 9 V up first the pass gate stays below 2 V; heat of each part listed.
 
 ### Task 5: Cut-offs (sheet 4)
 - **In:** tasks 1, 2; section 7.
 - **Out:** one sheet; truth table; list of thresholds with tolerances.
 - [ ] Draw the cut-offs, the button mask at the timer's **input**, the trip latch, the injected test voltage, "permit".
-- [ ] Draw the latch of 7.2: "armed" and "tripped" in one part, the supervisor on 5 V, the line "cut-off now".
+- [ ] Draw the latch of 7.2: "enabled" and "tripped" in one part, the supervisor on 5 V (at most 4.6 V), the lines "cut-off now" and "rails in order". The windows, the thermal switch and the permission go straight into "permit", not into the latch.
 - [ ] Check each 10 kΩ of 3.1.1 against its driver and its filter, and the test voltage behind its diode against the highest threshold.
 - [ ] Write the truth table of every cut-off and the latch, from switch-on to switch-off, and of each single supply missing.
-- [ ] Simulate dips of 5 V, slow and fast: the supervisor acts before the latch can lose its state by itself.
+- [ ] Simulate dips of 5 V, slow, fast and very short: the supervisor acts before the latch can lose its state by itself. The review left this race open.
 - **Closed when:** every line of the table is safe; thresholds with tolerances are 6.0 A for 0.5 ms, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s; a PRIME of 14.4 s (18.0 s at 200 rpm) doesn't trip; every latched trip stays until the power is switched off.
 
 ### Task 6: FPGA and microcontroller (sheets 5 and 6)
@@ -99,6 +101,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** four sheets; a table of every outside wire shorted.
 - [ ] **Before the fiber sheet:** the fourth fiber's message is agreed (task 2), and the owner has decided about the stop. **wl-sync asks the owner, once, with all options;** don't ask separately. No answer means: reserved, not fitted. If the switch uses this port, it is fitted for that.
 - [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
+- [ ] Give the encoder's and the thermal switch's plug each its own series resistor or limiter, so that a short there doesn't pull 5 V down.
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
 
@@ -110,7 +113,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Join the sheets: lid link, ground point, mounting holes.
 - [ ] Run KiCad's electrical check.
 - [ ] Trace every row of section 8 to a net and a part.
-- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 551 of the trial (555 expected with the four 10 kΩ).
+- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 551 of the trial (555 with the four 10 kΩ; the main switch, the latch's parts and the 10 kΩ of 3.1.1 come on top).
 
 ### Task 9: Independent review
 - **In:** task 8, the spec, the makers' sheets. The reviewer didn't draw any sheet.
@@ -166,10 +169,11 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] **The fourth fiber (4.3.1), if agreed:**
   - Unlocks: right message; wrong number, reason or checksum; one bit flipped at every place; the same message twice; a recording from an earlier lock; a second reason added while the message is on its way; not locked; `trip` without the power off; both chips restarted between lock and message; memory replaced.
   - Stop: light of 1, 49, 51 ms, 1.9 and 2.1 s; in a dose, in PRIME, while locked; light that ends when the sender restarts; light still on at CLEAR.
-  - Noise: random light and dark for hours unlocks nothing. **Planted faults:** a pump that takes any number, and one that keeps the old number when a reason is added; the test must find both.
-- [ ] **CLEAR (5.2):** held through the lock, through a restart, through a rail that fails and returns; a break of 1 ms in the 2 s; never seen released; let go after 1.9 s and after 10.1 s; held for good; the power lost while it is held. None may clear. Let go after 2.1 s and 9.9 s clears. **Planted faults:** a pump that doesn't ask for "released", and one that clears at 2 s without waiting for the release.
-- [ ] **The trip (7.2):** a fall of the line of 1 µs; 5 V lost before, during and after the writing of the lock, at every step of it; switching off, with and without a movement, leaves no lock; packs dipping below 10 V and back lock; the microcontroller restarting alone doesn't trip the latch. **Planted faults:** one that stores nothing below 10 V even when the packs return, and one that arms twice.
-- [ ] "Permit" lost at every step of a dose and of PRIME: nothing resumes, the totals add up, 15 steps of coasting don't lock, 16 do.
+  - Noise: random light and dark for hours unlocks nothing. **Planted faults:** a pump that takes any number, and one that keeps the old number when a reason is added, and one that shows the number before it is stored; the test must find all three. Power lost at every step between lock, storing and first line: no number comes twice. Generator or memory failed: `lock=1`, and no message unlocks.
+  - Gaps of 40 µs in the light of a stop don't end it; the gaps in a message are never bridged.
+- [ ] **CLEAR (5.2):** held through the lock, through a restart, through a rail that fails and returns; a break of 1 ms in the 2 s; never seen released; let go after 1.9 s and after 10.1 s; held for good; **PRIME or PURGE pressed at any time during it;** the power lost while it is held. None may clear. Let go after 2.1 s and 9.9 s clears. **Planted faults:** a pump that doesn't ask for "released", one that clears at 2 s without waiting for the release, and one that ignores PRIME.
+- [ ] **The trip (7.2):** a fall of the line of 1 µs; 5 V lost before, during and after the writing of the lock, at every step of it; every row of the table in 7.2; switching off and power cuts of 1 to 200 ms, with and without a movement, leave no lock and no dead pump; the microcontroller restarting alone doesn't trip the latch. Compare with `hardware/fast/sim/trip_latch.py`. **Planted faults:** a line high at power-on taken as "already enabled"; enable held as a level; the packs' voltage read ahead of the button; no lock when a window opens with good packs; no rule for 9 A; no restart of its own after a dip; the thermal switch or the permission taken for a cut-off.
+- [ ] "Permit" lost at every step of a dose and of PRIME: nothing resumes, the totals add up, 15 steps of coasting don't lock, 16 do; without a movement 3 do. After an `unknown` dose the comparison with the shaft starts afresh and doesn't lock.
 - [ ] Remove each check once.
 - **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes (500 with the fourth fiber's fields) and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
 

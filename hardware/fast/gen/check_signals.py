@@ -2,7 +2,8 @@
 
 It can't tell whether a state is really safe. It finds empty cells, sheets that
 don't exist, signals that don't cross a sheet, double names, states not called
-safe, and lines that break rules F1 to F4 and F7 of signals.md.
+safe, lines that break rules F1 to F4 and F7 of signals.md, and readings that a
+check of the specification needs but the microcontroller doesn't get.
 `--selftest` plants one fault of each kind.
 """
 import copy, csv, pathlib, re, sys
@@ -10,8 +11,25 @@ import copy, csv, pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SUPPLY = ["no_9V", "no_5V_no_3V3", "no_3V3", "no_motor_rail"]
 CHIPS = {"5", "6"}  # sheets of the two 3.3 V chips
-PULLED_DOWN = ["RUN_A", "RUN_B", "PERMIT", "PERM_MOTOR", "PERM_READY", "ARMED", "LIGHT", "STATUS_TX", "TRIP_OK"]
-INTO_5V = ["PERM_MOTOR", "ARMED", "I_START", "BTN_PRIME"]
+PULLED_DOWN = ["RUN_A", "RUN_B", "PERMIT", "PERM_MOTOR", "PERM_READY", "LATCH_EN", "LIGHT", "STATUS_TX", "TRIP_OK",
+               "CUT_NOW", "RAILS_OK", "PERMIT_BACK"]
+INTO_5V = ["PERM_MOTOR", "LATCH_EN", "I_START", "BTN_PRIME"]
+
+# what the checks of the specification (5.1, 5.2, 4.2, 7.2) read at the microcontroller
+READS = {
+    "turns without a request (5.1)": ["ENC_A", "ENC_B", "ACCEPTED", "REQ"],
+    "heartbeat, frame, not ready (5.1)": ["HEARTBEAT", "FRAME", "READY"],
+    "own reading of a dose against the light (5.1)": ["ENC_A", "LIGHT"],
+    "phase and rail currents, leg test (5.1)": ["ISENSE_A_MCU", "ISENSE_B_MCU", "IMOT", "RUN_A", "RUN_B"],
+    "fall of the rail (5.1)": ["VMOT_SENSE"],
+    "pack under load (5.1)": ["VPACK_A", "VPACK_B"],
+    "clearing a lock (5.2)": ["BTN_CLEAR", "BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "V9_SENSE", "V5_SENSE"],
+    "coasting after a lost permit (4.2)": ["PERMIT_BACK"],
+    "trip or power cut (7.2)": ["TRIP_OK", "CUT_NOW", "RAILS_OK", "VBUS_SENSE", "V5_SENSE", "IMOT"],
+    "hot, air, empty (5.2)": ["THERMAL", "AIR", "FLOAT"],
+}
+OWN_PINS = {"memory, SPI": 4, "clock": 1, "programming plug": 2}  # not signals between sheets
+OTHERS = ["PWR_BTN"]  # signals no chip reads, but that must be listed
 
 
 def faults(rows):
@@ -44,7 +62,21 @@ def faults(rows):
     for one in INTO_5V:
         if one not in by_name or "2.0 V threshold" not in by_name[one]["level"]:
             out.append(f"{one}: 3.3 V into 5 V logic without the 2.0 V threshold (F4)")
+    for check, wanted in READS.items():
+        for one in wanted:
+            if one not in by_name or "6" not in re.split(r",\s*", by_name[one]["to_sheet"]):
+                out.append(f"{one}: the microcontroller needs it for: {check}")
+    for one in OTHERS:
+        if one not in by_name:
+            out.append(f"{one}: isn't in the list")
     return out
+
+
+def pins(rows):
+    """Pins of the microcontroller: its signals between sheets, and its own."""
+    names = sum(len(r["signal"].split(", ")) for r in rows
+                if "6" in re.split(r",\s*", r["to_sheet"]) + [r["from_sheet"]])
+    return names, sum(OWN_PINS.values())
 
 
 PLANTS = [  # signal, column, wrong value, words the finding must contain
@@ -57,7 +89,9 @@ PLANTS = [  # signal, column, wrong value, words the finding must contain
     ("IMOT", "level", "0-5 V", "(F2)"),
     ("BTN_CLEAR", "default", "pull-up to 5 V", "(F7)"),
     ("PERM_MOTOR", "default", "none", "(F1, F3)"),
-    ("ARMED", "level", "3.3 V into 5 V logic", "(F4)"),
+    ("LIGHT", "to_sheet", "7", "(5.1)"),
+    ("PWR_BTN", "signal", "BUTTON", "isn't in the list"),
+    ("LATCH_EN", "level", "3.3 V into 5 V logic", "(F4)"),
 ]
 
 
@@ -79,6 +113,8 @@ if __name__ == "__main__":
         found += selftest(rows)
     names = sum(len(r["signal"].split(", ")) for r in rows)
     print("\n".join(found) or f"{names} signals in {len(rows)} rows, form and rules in order")
+    crossing, own = pins(rows)
+    print(f"Microcontroller: {crossing} + {own} = {crossing + own} pins")
     if "--selftest" in sys.argv and not found:
         print(f"{len(PLANTS)} planted faults found")
     sys.exit(bool(found))
