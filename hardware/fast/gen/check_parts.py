@@ -99,6 +99,7 @@ HOLES = {
     **dict.fromkeys(("HFBR-1414TZ", "HFBR-2412TZ"), ({i: (0, 2.54 * (i - 1)) if i < 5 else (2.54, 2.54 * (8 - i)) for i in range(1, 9)}, 1.10)),    # 1.02 mm + 0.08 mm tolerance
     "C_2200u_35V": (row(2, 7.5), .98), "C_470u_35V": (row(2, 5.0), .78), "C_330u_10V": (row(2, 2.5), .68),      # lead + 0.08 + 0.1 mm
     "OSTTC022162": (row(2, 5.08), 1.30), "B2B-XH-A": (row(2, 2.5), 1.03), "B3B-XH-A": (row(3, 2.5), .98), "B4B-XH-A": (row(4, 2.5), .98),
+    "B8B-PHDSS": ({i: ((i - 1) // 2 * 2.0, (i - 1) % 2 * 2.0) for i in range(1, 9)}, .78),      # ePHD page 1, turned by 180 degrees
     "B5B-XH-A": (row(5, 2.5), .98), "B5B-PH-K-S": (row(5, 2.0), .78), "B4P-VH": (row(4, 3.96), 1.73),   # JST's smallest hole + 0.08 mm
     **{f"PRPC{n:03d}SAAN-RC": (row(n, 2.54), 1.0) for n in (2, 3, 4, 5, 8)},
     "206-8ST": ({**{i: (2.54 * (i - 1), 0) for i in range(1, 9)}, **{i: (2.54 * (16 - i), -7.62) for i in range(9, 17)}}, .62),
@@ -319,6 +320,8 @@ def plant():
         ("a capacitor's plus and minus swapped (2200 uF)", lib, swap("C_2200u_35V", 1, 2), "C_2200u_35V: symbol pin"),
         ("a plug turned round (encoder)", pre + "Encoder_5W_Keyed_Drill0.8mm.kicad_mod", lambda t: re.sub(r'pad "(\d)"', lambda m: f'pad "{6 - int(m[1])}"', t),
          "B5B-PH-K-S: the body lies"),
+        ("the air sensor's two rows swapped (PHD)", pre + "JST_PHD_B8B-PHDSS_2x04_Drill0.8mm.kicad_mod",
+         lambda t: re.sub(r'pad "(\d)"', lambda m: f'pad "{int(m[1]) + 1 if int(m[1]) % 2 else int(m[1]) - 1}"', t), "B8B-PHDSS: pin"),
         ("a button mirrored (B3F)", pre + "SW_Omron_B3F-1002.kicad_mod", lambda t: t.replace('pad "4"', "@").replace('pad "3"', 'pad "4"').replace("@", 'pad "3"'),
          "B3F-1002: pin"),
         ("a pin wrong in the table (TPS7A4901)", tab, sub(r"(TPS7A4901DGNR[^\n]*,)1,OUT,", r"\g<1>1,FB,"), "TPS7A4901: symbol pin 1"),

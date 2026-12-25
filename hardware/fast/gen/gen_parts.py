@@ -170,6 +170,8 @@ PARTS = {
                  "Plug XH, 5-way, 3 A"),
     "B5B-PH-K-S": ("Connector_Generic:Conn_01x05", "J", conn(5), "wl-fast:Encoder_5W_Keyed_Drill0.8mm", "JST", "B5B-PH-K-S", "455-1707-ND",
                    "Plug PH, 5-way, 2 A, strong pin 1 marks (encoder)"),
+    "B8B-PHDSS": ("Connector_Generic:Conn_02x04_Odd_Even", "J", conn(8), "wl-fast:JST_PHD_B8B-PHDSS_2x04_Drill0.8mm", "JST", "B8B-PHDSS", "455-2230-ND",
+                  "Plug PHD, two rows, 8-way, 3 A (air sensor only)"),
     "B4P-VH": ("Connector_Generic:Conn_01x04", "J", conn(4), "wl-fast:JST_VH_B4P-VH_1x04_Drill1.75mm", "JST", "B4P-VH", "455-B4P-VH-ND", "Plug VH, 4-way, 10 A (motor)"),
     **{f"PRPC{n:03d}SAAN-RC": (f"Connector_Generic:Conn_01x{n:02d}", "J", conn(n), f"Connector_PinHeader_2.54mm:PinHeader_1x{n:02d}_P2.54mm_Vertical", "Sullins",
                                f"PRPC{n:03d}SAAN-RC", f"35-PRPC{n:03d}SAAN-RC-ND", f"Pin header, 1 x {n}, 2.54 mm, 3 A") for n in (2, 3, 4, 5, 8)},
@@ -367,6 +369,7 @@ def footprints():
             ("JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "JST_XH_B2B-XH-A_1x02_Drill1.05mm", 2, 1.05, STOCK_FP, "Connector_JST"),
             ("JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical", "JST_XH_B3B-XH-A_1x03_Drill1.0mm", 3, 1.0, STOCK_FP, "Connector_JST"),
             ("JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical", "JST_XH_B4B-XH-A_1x04_Drill1.0mm", 4, 1.0, STOCK_FP, "Connector_JST"),
+            ("JST_PHD_B8B-PHDSS_2x04_P2.00mm_Vertical", "JST_PHD_B8B-PHDSS_2x04_Drill0.8mm", 8, .8, STOCK_FP, "Connector_JST"),
             ("JST_VH_B4P-VH_1x04_P3.96mm_Vertical", "JST_VH_B4P-VH_1x04_Drill1.75mm", 4, 1.75, STOCK_FP, "Connector_JST"),
             ("JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical", "JST_XH_B5B-XH-A_1x05_Drill1.0mm", 5, 1.0, STOCK_FP, "Connector_JST"),
             ("Encoder_5W_Keyed", "Encoder_5W_Keyed_Drill0.8mm", 5, .8, slow, "wl-juicer")):

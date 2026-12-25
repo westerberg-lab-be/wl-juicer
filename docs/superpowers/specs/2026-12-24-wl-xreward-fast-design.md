@@ -160,7 +160,7 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | **Rail amplifier** | INA180A2, gain 50 | 5 mΩ × 50 = 0.25 V per ampere [V, C] |
 | **Rail current resistor** | WSL25125L000FEA18, 5 mΩ, 2 W | 0.4 W at 9 A [V, C] |
 | **Clamps** | Rail SMCJ20A; lines SM05T1G; gates 12 V MMSZ5242BT1G and 18 V SZMMSZ5248BT1G | SMCJ20A: conducts from 22.2-24.5 V, at most 32.4 V at 46 A: below the 35 V of the capacitors and the 40 V of the switches [V] |
-| **Connectors** | Motor: JST VH, 4-pin, 10 A. Packs and series resistors: On Shore OSTTC022162, 15 A. Encoder: JST PH, 5-pin. All other plugs: JST XH, 3 A | Replace Molex and Phoenix, whose sites refuse their drawings. XH is too weak for the motor's 3.5 A. **Air sensor and knob must not have the same 5-pin plug:** exchanged, they could reverse the sensor's supply, which destroys it. To be settled in the schematic |
+| **Connectors** | Motor: JST VH, 4-pin, 10 A. Packs and series resistors: On Shore OSTTC022162, 15 A. Encoder: JST PH, 5-pin. **Air sensor: JST PHD, two rows of 4** (B8B-PHDSS, 3 spare pins). All other plugs: JST XH, 3 A | Replace Molex and Phoenix, whose sites refuse their drawings. XH is too weak for the motor's 3.5 A. **The air sensor has a plug of a kind used nowhere else on the board:** exchanged with the 5-pin plug of knob and sounder, its supply could be reversed, which destroys it |
 | CLEAR button | APEM ISR3SAD200, as PRIME | Hole 13.6 mm, at least 20 mm apart [V] |
 | Box | **Hammond 1550N** | 240.3 × 240.3 × 96.3 mm inside, 8 screw bosses [V] |
 | Packs | SWIT PB-S98S | 100 W, 8 A in total [10a, V2]; 121 × 95 × 59 mm [10b] |
@@ -791,7 +791,7 @@ See `hardware/fast/mech/floorplan.png`. A script checks every part drawn against
 |---|---|---|
 | Size | 175 × 138 mm | 175 × 138 mm |
 | Area taken, parts with 0.25 mm around | **56 %** (52 % before the re-check's parts) | 53 % |
-| Pads | 1,662 | 1,626 |
+| Pads | 1,665 | 1,626 |
 | Copper layers | 4 | 4 |
 
 - **My own check and KiCad's design check both find no overlap** and nothing over the edge or in the notch. Tall parts (over 35 mm) stay out from under the buttons. The capacitor is 25 mm.

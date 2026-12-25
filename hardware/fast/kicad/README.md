@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 66 parts have a symbol, a footprint and pins read from the maker's sheet. The 30 parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts of the second round (list below).
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 67 parts have a symbol, a footprint and pins read from the maker's sheet. The 30 parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts of the second round (list below).
 
 | File | What |
 |---|---|
@@ -12,15 +12,15 @@ Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 **Checks, all from any folder:**
 | Script | Shows |
 |---|---|
-| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 20 faults and shows that each is found |
+| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 21 faults and shows that each is found |
 | `../gen/kicad_check.py` | KiCad's own electrical and board check with every part placed once |
 
 ## Second round: for the second reader
-Read once so far. The last 240 rows of `pin-table.csv`, and the SN74AHCT14:
+Read once so far. The last 248 rows of `pin-table.csv`, and the SN74AHCT14:
 - **Chips:** LCMXO2-1200HC, TPS7A4501, TPS7A4533, TLV803EA43, LM4040-2.5, SN74HCT08, SN74AHCT14
 - **Transistor, diodes:** IRLZ44N, MMSZ5242B, MMSZ5248B, SMCJ20A, SM05, LTST-C170KGKT
 - **Capacitors, resistors:** C_2200u_35V, C_470u_35V, C_330u_10V, C1210_2u2_100V, C1210_10u_50V, C0805_10u_25V, C0805_1u_50V, C0603_100n_50V, WSL2512_5m, R2512_33R, R2512_1k, R1210_47R, R0805_10k
-- **Plugs, switches:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B4P-VH, PRPC002SAAN-RC to PRPC008SAAN-RC, 206-8ST, B3F-1002, TestPoint_5000
+- **Plugs, switches:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B8B-PHDSS, B4P-VH, PRPC002SAAN-RC to PRPC008SAAN-RC, 206-8ST, B3F-1002, TestPoint_5000
 
 **Where the maker prints no pin numbers, they are ours,** and the row says so: the tab of the TPS7A4501, two-lead diodes and capacitors, screw terminal, pin headers, strap switch.
 
@@ -39,7 +39,7 @@ KiCad's own is used unchanged where it fits the sheet (`parts.csv`). These diffe
 | B3F-1002 | Omron's four terminal numbers; KiCad numbers only two |
 | OSTTC022162 | KiCad has none |
 | **Fiber ports, HFBR** | **Hole 1.15 mm.** Broadcom asks for at least 1.02 mm finished, PCBWay holds ±0.08 mm: 1.07 mm at least |
-| JST plugs | Holes 0.1 mm above JST's smallest (XH 1.0 and with 2 pins 1.05, PH 0.8, VH 1.75 mm), so that JST's smallest hole stays after the same tolerance |
+| JST plugs | Holes 0.1 mm above JST's smallest (XH 1.0 and with 2 pins 1.05, PH and PHD 0.8, VH 1.75 mm), so that JST's smallest hole stays after the same tolerance |
 
 **Bottom views:** ECS and Broadcom number their pins as seen from below. The footprints are the mirror image, checked by hand against ECS Figure 1 and the Broadcom sheet, pages 9, 19, 25. With the port to the right, pin 1 is at the top on the back row, 8 beside it toward the port.
 
@@ -77,6 +77,9 @@ Limits from the sheets, for the rules in 3.1.1 of the specification.
 - **It needs fast edges.** A slow input can make it oscillate. So the thermal switch, with its filter, goes through a Schmitt gate (SN74AHCT14) first.
 - **3.3 V into 5 V logic: 74HCT74, SN74HCT32, SN74AHCT14.** The first two take 2.0 V as high.
 - **SN74AHCT14 is at the edge of the rule:** it switches at 1.9 V at the latest on 4.5 V, but at 2.1 V on 5.5 V. A 3.3 V signal has room enough; a signal of exactly 2.0 V has none.
+
+## Plugs that must not be exchanged
+**The air sensor has its own kind of plug,** B8B-PHDSS: two rows of 4 at 2.0 mm. Knob and sounder have the 5-pin XH, one row at 2.5 mm, the encoder the 5-pin PH, one row at 2.0 mm. The rows and pitches don't match, and both 5-pin housings are longer than the sensor's 9.9 mm header. The mating half is PHDR-08VS with SPHD-002T-P0.5 (AWG 28-24) or SPHD-001T-P0.5 (AWG 26-22) contacts. Reversed supply destroys the sensor.
 
 ## Stock, read 2026-12-24
 | Wanted | Order | Why |

@@ -56,6 +56,7 @@ B3B-XH-A,JST,B3B-XH-A,455-2248-ND,KiCad Connector_Generic:Conn_01x03,wl-fast:JST
 B4B-XH-A,JST,B4B-XH-A,455-B4B-XH-A-ND,KiCad Connector_Generic:Conn_01x04,wl-fast:JST_XH_B4B-XH-A_1x04_Drill1.0mm,own
 B5B-XH-A,JST,B5B-XH-A,455-B5B-XH-A-ND,KiCad Connector_Generic:Conn_01x05,wl-fast:JST_XH_B5B-XH-A_1x05_Drill1.0mm,own
 B5B-PH-K-S,JST,B5B-PH-K-S,455-1707-ND,KiCad Connector_Generic:Conn_01x05,wl-fast:Encoder_5W_Keyed_Drill0.8mm,own
+B8B-PHDSS,JST,B8B-PHDSS,455-2230-ND,KiCad Connector_Generic:Conn_02x04_Odd_Even,wl-fast:JST_PHD_B8B-PHDSS_2x04_Drill0.8mm,own
 B4P-VH,JST,B4P-VH,455-B4P-VH-ND,KiCad Connector_Generic:Conn_01x04,wl-fast:JST_VH_B4P-VH_1x04_Drill1.75mm,own
 PRPC002SAAN-RC,Sullins,PRPC002SAAN-RC,35-PRPC002SAAN-RC-ND,KiCad Connector_Generic:Conn_01x02,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,"KiCad, unchanged"
 PRPC003SAAN-RC,Sullins,PRPC003SAAN-RC,35-PRPC003SAAN-RC-ND,KiCad Connector_Generic:Conn_01x03,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,"KiCad, unchanged"
