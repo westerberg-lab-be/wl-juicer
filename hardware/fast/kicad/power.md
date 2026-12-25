@@ -109,7 +109,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 600 shorts each, with rare doses, with many (228 a minute) and in turns. No false alarm in 1200 simulated hours for each row; each would cost 5 s in the dark.
 
 - **Assumed [A], to be measured on the first pump:** 15 mV rms of noise in one 20 ms mean; a drift of ±50 mV in an hour; a pack that recovers from a load by a third of its resistance in 1 s and by two thirds in 60 s; 25 W from the rail in a dose.
-- **What it bears:** noise up to 30 mV rms. **At 35 W in a dose the weak pack's 3 Ω was found late, at 45 W no longer, nor with two stiff packs at 10.5 V;** the short then takes only about 35 W, less than a dose does (tried with a median of 8).
+- **What it bears:** noise up to 30 mV rms. **At 35 W in a dose the weak pack's 3 Ω was found after 14 s, at 45 W not at all, nor with two stiff packs at 10.5 V;** the short then takes only about 35 W, less than a dose does.
 - **What it doesn't find:** a short that takes less than about 1.2 times a dose's power; one that grows by less than 1 mV/s at the 2200 µF; one during PURGE, until it ends. Those wait for the next arming.
 - **A fire still can't be excluded:** 264 W for 4 s are about 1 kJ in one small part.
 
