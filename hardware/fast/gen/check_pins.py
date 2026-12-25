@@ -61,13 +61,14 @@ UNITS = [
 EDGES = ["ENC_Z", "LIGHT", "READY"]        # an interrupt line each, so that no edge is lost
 COPIES = ["RUN_A", "RUN_B"]                # their interrupt lines start the copy of the step count (5.1)
 PERMISSIONS = ["PERM_MOTOR", "PERM_READY"]
+YESES = ["RUN_A", "RUN_B", "LIGHT"]       # the FPGA's yeses that the microcontroller also reads
 OWN = ["MEM_CS", "MEM_SCK", "MEM_MISO", "MEM_MOSI", "CLOCK", "SWDIO", "SWCLK"]
 # words the plan must have for the parts around the pin: the safe state while the chip doesn't drive it
 MUST = {
     MCU: {"PERM_MOTOR PERM_READY": "10 kohm to ground at this pin", "STATUS_TX": "10 kohm to ground", "MEM_CS": "10 kohm pull-up", "FPGA_RESTART": "gate of a BSS138, 10 kohm to ground", "NRST": "10 kohm pull-up",
-          "REQ": "680 pF", "ACCEPTED": "15 nF", "LEG_A1 LEG_B1 RUN_A RUN_B LIGHT HEARTBEAT READY FRAME ACCEPTED": "1 kohm in series", "NUMBER": "divider at the FPGA",
+          "REQ": "680 pF", "ACCEPTED": "15 nF", "LEG_A1 LEG_B1 HEARTBEAT READY FRAME ACCEPTED": "1 kohm in series", "RUN_A RUN_B LIGHT": "kohm in series of its own", "NUMBER": "divider at the FPGA",
           "BTN_CLEAR FLOAT": "pull-up to 3.3 V of this chip", "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V", "SWCLK": "10 kohm to ground"},
-    FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on", "PERM_MOTOR PERM_READY": "BAT54 to the FPGA's 3.3 V",
+    FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on", "PERM_MOTOR PERM_READY": "BAT54 to the FPGA's 3.3 V", "PERM_MOTOR NUMBER PERM_READY": "PULLMODE=NONE",
            "LEG_A1 LEG_B1": "1 kohm in series of its own", "LEG_A1 LEG_A2 LEG_B1 LEG_B2": "10 kohm in series",
            "RUN_A RUN_B I_START LIGHT HEARTBEAT ACCEPTED FRAME READY REQ FOURTH": "1 kohm in series",
            "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V"},
@@ -86,6 +87,7 @@ DECADE, COLDER = 0.07, 1.77e-3             # V less for a tenth of the current; 
 BACK = 9e-6
 LOW = 0.8                                  # V: low for an SN74HCT08 and for the FPGA
 TO_GROUND = 1 / (1 / 10 + 1 / 11)          # kohm on a permission line: 10 at the microcontroller, 1 + 10 at the gate
+SWITCH = "3.3 and 10 kohm to ground at the supply switch's transistor"   # one more way to ground, on PERM_MOTOR only
 
 PORTS = {
     "adc": "PA0 PA1 PA2 PA3 PA4 PA5 PA6 PA7 PB0 PB1 PB2 PB10 PB11 PB12 PC4 PC5",
@@ -169,19 +171,24 @@ def behind_divider(series, ground):
     return most, (RAIL[0] - DROP) * part - LEAK * 1e3 * series * part
 
 
-def behind_schottky(series, supply=SOUND, celsius=COLD):
+def to_ground(outside):
+    """kohm from a permission line to ground, by the parts the plan names."""
+    return 1 / (1 / TO_GROUND + (1 / 13.3 if SWITCH in outside else 0))
+
+
+def behind_schottky(series, supply=SOUND, celsius=COLD, ground=TO_GROUND):
     """A permission at the FPGA: the most with 5 V on the microcontroller and the current then, the least high level,
     and the most low level at 60 C, with the microcontroller in reset: only the resistors to ground hold the line."""
     ohms, most = 1e3 * series, supply + SCHOTTKY
     for _ in range(50):                    # the drop follows the current, the current the drop
         most = supply + SCHOTTKY + DECADE * math.log10((HIGH - most) / (ohms * (1 - PART)) / 1e-4) + COLDER * (25 - celsius)
-    low = (LEAK + BACK) * (ohms + 1e3 * TO_GROUND) * (1 + PART)
+    low = (LEAK + BACK) * (ohms + 1e3 * ground) * (1 + PART)
     return most, (HIGH - most) / (ohms * (1 - PART)), RAIL[0] - DROP - LEAK * ohms * (1 + PART), low
 
 
-def raised(series, supply):
-    """Volts on a permission line if the FPGA, at this supply, drives its input high while the microcontroller is in reset."""
-    ground = TO_GROUND * (1 + PART)
+def raised(series, supply, ground):
+    """Volts on a line if one chip, at this supply, drives its input high through its resistor and the other one doesn't drive."""
+    ground *= 1 + PART
     return supply * ground / (ground + series * (1 - PART))
 
 
@@ -217,7 +224,8 @@ def crossing(rows, plans, supply=SOUND):
                     if not m:
                         out.append(f"{s}: no resistor and BAT54 ahead of the FPGA")
                         continue
-                    (most, amps, least, low), up = behind_schottky(float(m[1]), supply), [raised(float(m[1]), v) for v in (RAIL[1], HIGH)]
+                    ground = to_ground(near)
+                    (most, amps, least, low), up = behind_schottky(float(m[1]), supply, ground=ground), [raised(float(m[1]), v, ground) for v in (RAIL[1], HIGH)]
                     volts[s] = (f"{most:.2f} V at {COLD} C, high level at least {least:.2f} V, low level at most {low:.2f} V, "
                                 f"raised by the FPGA to {up[0]:.2f} V, to {up[1]:.2f} V if that chip has {HIGH} V")
                     if least < FPGA_HIGH:
@@ -247,6 +255,12 @@ def crossing(rows, plans, supply=SOUND):
                 most = pushed_back(float(m[1]), float(m[2]))
                 volts[s] = f"{most:.2f} V"
             else:
+                if s in YESES:                                               # the other way round: this chip must not say yes for the FPGA
+                    m = re.search(r"10 kohm to ground at the AND gate; ([\d.]+) kohm in series of its own", near)
+                    up = [raised(float(m[1]), v, 10) for v in (RAIL[1], HIGH)] if m else [HIGH, HIGH]
+                    volts[s] = f"raised by the microcontroller to {up[0]:.2f} V, to {up[1]:.2f} V if that chip has {HIGH} V"
+                    if up[1] > LOW:
+                        out.append(f"{s}: the microcontroller alone can raise it to {up[1]:.2f} V")
                 if HIGH > RAIL[0] + MCU_ABOVE or port(mcu[s]["name"]) in PORTS["dac"]:
                     out.append(f"{s}: too much for the microcontroller")
                 continue
@@ -379,7 +393,8 @@ def check(rows, pins, plans):
         said.append(f"Plan of the {'microcontroller' if part == MCU else 'FPGA'}: {len(spare)} pins free" + (": " + " ".join(spare) if part == MCU else ""))
     found, volts = crossing(rows, plans)
     out += found
-    said.append("At the FPGA's pins with 5.3 V on the microcontroller (3.75 V allowed): " + "; ".join(f"{s} {v}" for s, v in volts.items()))
+    said.append("At the FPGA's pins with 5.3 V on the microcontroller (3.75 V allowed): " + "; ".join(f"{s} {v}" for s, v in volts.items() if s not in YESES))
+    said.append("The FPGA's yeses, that chip blank or in reset (0.8 V is low): " + "; ".join(f"{s} {volts[s]}" for s in YESES if s in volts))
     edge = [behind_schottky(33, RAIL[1], c)[0] for c in (25, COLD)]
     said.append(f"Second fault, the FPGA's supply at {RAIL[1]} V, the edge of the firmware's window: {edge[0]:.2f} V on a permission at 25 C, {edge[1]:.2f} V at {COLD} C")
     return out, said
@@ -458,6 +473,10 @@ def plants(rows, pins, plans):
         ("47 kohm at a permission: low enough at 25 C, not at 60 C", *at(FPGA, "PERM_MOTOR", outside="47 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on"), "at 60 C"),
         ("22 kohm at a permission: the FPGA with 5.3 V can give it", *at(FPGA, "PERM_READY", outside="22 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on"), "alone can raise it"),
         ("10 kohm at a permission", *at(FPGA, "PERM_READY", outside="10 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on"), "through its BAT54"),
+        ("1 kohm at a run line: the microcontroller alone can say both yeses", *at(MCU, "RUN_A", outside="10 kohm to ground at the AND gate; 1 kohm in series of its own"), "microcontroller alone can raise"),
+        ("47 kohm at the light: the microcontroller with 5.3 V can raise it", *at(MCU, "LIGHT", outside="10 kohm to ground at the AND gate; 47 kohm in series of its own"), "microcontroller alone can raise"),
+        ("a run line that shares the FPGA's resistor", *at(MCU, "RUN_B", outside="10 kohm to ground at the AND gate; 1 kohm in series"), "in series of its own"),
+        ("a pull inside the FPGA at a permission", *at(FPGA, "PERM_MOTOR", outside="33 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on"), "PULLMODE=NONE"),
         ("a permission with the resistor at its gate only", *at(MCU, "PERM_READY", outside="10 kohm to ground at the gate"), "at this pin"),
         ("150 kohm at a permission", *at(FPGA, "PERM_READY", outside="150 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on"), "isn't high"),
         ("a pulled-up button beside a permission", *swap(MCU, "BTN_PURGE", "PC9"), "BTN_PURGE at the next pin"),

@@ -59,7 +59,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 
 `pins-microcontroller.csv` and `pins-fpga.csv` are the pin plans, one row for each pin.
 
-`gen/check_pins.py` compares the list with `kicad/pin-table.csv` and checks both plans: every signal at one pin, no pin twice, the pin able to do it, timers and serial lines of the right unit, bank voltage, a resistor for each safe state, no permission at a pin that the maker's sheet warns of, and the voltage at the other chip's pins when one 3.3 V rises to 5 V. `--selftest` plants 56 faults. 1 s.
+`gen/check_pins.py` compares the list with `kicad/pin-table.csv` and checks both plans: every signal at one pin, no pin twice, the pin able to do it, timers and serial lines of the right unit, bank voltage, a resistor for each safe state, no permission at a pin that the maker's sheet warns of, and the voltage at the other chip's pins when one 3.3 V rises to 5 V. It also checks that neither chip can give the other's yes. `--selftest` plants 60 faults. 1 s.
 
 ## `mech/`: floor plan and shaft parts
 | File | What | Time |

@@ -39,12 +39,13 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - `REQ` and `ACCEPTED` go to counters without a long enough filter: 22 kΩ and 680 pF, and 1 kΩ and 15 nF, ahead of the pins. The requests' filter stands behind the branch to the FPGA.
 - No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V. **Not without the chip's own supply:** then 4.0 V. Left, a double fault.
 - **Each permission has 10 kΩ to ground at the pin and again at the receiving end.**
+- **68 kΩ of its own at `RUN_A`, `RUN_B` and `LIGHT`,** at this chip's pins: it reads the FPGA's yeses and can't give them.
 - `BTN_PURGE` at PC13: the tamper input and the RTC output stay off.
 - **`VPACK_A` and `VPACK_B` put up to 2.6 V on the unpowered chip,** whenever a pack is on and the pump is off. PA2 and PA3 bear it: 4.0 V are allowed there without supply, also for a converter pin, and no current flows in.
 
-**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 33 kΩ with a BAT54, both close to the pin, with the large hysteresis on. The clamps must be on in the settings: without them a pin may leak too much for 33 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
+**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 33 kΩ with a BAT54, both close to the pin, with the large hysteresis on. **No pull inside, `PULLMODE=NONE`, at these three and at every other input:** behind 33 kΩ the pull-down would keep the permission low for ever. The clamps must be on in the settings: without them a pin may leak too much for 33 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
 
-**One 3.3 V at 5.3 V:** at the FPGA at most 3.66 V on the permissions, at 0 °C, where the diode drops most, and with a sound regulator (3.4 V at most). Only with a second fault, its 3.3 V at 3.5 V, 3.72 V at 25 °C and 3.76 V at 0 °C. At most 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. The other way round, the FPGA can raise a permission to 0.49 V, with 5.3 V at that chip to 0.74 V; below 0.8 V is low. At 60 °C leakage lifts a missing permission to at most 0.73 V at the FPGA. `check_pins.py` calculates all this from the resistors in the plans.
+**One 3.3 V at 5.3 V:** at the FPGA at most 3.66 V on the permissions, at 0 °C, where the diode drops most, and with a sound regulator (3.4 V at most). Only with a second fault, its 3.3 V at 3.5 V, 3.72 V at 25 °C and 3.76 V at 0 °C. At most 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. The other way round, the FPGA can raise `PERM_READY` to 0.49 V, with 5.3 V at that chip to 0.74 V, and `PERM_MOTOR` to 0.36 and 0.55 V, because the resistors at the supply switch's transistor pull there too; below 0.8 V is low. **The microcontroller can raise "run" and the light to 0.46 V, with 5.3 V at that chip to 0.69 V:** it reads them behind 68 kΩ each. At 60 °C leakage lifts a missing permission to at most 0.73 V at the FPGA. `check_pins.py` calculates all this from the resistors in the plans.
 
 **Read since** (2026-12-25): the FPGA maker's guide FPGA-TN-02155 5.1 for the resistors at the kept pins (specification, 4.3), and RM0444 rev. 6: a new chip ignores the boot pin PA14 (specification, 5.7).
 
@@ -53,7 +54,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **The case "3.3 V without 5 V" isn't in the list.** Both 3.3 V are made from 5 V, so losing 5 V always takes them too: one column, `no_5V_no_3V3`. Losing one of them by its own regulator: `no_3V3_FPGA`, `no_3V3_MCU`.
 
-**Not in the list: a supply that is too high.** One 3.3 V at 5 V: that chip may die, the other one stays within its limits and still has to agree. 5 V at the pack voltage: not safe in every case, see the specification, 7.2. 1 kΩ in series stands in every line between the chips and from a chip to 5 V logic.
+**Not in the list: a supply that is too high.** One 3.3 V at 5 V: that chip may die, the other one stays within its limits and still has to agree. 5 V at the pack voltage: not safe in every case, see the specification, 7.2. At least 1 kΩ in series stands in every line between the chips and from a chip to 5 V logic.
 
 ## The rules
 Decided on 2026-12-24. The specification has them in full.
