@@ -21,11 +21,11 @@ sys.path.insert(0, str(HERE.parents[1] / "gen"))
 from check_juicer_netlist import parse_netlist  # noqa: E402
 
 SUPPLIES = {"GND": {1, 2}, "VBUS": {1, 2}, "VMOT": {1}, "+5V": {1, 2}, "+5V_PORTS": {2}, "+9V": {2}, "+3V3_FPGA": {2}, "+3V3_MCU": {2}}
-INSIDE = {1: {"PACK_A", "PACK_B", "VPACKS", "GATE_A", "GATE_B", "GATE_MAIN", "GATE_SW", "VMOT_SW", "IMOT_RAW"}, 2: {"V5_ADJ", "V5P_ADJ", "V9_FB"}}
+INSIDE = {1: {"PACK_A", "PACK_B", "VPACKS", "GATE_A", "GATE_B", "GATE_MAIN", "GATE_SW", "SLOPE_MAIN", "SLOPE_SW", "VMOT_SW", "IMOT_RAW"}, 2: {"V5_ADJ", "V5P_ADJ", "V9_FB"}}
 
 # Highest steady voltage of each net with a full pack, 16.8 V, everything whole; 5 V at the top of its tolerance.
 TOP = {"GND": 0, "PACK_A": 16.8, "PACK_B": 16.8, "VPACKS": 16.8, "VBUS": 16.8, "VMOT_SW": 16.8, "VMOT": 16.8, "PWR_BTN": 16.8, "SW_GATE": 16.8,
-       "GATE_A": 16.8, "GATE_B": 16.8, "GATE_MAIN": 16.8, "GATE_SW": 16.8, "+9V": 9.5, "+5V": 5.13, "+5V_PORTS": 5.13, "+3V3_FPGA": 3.4, "+3V3_MCU": 3.4, "V5_ADJ": 1.24, "V5P_ADJ": 1.24, "V9_FB": 1.2,
+       "GATE_A": 16.8, "GATE_B": 16.8, "GATE_MAIN": 16.8, "GATE_SW": 16.8, "SLOPE_MAIN": 16.8, "SLOPE_SW": 16.8, "+9V": 9.5, "+5V": 5.13, "+5V_PORTS": 5.13, "+3V3_FPGA": 3.4, "+3V3_MCU": 3.4, "V5_ADJ": 1.24, "V5P_ADJ": 1.24, "V9_FB": 1.2,
        "IMOT_RAW": 5.13, "IMOT": 2.86, "V3F_SENSE": 1.86, "V5_SENSE": .86, "V9_SENSE": 1.67, "VBUS_SENSE": 2.95, "VMOT_SENSE": 1.53, "VPACK_A": 2.6, "VPACK_B": 2.6}
 # kind: list of (what, pin, other pin or None for ground, limit in V, source). Two-pin parts: pin 1 to pin 2.
 LIMITS = {
@@ -53,7 +53,7 @@ def expected():
               f"U LTC4414 2>GND 3>GND 6>VPACKS 7>PACK_{p} 8>GATE_{p}", f"Q SQM120P04-04L 1>GATE_{p} 2>PACK_{p} 3>VPACKS"]
     for src, g, n, d, slow in (("VPACKS", "GATE_MAIN", "PWR_BTN", "VBUS", "120k"), ("VBUS", "GATE_SW", "SW_GATE", "VMOT_SW", "22k")):
         e += [f"Q SQM120P04-04L 1>{g} 2>{d} 3>{src}", f"D BAT54 1>{n} 3>{g}", f"D MMSZ5242B 1>{src} 2>{g}", f"R {src} {n} 4.7k", f"R {src} {g} 220k",
-              f"C {d} {g} 100n", f"R {n} {g} {slow}"]
+              f"C {d} SLOPE_{g[5:]} 220n", f"C SLOPE_{g[5:]} {g} 220n", f"R {n} {g} {slow}"]
     e += ["C VPACKS GATE_MAIN 1u 2", "C VBUS GND 2200u", "R VMOT_SW VMOT 0.005", "U INA180A2 2>GND 3>VMOT_SW 4>VMOT 5>+5V 1>IMOT_RAW", "C VMOT GND 470u",
           "D SMCJ20A 1>VMOT 2>GND", "R VMOT GND 1k", "U TPS7A4501 1>VBUS 2>VBUS 3>GND 4>+5V 5>V5_ADJ 6>GND", "U TPS7A4501 1>VBUS 2>VBUS 3>GND 4>+5V_PORTS 5>V5P_ADJ 6>GND",
           "R +5V V5_ADJ 3.09k", "R V5_ADJ GND 1.00k", "R +5V_PORTS V5P_ADJ 3.09k", "R V5P_ADJ GND 1.00k", "C +5V_PORTS GND 10u 2",
@@ -70,14 +70,14 @@ def number(v):
     return float(m[1]) * {"k": 1e3, "u": 1e-6, "n": 1e-9, "": 1}[m[2]]
 
 
-def read():
+def read(sheets="12"):
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "fast.net"
         subprocess.run(["kicad-cli", "sch", "export", "netlist", "-o", f, FAST / "kicad/fast.kicad_sch"], check=True, capture_output=True)
         n = parse_netlist(f)
     parts = {}
     for (ref, pin), net in n.pin_nets().items():
-        if re.match(r"[A-Z]+[12]\d\d$", ref):
+        if re.match(rf"[A-Z]+[{sheets}]\d\d$", ref):
             parts.setdefault(ref, [n._lib[ref].split(":")[1], n.value_of(ref), {}])[2][pin] = "NC" if net.startswith("unconnected") else net
     return parts
 
@@ -164,11 +164,15 @@ def faults(parts, rows):
 def drawing_faults():
     """KiCad's electrical check, and whether the generators give the files in the repository."""
     out = []
-    names = ["fast.kicad_sch", "1-packs-motor-rail.kicad_sch", "2-small-rails.kicad_sch"]
+    names = sorted(f.name for f in (FAST / "kicad").glob("*.kicad_sch"))
+    drawn = {n[0] for n in names}
+    waiting = {s for r in csv.DictReader(open(FAST / "signals.csv", newline="")) if not set(re.split(r",\s*", r["from_sheet"] + "," + r["to_sheet"])) <= drawn
+               for s in re.split(r",\s*", r["signal"])}  # their other end isn't drawn yet
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "erc.json"
         subprocess.run(["kicad-cli", "sch", "erc", "--severity-all", "--format", "json", "-o", f, FAST / "kicad/fast.kicad_sch"], check=True, capture_output=True)
-        out += [f"KiCad: {v['type']}, {v['description']}" for s in json.loads(f.read_text())["sheets"] for v in s["violations"]]
+        out += [f"KiCad: {v['type']}, {v['description']}" for s in json.loads(f.read_text())["sheets"] for v in s["violations"]
+                if not (v["type"] == "isolated_pin_label" and all(re.findall(r"'([^']+)'", i["description"])[:1] and re.findall(r"'([^']+)'", i["description"])[0] in waiting for i in v["items"]))]
         import gen_top
         import sheetlib
         there = {n: (FAST / "kicad" / n).read_text() for n in names}

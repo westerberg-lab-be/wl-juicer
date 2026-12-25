@@ -241,6 +241,15 @@ and so never switches itself off. They went.
 
 **Lesson:** write into the test how the supply goes away, and report the other way too.
 
+### One short, one open, for the small parts too
+
+The faults of the fast pump's switches were simulated as "transistor open" and "transistor shorted".
+A reviewer shorted the 100 nF from drain to gate instead: the transistor holds itself half on, takes
+up to 18 W and can't be switched off. Two capacitors in series cured it.
+
+**Lesson:** for each part around a power transistor ask what happens when it fails short, and look for
+"half on", not only for on and off.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

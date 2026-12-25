@@ -5,7 +5,7 @@ from sheetlib import NC, Sheet
 def switch(s, src, gate, node, drain, slow, holds):
     """P-channel switch that fills the capacitor behind it slowly and lets go fast. `node` is pulled to ground to switch on.
 
-    On: the gate falls through `slow`; 100 nF from drain to gate sets how fast the drain rises.
+    On: the gate falls through `slow`; 2 x 220 nF in series from drain to gate set how fast the drain rises.
     Off: 4.7 kohm and the BAT54 bring the gate up about 25 times as fast.
     """
     q = s.part("SQM120P04-04L", {"1": gate, "2": drain, "3": src})
@@ -14,7 +14,10 @@ def switch(s, src, gate, node, drain, slow, holds):
     s.part("BAT54", {"1": node, "2": NC, "3": gate}, "fast off")
     s.part("R220k", [src, gate], "holds the switch off if the BAT54 is open")
     s.part("MMSZ5242B", {"1": src, "2": gate}, "gate at most 12 V")
-    s.part("C0603_100n_50V", [drain, gate], "sets the slope")
+    # one capacitor that fails short here would hold the transistor half on, at 8 to 18 W: so two in series
+    mid = f"SLOPE_{gate[5:]}"
+    s.part("C220n", [drain, mid], "sets the slope, with the next one")
+    s.part("C220n", [mid, gate], "in series, so that one short changes little")
     for _ in range(holds):
         s.part("C0805_1u_50V", [src, gate], "keeps the switch off when a pack snaps on")
     return q

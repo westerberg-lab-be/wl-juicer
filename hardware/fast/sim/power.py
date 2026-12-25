@@ -8,7 +8,8 @@ The drawing is exported with kicad-cli and every part of it becomes a line of th
 button, the transistor of sheet 4, the loads) is added per case. All models are our own fits to the makers' sheets, not the makers' models:
   SQM120P04-04L  sheet 67047: 8 A at 3.0 V gate, 120 A at 4 V, 3.4 mohm at 10 V, Crss 1.0-8 nF; thermal steps of its page 6
   LTC4414        4414fc: 20 mV forward and reverse, gate clamp 8.5 V, sinks 190 uA, off in about 15 us at 15 nF
-  regulators     reference, current limit and dropout as in the sheets; no loop dynamics, no thermal limit
+  regulators     reference and dropout as in the sheets; no loop dynamics, no thermal limit. The current limit of the TPS7A45 falls
+                 with the voltage across it: 1.9 A up to 7.5 V, 0.7 A at 14 V, 0.4 A at 19 V, the sheet's figure 20 at 125 C
 Assumed: pack 60 mohm, lead with fuse 15 mohm and 1 uH. Ceramic capacitors at 80 % of their value.
 """
 import re
@@ -44,8 +45,8 @@ Bg GATE 0 I=V(ku)*((1-V(rev))*190u*V(fe)*(V(fe)>0 ? V(ks) : V(kp)) - V(rev)*8m*V
 Rg GATE 0 1g
 Iq VIN 0 20u
 .ends
-.subckt LDO IN OUT FB params: vref=1.21 ilim=2 rdrop=0.2 vmin=1.9 body=0
-Bp IN OUT I=0.5*(1+tanh((V(IN)-{vmin})/0.05))*max(0,min(min({ilim},(V(IN)-V(OUT))/{rdrop}),200*({vref}-V(FB))))
+.subckt LDO IN OUT FB params: vref=1.21 ilim=2 rdrop=0.2 vmin=1.9 body=0 fold=1
+Bp IN OUT I=0.5*(1+tanh((V(IN)-{vmin})/0.05))*max(0,min(min({fold>0 ? 1 : 0}*pwl(V(IN)-V(OUT),0,1.9,7.5,1.9,10,1.4,12,0.9,14,0.7,16,0.55,19,0.38,40,0.2)+{fold>0 ? 0 : ilim},(V(IN)-V(OUT))/{rdrop}),200*({vref}-V(FB))))
 Rb IN x {body>0 ? 1m : 1g}
 Db OUT x DBODY
 .ends
@@ -100,7 +101,7 @@ def circuit(parts, scale={}):
         elif kind == "TPS7A4533":
             out.append(f"X{ref} {p['2']} {p['4']} {p['5']} LDO params: vref=3.3")
         elif kind == "TPS7A4901":
-            out.append(f"X{ref} {p['8']} {p['1']} {p['2']} LDO params: vref=1.188 ilim=0.309 rdrop=2.2 vmin=2.8 body=1")
+            out.append(f"X{ref} {p['8']} {p['1']} {p['2']} LDO params: vref=1.188 ilim=0.309 rdrop=2.2 vmin=2.8 body=1 fold=0")
         elif kind == "INA180A2":
             out.append(f"B{ref} {p['1']} 0 V=max(0,min(V({p['5']}),50*(V({p['3']})-V({p['4']}))))")
         elif kind not in ("OSTTC022162", "TestPoint_5000"):
@@ -175,8 +176,8 @@ def power(s, a, b, i):
     return np.maximum(0, (s[a] - s[b]) * s[i])
 
 
-def case_on(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5), (10.5, .5))):
-    print("Main switch on, into the empty 2200 uF")
+def case_on(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5), (10.5, .5)), what=""):
+    print("Main switch on, into the empty 2200 uF" + what)
     for v, vth in corners:
         t, s = run(parts, pack("a", v) + "\n" + BUTTON.format("PWL(0 0 10m 0 10.01m 1)") + "\n" + PERM.format("0"), .4, "50u",
                    QMAIN + ["V(5v)", "V(3v3_mcu)", "V(9v)", "V(gate_sw)", "V(vmot)"], scale, vth)
@@ -190,8 +191,8 @@ def case_on(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5), (10.5,
         check("   motor rail without permission", s["V(vmot)"].max(), "below 1 V", s["V(vmot)"].max() < 1, "V")
 
 
-def case_off(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5))):
-    print("Main switch off under 8 A, the load goes on")
+def case_off(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5)), what=""):
+    print("Main switch off under 8 A, the load goes on" + what)
     for v, vth in corners:
         t, s = run(parts, pack("a", v + .6) + "\n" + BUTTON.format("PWL(0 1 .15 1 .15001 0)") + "\n" + PERM.format("PWL(0 0 50m 0 50.01m 1)")
                    + "\nBload vmot 0 I=(time>0.08)*8*max(0,min(1,V(vmot)/2))", .25, "20u", QMAIN + ["V(vmot)"], scale, vth)
@@ -202,8 +203,38 @@ def case_off(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (16.8, .5))):
         check("   junction warms by", dt, f"at most 40 K; {np.trapezoid(p, t):.2f} J, peak {p.max():.0f} W", dt < 40, "K")
 
 
-def case_rail(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (10.5, .5))):
-    print("Motor rail after the permission, and the supply switch off under 8 A")
+def slope(parts, gate):
+    """The two capacitors in series that set the slope of a switch."""
+    mid = "slope" + gate[4:]
+    return [r for r, (k, v, p) in sorted(parts.items()) if r[0] == "C" and mid in p.values()]
+
+
+def case_worst(parts, scale={}):
+    """Slope capacitors 20 % low on top of the 20 % all have, electrolytics 20 % high, threshold 1 V low: lowest of the sheet, and hot."""
+    big = {r: 1.2 for r, (k, v, p) in parts.items() if k in C_ESR}
+    small = {r: .8 for g in ("gate_main", "gate_sw") for r in slope(parts, g)}
+    hot, what = ((16.8, -1.0),), "; worst corner"
+    case_on(parts, scale | big | small, hot, what)
+    case_rail(parts, scale | big | small, hot, what)
+    large = {r: 1.375 for g in ("gate_main", "gate_sw") for r in slope(parts, g)} | {r: 1.375 for r, (k, v, p) in parts.items() if v == "1u" and "gate_main" in p.values()}
+    case_off(parts, scale | large, hot, "; worst corner, capacitors at the gate 10 % high instead")
+
+
+def case_shortcap(parts, scale={}):
+    """One of the two slope capacitors fails short: nothing may change but the slope. And what it was with a single one."""
+    for gate, case in (("gate_main", case_on), ("gate_sw", case_rail)):
+        for ref in slope(parts, gate):
+            k, v, p = parts[ref]
+            case(parts | {"R298": ["R0805_10k", "0.01", p]}, scale, ((16.8, 0), (16.8, -.5), (10.5, .5)), f"; {ref} shorted")
+        bench = (pack("a", 14.4) + "\n" + BUTTON.format("PWL(0 1 .1 1 .10001 0)" if gate == "gate_main" else "1") + "\n" + PERM.format("1" if gate == "gate_main" else "PWL(0 1 .1 1 .10001 0)")
+                 + "\nBload vmot 0 I=(time>0.05)*3*max(0,min(1,V(vmot)/2))")
+        for ref in slope(parts, gate):
+            t, s = run(parts | {"R298": ["R0805_10k", "0.01", parts[ref][2]]}, bench, .4, "50u", ["V(vmot)"], scale)
+            check(f"{ref} shorted: rail after 'off', 3 A drawn", s["V(vmot)"][-1], "below 1 V, the switch is off", s["V(vmot)"][-1] < 1, "V")
+
+
+def case_rail(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (10.5, .5)), what=""):
+    print("Motor rail after the permission, and the supply switch off under 8 A" + what)
     for v, vth in corners:
         t, s = run(parts, pack("a", v + .6) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 0 .1 0 .10001 1 .14 1 .14001 0)")
                    + "\nBload vmot 0 I=(time>0.12)*8*max(0,min(1,V(vmot)/2))", .2, "20u",
@@ -367,7 +398,7 @@ def case_alloff(parts, scale={}):
             print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
 
 
-CASES = {"on": case_on, "off": case_off, "rail": case_rail, "fall": case_fall, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
          "missing": case_missing, "alloff": case_alloff}
 
 
@@ -385,7 +416,8 @@ def plants(parts):
         return parts | {ref: [k, v, p | {pin: "cutpin"}], "R299": ["R0805_10k", "1k", {"1": "cutpin", "2": "0"}]}
 
     one = ((16.8, 0),)
-    yield "main switch without its 100 nF", lambda: case_on(without(find("C0603_100n_50V", "gate_main", "vbus")), corners=one)
+    yield "main switch without its slope capacitors", lambda: case_on(without(slope(parts, "gate_main")[0]), corners=one)
+    yield "one slope capacitor instead of two, shorted", lambda: case_shortcap(single(parts))
     yield "main switch without the BAT54, off only through 120k", lambda: case_off(without(find("BAT54", "gate_main", "pwr_btn")), corners=one)
     yield "supply switch with 1 Mohm instead of 22k", lambda: case_rail(parts, {find("R0805_10k", "gate_sw", "sw_gate"): 45}, corners=one)
     yield "no bleeder", lambda: case_fall(without(find("R2512_1k", "vmot", "0")), only="healthy")
@@ -398,6 +430,16 @@ def plants(parts):
     yield "no clamp on the motor rail", lambda: case_push(without(find("SMCJ20A", "vmot", "0")))
     yield "fiber ports on the chips' 5 V", lambda: case_missing(joined_ports(parts))
     yield "9 V with 100 uF behind it and no diode", lambda: case_alloff(without(find("BAT54", "9v", "vbus")), {find("C1210_2u2_100V", "9v", "0"): 45})
+
+
+def single(parts):
+    """The second capacitor of each pair replaced by a wire."""
+    out = dict(parts)
+    for i, g in enumerate(("gate_main", "gate_sw")):
+        ref = slope(parts, g)[1]
+        out[f"R29{i}"] = ["R0805_10k", "0.001", parts[ref][2]]
+        del out[ref]
+    return out
 
 
 def joined(parts):

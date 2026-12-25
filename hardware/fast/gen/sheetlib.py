@@ -29,6 +29,7 @@ SHEETS = {"1": ("1-packs-motor-rail", "Packs and motor rail"), "2": ("2-small-ra
 FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350}
 VALUES = {r["name"]: r for r in csv.DictReader(open(HERE / "values.csv", newline=""))}
 SHEET_URL = {"RC": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+             "M220": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H224KA64-01A-EN_PDF_CERAMICCAPACITORSMD",
              "RT": "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"}
 
 
@@ -88,7 +89,7 @@ class Sheet:
         value = v["value"] if v else props["Value"]
         if v:
             props |= {"MPN": v["MPN"], "Supplier PN": v["digikey"], "Datasheet": SHEET_URL[v["datasheet"]],
-                      "Description": "wire link" if v["MPN"] == "none" else f"{v['value']}, {symbol[1:5]}, Yageo {v['datasheet']} series"}
+                      "Description": "wire link" if v["MPN"] == "none" else "220 nF, 50 V, X7R, 0603" if symbol[0] == "C" else f"{v['value']}, {symbol[1:5]}, Yageo {v['datasheet']} series"}
         ref = self.sch.next_ref(props["Reference"])
         extra = {k: props[k] for k in ("Description", "Manufacturer", "MPN", "Supplier", "Supplier PN") if k in props}
         if note:
