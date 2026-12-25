@@ -24,7 +24,7 @@ Sheets: `3a-phase-a.kicad_sch`, `3b-phase-b.kicad_sch`. One generator, `../gen/g
 **On the heat bracket, insulated: the IXTH75N10L2 and the IRLZ44N.** The tab of both is the drain. The four IRLZ44N drains are the four coil ends: one bare tab shorts a phase.
 
 ## Simulated
-Makers' models of MMBT3904, IRF4905 and IRLZ44N; our own fit for the IXTH75N10L2. Fuse with holder 40 mΩ, leads of the 1 Ω 0.5 µH [A].
+Makers' models of MMBT3904, IRF4905 and IRLZ44N; our own fit for the IXTH75N10L2. Fuse with holder 40 mΩ, leads of the 1 Ω 0.5 µH [A]; each sense resistor with the 5 nH its sheet gives at most [V].
 
 | Case | Result | Limit or section 3.4 |
 |---|---|---|
@@ -32,15 +32,15 @@ Makers' models of MMBT3904, IRF4905 and IRLZ44N; our own fit for the IXTH75N10L2
 | Run, 56 corners | 2.05-2.71 A, mean 1.32-2.53; coil peak 3.3, sense peak 3.4 A | 2.1-2.8; 1.3-2.6; 3.4; 3.5 |
 | Standing current, start, 5 / 25 / 45 / 60 °C | 3.75 / 3.56 / 3.36 / 3.22 A | 3.71 / 3.51 / 3.32 / 3.17 |
 | Standing current, run | 2.66 / 2.46 / 2.25 / 2.10 A | 2.73 / 2.53 / 2.33 / 2.17 |
-| Cold start with tolerances, also braking | 4.7 A for a moment in the sense resistors; the microcontroller sees 4.0 A | 6.0 A |
-| Phase margin of the limiter | 69° at the start, 75° in the run; 62° with 1.4 × the pass transistor's capacitance | 60° |
-| The same with 2 × the capacitance | **55°** at the start, 62° in the run | see below |
+| Cold start with tolerances, also braking | 4.6 A for a moment in the sense resistors; the microcontroller sees 4.0 A | 6.0 A |
+| Phase margin of the limiter | 71° at the start, 77° in the run; 64° with 1.4 × the pass transistor's capacitance | 60° |
+| The same with 2 × the capacitance | **56°** at the start, 63° in the run | see below |
 | Leg test, healthy | 0.000 A | 0.2 A |
 | Leg test, pass transistor shorted | 5.6 A at 10.5 V to 9.1 A at 16.8 V; 0 A once both legs are high | above 2 A |
 | 9 V up first, motor rail there | pass gate 1.15 V | 2 V |
 | 0.1 Ω more in the fuse's contact, 10.5 V | mean current 1.26 → 1.23 A | |
 
-**Phase margin.** 3.4 gives 88° at 25 kHz. That was with little voltage across the pass transistor; with 8 V there the loop is faster, 81 to 126 kHz, and the margin smaller. Without the damping parts it is −55°: they must be fitted. Doubling the capacitance is a guess to cover the missing maker's model; 55° is still well damped.
+**Phase margin.** 3.4 gives 88° at 25 kHz. That was with little voltage across the pass transistor; with 8 V there the loop is faster, 81 to 126 kHz, and the margin smaller. Without the damping parts it is −55°: they must be fitted. Doubling the capacitance is a guess to cover the missing maker's model; 56° is still well damped.
 
 ### A fuse contact that opens and closes
 Open for 1 ms, or bouncing for 5 ms; also with the load pushing the motor.
@@ -52,7 +52,7 @@ Open for 1 ms, or bouncing for 5 ms; also with the load pushing the motor.
 | Bridge gates | 12.1 V | 16 V |
 | Pass gate | 15.5 V | 20 V |
 | Coil | 6.1 A, the same as in ordinary braking | |
-| **Sense resistors** | 7.5 A, above 6.0 A for less than 1 µs in all | at most 5 µs above 6.0 A |
+| **Sense resistors** | 7.2 A, above 6.0 A for less than 1 µs in all | at most 5 µs above 6.0 A |
 | What the microcontroller sees | 3.3 A | 6.0 A |
 
 While the contact is open the limiter reads no current and turns the pass gate fully on. On closing it needs a fraction of a microsecond to take it back. The 6.0 A are the level at which the firmware stops the pump; it can't see this, and no part comes near a limit.
