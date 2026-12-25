@@ -432,7 +432,7 @@ third_party:
       tests/test_spice_bnc_loops.py), and that the battery path's switch-on and a
       plate short exceeded the FETs' pulsed rating until Step 9g
       (hardware/spice/power_path.py, run by tests/test_spice_power_path.py), and it runs the fast design's
-      limiter (hardware/fast/sim/limiter*.py, leg_test.py), which also needs the makers' models from outside the repository. Without a simulator those results cannot be
+      limiter (hardware/fast/sim/limiter*.py, leg_test.py, phase.py), which also needs the makers' models from outside the repository. Without a simulator those results cannot be
       re-derived, only believed.
   - name: ltspice
     constraint: ">=26"

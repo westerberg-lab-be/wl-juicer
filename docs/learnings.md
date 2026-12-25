@@ -226,6 +226,45 @@ The fast pump's footprints add 0.1 mm, and `hardware/fast/gen/check_parts.py` ch
 
 **Lesson:** drill = the maker's minimum plus the board house's tolerance.
 
+### A resistor that takes heat off a regulator burns when the rail is shorted
+
+Three 1 W resistors ahead of the fast pump's 5 V regulator took a sixth of its heat. The voltage
+list showed what a short on 5 V does: about 25 W in them, while the regulator behind them stays cool
+and so never switches itself off. They went.
+
+**Lesson:** ask of every series part what it gets when the rail behind it is shorted.
+
+### "Missing" and "shorted" are two tests
+
+"One supply missing" was first simulated as a short, and failed: a short on one 3.3 V pulls down the
+5 V that feeds both. Taken out instead, the other one stays. Both are real; only one was the claim.
+
+**Lesson:** write into the test how the supply goes away, and report the other way too.
+
+### One short, one open, for the small parts too
+
+The faults of the fast pump's switches were simulated as "transistor open" and "transistor shorted".
+A reviewer shorted the 100 nF from drain to gate instead: the transistor holds itself half on, takes
+up to 18 W and can't be switched off. Two capacitors in series cured it.
+
+**Lesson:** for each part around a power transistor ask what happens when it fails short, and look for
+"half on", not only for on and off.
+
+### A planted fault must fail the check it was planted for
+
+The fast pump's phase simulation first counted a planted fault as found when any check failed. Two
+of them failed only because the shortened run no longer covered the whole table. One more, a missing
+sense resistor, wasn't found: the current was calculated from the voltage with the resistor's nominal
+value. The same simulation first drove the coil the wrong way round, and it still looked like a motor.
+
+**Lesson:** name the check that a planted fault must fail. Calculate a measured quantity from the
+parts that are there. Compare one full table with known figures before believing any other case.
+
+### ngspice: a closed switch is open in the small-signal run
+
+A voltage-controlled switch that was closed in the time run counted as open in the `.ac` run, and the
+loop gain read -80 dB. **Lesson:** use a small resistor when the contact doesn't move.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

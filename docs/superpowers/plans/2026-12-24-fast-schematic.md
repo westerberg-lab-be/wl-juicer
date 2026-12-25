@@ -69,24 +69,25 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 3: Packs, motor rail, small rails (sheets 1 and 2)
 - **In:** tasks 1, 2; sections 3.1, 5.1 (rail fall), 7.
 - **Out:** two sheets; simulation of switch-on and rail fall.
-- [ ] Draw sheet 1: pack inputs, LTC4414 pair, main switch with the power button, 2200 µF and its reading, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
-- [ ] Draw sheet 2: 9 V, 5 V and two 3.3 V, one for each chip, each with a test point. 9 and 5 V branch off before the supply switch; both 3.3 V are made from 5 V. Check that no 3.3 V stands above 5 V by more than its regulator allows while all fall.
-- [ ] Show that the motor rail is up within 10 ms of the motor permission, within the parts' limits (4.2).
-- [ ] Read the real load on the small rails.
-- [ ] **One regulator passing its input on:** list what each part on 5 V, and on each 3.3 V, sees then, and what the 1 kΩ between the chips let through (7.2).
-- [ ] Main switch bridged: what stays on? That is the text of the staff step "take the packs off".
+- [x] Draw sheet 1: pack inputs, LTC4414 pair, main switch with the power button, 2200 µF and its reading, supply switch, 5 mΩ with INA180, 470 µF, clamp, bleeder, reading.
+- [x] Draw sheet 2: 9 V, 5 V and two 3.3 V, one for each chip, each with a test point. 9 and 5 V branch off before the supply switch; both 3.3 V are made from 5 V. Check that no 3.3 V stands above 5 V by more than its regulator allows while all fall.
+- [x] Show that the motor rail is up within 10 ms of the motor permission, within the parts' limits (4.2).
+- [x] Read the real load on the small rails.
+- [x] **One regulator passing its input on:** list what each part on 5 V, and on each 3.3 V, sees then, and what the 1 kΩ between the chips let through (7.2).
+- [x] Main switch bridged: what stays on? That is the text of the staff step "take the packs off".
 - **Closed when, simulated:** switch-on current within the parts' limits; rail to half in 118-391 ms healthy, and under 60 ms with a leak of 0.1 A; one pack pulled out without a reset. The voltage on every part at 16.8 V is listed against its limit.
 
 ### Task 4: Phase drive (sheet 3, used twice)
 - **In:** tasks 1, 2; sections 3.2 to 3.6; the makers' models from outside the repository; `hardware/fast/sim/limiter*.py`, `leg_test.py`.
 - **Out:** one sheet, placed twice; the simulation run on the netlist that KiCad exports.
-- [ ] Draw the sheet, with **the 5 A phase fuse in its holder between low-side bridge and the 1 Ω's terminal,** 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
-- [ ] **Insulate the tab of the IRLZ44N on the bracket: it is the drain,** as with the IXTH75N10L2.
-- [ ] Choose the start/run offset resistor with the diode's drop included.
-- [ ] Run the corners of 3.4 on the exported netlist, **with the fuse's 18 to 26 mΩ and the holder's leads.** Start current above 3.9 A: choose the fuse again (7.1).
+- [x] Draw the sheet, with **the 5 A phase fuse in its holder between low-side bridge and the 1 Ω's terminal,** 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
+- [x] **Insulate the tab of the IRLZ44N on the bracket: it is the drain,** as with the IXTH75N10L2.
+- [x] Choose the start/run offset resistor with the diode's drop included.
+- [x] Run the corners of 3.4 on the exported netlist, **with the fuse's 18 to 26 mΩ and the holder's leads.** Start current above 3.9 A: choose the fuse again (7.1).
 - [ ] **A fuse contact that opens and closes again** while the motor runs, at 2.7 A and at the start current: once, and bouncing for 5 ms. The voltage at the coil, the pass transistor and the clamps stays within their limits; the current after closing stays below 6.0 A. Also 0.1 Ω in the contact at 10.5 V.
-- [ ] Pass transistor shorted, legs held apart, 10.5 to 16.8 V: current through fuse, 1 Ω and sense resistors against 7.1. **What the sense resistors bear for 50 s at 8.8 W: their sheet gives no figure, so measure or calculate it.**
-- [ ] Current of each phase, cold, at the start: below the firmware's 6.0 A with tolerances, so that a healthy pump never stops for it (5.1).
+  - **Simulated, one figure not met:** the sense resistors carry up to 7.5 A, above 6.0 A for less than 1 µs in all. The firmware sees 3.3 A and every part stays within its limits (`hardware/fast/kicad/phase.md`). To be accepted or changed.
+- [x] Pass transistor shorted, legs held apart, 10.5 to 16.8 V: current through fuse, 1 Ω and sense resistors against 7.1. **What the sense resistors bear for 50 s at 8.8 W: their sheet gives no figure, so measure or calculate it.**
+- [x] Current of each phase, cold, at the start: below the firmware's 6.0 A with tolerances, so that a healthy pump never stops for it (5.1).
 - **Closed when:** currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy and above 2 A with a shorted pass transistor; with 9 V up first the pass gate stays below 2 V; heat of each part listed.
 
 ### Task 5: Both must agree (sheet 4)

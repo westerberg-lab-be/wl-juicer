@@ -82,6 +82,17 @@ The numbers of small parts are an estimate. It is a trial, not a layout.
 ## `kicad/` and `gen/`: the schematic's parts
 Symbols, footprints and the pin table: [`kicad/README.md`](kicad/README.md).
 
+### The sheets
+| File | What | Time |
+|---|---|---|
+| `gen/gen_top.py` | Writes all sheets and the top sheet, `kicad/fast.kicad_sch`. One generator per sheet, `gen_sheet1.py` and so on; `sheetlib.py` places parts, `values.csv` has the order numbers of other resistor values | 1 s |
+| `gen/check_power.py` | Sheets 1 and 2 against `signals.csv`, a second list of their connections, and the voltage limits of every part; KiCad's check. `--selftest` plants 13 faults | 5 s |
+| `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 14 faults | 90 s, `plant` 60 s |
+| `gen/check_phase.py` | Sheet 3: every connection of both phases against a second list, the reading, voltages and heat. `--selftest` plants 12 faults | 3 s |
+| `sim/phase.py` | Sheet 3 simulated from KiCad's netlist; needs ngspice and the makers' models. One case at a time: `corners`, `cold`, `standing`, `fuse`, `legs`, `hold`, `loop`; `plant` plants 9 faults | 10 to 100 s each |
+
+Values, results and limits: sheets 1 and 2 in [`kicad/power.md`](kicad/power.md), sheet 3 in [`kicad/phase.md`](kicad/phase.md).
+
 | Script | What | Time |
 |---|---|---|
 | `gen/gen_parts.py` | Writes the library | 1 s |

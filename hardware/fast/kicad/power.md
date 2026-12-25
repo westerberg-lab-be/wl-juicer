@@ -1,0 +1,168 @@
+# Sheets 1 and 2: packs, motor rail, small rails
+
+Task 3 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). **On paper only.** Figures marked [S] are simulated with `../sim/power.py`, [V] read in the maker's sheet, [C] calculated, [A] assumed.
+
+Sheets: `1-packs-motor-rail.kicad_sch`, `2-small-rails.kicad_sch`, under the top sheet `fast.kicad_sch`. Written by `../gen/gen_top.py`; don't edit them by hand.
+
+## Values, and why
+| Where | Value | Reason |
+|---|---|---|
+| Main switch, on | 120 kΩ to the gate, 2 × 220 nF in series from drain to gate | Fills the 2200 µF at about 2 to 3 A; 4.3 A in the worst corner |
+| Main switch, off | 4.7 kΩ and a BAT54 past the 120 kΩ | Off in 8 to 14 ms [S]. Without the BAT54: 100 ms |
+| Main switch, 2 × 1 µF gate to source | | Without them a pack that snaps on pulls the switch on through the slope capacitors: about 114 A [S] |
+| Supply switch | The same with 22 kΩ, no 1 µF | Rail up in 2.6 to 3.7 ms [S] |
+| Both, 220 kΩ gate to source | | Switch stays off if the BAT54 is open |
+| SMCJ20A at each pack | | **Added.** A pack wired the wrong way round would put −16.8 V on the LTC4414, which takes −14 V. The clamp blows the fuse instead |
+| BAT54 from 9 V to its input | | **Added.** The regulator's output may stand only 0.3 V above its input [V] |
+| 5 V feedback and reading | 0.1 % resistors | 4.80-5.13 V [C]. With 1 % a good rail could read outside 4.7-5.3 V. The converter must also be corrected with the chip's own reference value |
+| 9 V feedback | 120 kΩ / 18 kΩ | 9.1 V, 8.7-9.5 V [C] |
+
+PWR_BTN and SW_GATE carry up to 16.8 V; the button carries 3.6 mA.
+
+## Simulated
+ngspice, from KiCad's own netlist. The models are our own fits to the makers' sheets; threshold of the transistors ±0.5 V. Pack 60 mΩ, lead and fuse 15 mΩ and 1 µH [A]. Junction from the sheet's thermal curves.
+
+| Case | Result | Limit |
+|---|---|---|
+| Main switch on, 10.5-16.8 V, nominal capacitors | at most 2.9 A; 0.33 J; junction +12 K; full after 41 to 99 ms | 8 A, +40 K |
+| **The same, worst corner:** slope capacitors −36 %, 2200 µF +20 %, threshold 1 V low (hot) | **4.3 A, +16 K; supply switch 5.3 A, +17 K.** An independent simulation found 4.6 and 5.7 A | 8 A, +40 K |
+| Main switch off, worst corner, capacitors at the gate +10 % | 23 ms, +7.5 K | 50 ms |
+| One of the two slope capacitors shorted, at either switch | Switches on and off as before, only slower: supply switch off under 8 A +28 K; 0 V behind it after "off" with 3 A drawn | +40 K, 1 V |
+| 3.3 V rising | 490 µs per volt at the fastest; 440 in the worst corner | 30 µs per volt (FRAM) |
+| Main switch off under 8 A | off in 8 to 14 ms, +1.5 K | 50 ms |
+| Motor rail after the permission | 95 % in 2.6 to 3.7 ms, at most 3.5 A | 10 ms |
+| Supply switch, on or off under 8 A | +18 K | +40 K |
+| Rail to half, healthy | 325 ms; 261 and 390 ms with the capacitor at −20 and +20 %. With the bleeder 1 % high too, about 394 ms [C] | 118-391 ms |
+| Rail to half, 0.1 A leak, capacitor +20 % | 37 ms at 14.4 V, 43 ms at 16.8 V | 60 ms |
+| Pack pulled under 8 A, and put back | 3.3 V stays at 3.30, 5 V at 4.95 V; 2200 µF at least 10.4 V | 3.1 V, 4.7 V |
+| Fuller pack put back (4 to 6 V higher) | 43 to 55 A for a moment | 330 A, one pulse |
+| Pack shorted at its plate | 27 A back through its transistor; 3.3 V stays | 330 A |
+| Pack shorted on the board, at the terminal | **320 to 340 A for a few µs: the pack's transistor may be destroyed.** No promise; all supplies stay up | 330 A |
+| Pack the wrong way round | −2.6 V at the LTC4414. **Then check the clamp D101 or D102 as well as the fuse:** the fuse needs typically 115 A²s [V], the clamp bears about 166 A²s [C] | −14 V |
+| 5 V of the fiber ports shorted | All others stay | |
+| One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
+| 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
+
+`power.py plant` plants 14 faults, at least one per closing test. Each makes its test fail.
+
+**Two capacitors in series at each switch** because one 100 nF that fails short from drain to gate turned the transistor into a heater: about 2.7 V across it, 8 W at 3 A and 17 to 18 W at 6 A, and the switch no longer went off (found by the independent review). Now one short only halves the slope.
+
+**For the firmware, from readings that exist already:** under load, more than about 1 V between the higher pack and VBUS_SENSE, or between VBUS_SENSE and VMOT_SENSE, means a switch that is half on and heats: a warning, `current`. Healthy it is below 0.1 V at 6 A.
+
+**The TPS7A45 gives less current at a high voltage across it:** typically 1.9 A up to 7.5 V, 0.7 A at 14 V, 0.4 A at 19 V at 125 °C (its figure 20). It is in the model; all starts and gaps pass with it.
+
+**Shorted is not the same as missing.** A short on **one** 3.3 V pulls 5 V down to about 2 V, and the other 3.3 V with it: both chips go off, the motor stands. For the bench test "each 3.3 V taken away" open the rail, don't short it.
+
+**The only pack taken off and put back with the button on:**
+| Off for | 2200 µF | Surge | 3.3 V |
+|---|---|---|---|
+| 50 ms | 11.7 V | 42 A | stays |
+| 100 ms | 6.7 V | 88 A | stays |
+| 150 ms | 2.2 V | 20 A | dips to about 2.1 V, not to 0 |
+| 200 ms and more | under 2 V | 3 A | 0 V, a clean start |
+
+**In between, 3.3 V sags without reaching 0:** gaps of 119 to 139 ms from a full pack, 65 to 85 ms from one at 10.5 V [S]. The FPGA then doesn't get the 200 µs at 0 V its sheet asks for. Looked at and not drawn:
+| Cure | Result |
+|---|---|
+| 100 Ω from 3.3 V to ground | Window 17 instead of 20 ms; bridges 106 instead of 119 ms; 0.11 W |
+| 100 Ω from the 2200 µF to ground | Window 18 ms; bridges only 87 ms; 2.8 W for good |
+| The 5 V regulator's enable on a divider | It switches on at up to 2.0 V and off anywhere from 0.25 to 0.75 V [V]. Set to be on for certain at 8.5 V, it goes off at 1.1 to 3.2 V: later than 3.3 V fails |
+| A voltage detector on that enable | 3.3 V then falls in about 2 ms: the window shrinks and stays. One more part that can keep the pump off |
+
+So the start covers it: **after every start of its own the microcontroller pulls `FPGA_RESTART` once,** which makes the FPGA load itself again whatever its supply did. And staff switch off before they change the only pack.
+**When the only pack comes back after about 0.1 s, the motor rail jumps to 1.7 to 3.8 V without a permission** (the independent review's simulation). Harmless, and no fault: the firmware must not lock or alert on it.
+
+## Load on the small rails
+| On 5 V | Largest, mA |
+|---|---|
+| **Ports:** two lights, HFBR-1414 | 120 [A: 60 each; sheet 7 sets it] |
+| **Ports:** two receivers | 16 [V] |
+| Encoder | 16 [V] |
+| 5 V logic with 3.3 V at its inputs | about 15 [C] |
+| Sounder's amplifier, small amplifiers | about 6 [A] |
+| FPGA, its clock and buffer | about 27 [A] |
+| Microcontroller, its clock, memory, buffer | about 27 [A] |
+| **Sum** | **about 230; typical 150** |
+
+9 V: about 10 mA, 0.08 W.
+
+### Heat of the 5 V regulators: two of them
+Target: the largest load plus 25 %, 16.8 V, 60 °C in the box, junction at most 125 °C, both lights on together. Worst output of 4.80 V; 10 mA for the regulator itself, the sheet's figure at 500 mA. Thermal resistance from the sheet's Table 4: still air, 1 oz copper, 2500 mm² on the back; on top 125 / 1000 / 2500 mm² give 33 / 25 / 23 K/W [V].
+
+| | Load + 25 % | Heat | 125 mm² | 1000 mm² | 2500 mm² |
+|---|---|---|---|---|---|
+| (a) one regulator, more copper | 288 mA | 3.6 W | 180 °C | 151 °C | **143 °C** |
+| (b) chips, logic, encoder | 114 mA | 1.5 W | 111 °C | **99 °C** | 95 °C |
+| (b) the four fiber ports | 170 mA | 2.2 W | 133 °C | **115 °C** | 111 °C |
+
+**(a) can't do it even with the largest copper in the sheet. (b) is drawn:** +5V for the chips and all else, +5V_PORTS for the ports alone. **For the layout: each gets at least 1000 mm² on top and its own 2500 mm² below, and they stand apart;** shared copper would heat both. A port that shorts its 5 V no longer takes the chips down: they stay at 3.30 V [S].
+
+- **Sheet 7:** the signals into the ports' circuit come from logic on +5V. They must bear the ports' rail being absent.
+- **No reading of its own:** without +5V_PORTS the light and the status line go dark, which the other side sees; the receivers read "no request, no stop".
+
+## One regulator passing its input on
+**5 V of the chips at up to 16.8 V** (+5V_PORTS the same way destroys only the ports; a receiver destroyed like that can put its voltage on the reward input of both chips, so sheet 7 needs a series resistor and a clamp there)
+| Part on 5 V | Takes | Then |
+|---|---|---|
+| Both TPS7A4533 | 20 V | Hold; 3.3 V stays. About 0.6 W each |
+| INA180A2 | 6 V | Destroyed; its output can put up to 9 V behind the divider, through 5.5 kΩ, on the microcontroller's pin |
+| SN74HCT08, SN74AHCT14, TLV9001, receivers | 7 V | Destroyed |
+| Encoder | made for 4.5 to 5.5 V | Destroyed |
+| Lights | their series resistor sets the current | About 5 times the current |
+| V5_SENSE | | 2.8 V: read, safe for the pin |
+
+Through 1 kΩ then come up to (16.8 − 3.6) V / 1 kΩ = 13 mA per line; the microcontroller's sheet allows 5 mA per pin at most.
+
+**One 3.3 V at 5.1 V**
+| Part | Takes |
+|---|---|
+| Microcontroller | 4.0 V: destroyed, possibly |
+| FPGA | 3.75 V: destroyed, possibly |
+| FRAM | 5.0 V: just above it |
+| Clocks | made for up to 3.6 V |
+| SN74LVC541A | 6.5 V: holds |
+
+- **FPGA's rail high:** the microcontroller's 5 V tolerant pins take it while it has its own supply.
+- **Microcontroller's rail high:** up to 5.1 V reach the FPGA's inputs, above their 3.75 V. **The 1 kΩ limits the current only where the pin has a clamp, and the FPGA has clamps on its bottom side only.** So on other pins it does not protect the FPGA.
+
+**A clamp on the microcontroller's 3.3 V: no.** With its regulator shorted, 5 V feed the rail with up to about 1.9 A. The clamp would have to stay off at 3.5 V and hold below 4.0 V at 1.9 A, at every temperature. No plain Zener or transient clamp is that sharp; one that is safe against false tripping lets more than 4 V through. A circuit that shorts the rail can do it, but it can trip falsely and then keeps the pump off. The dividers at the FPGA protect the second chip without either risk; the microcontroller itself may be lost.
+
+## Main switch bridged: what stays on
+Everything behind it: 9 V, 5 V, both 3.3 V, both chips, the lights, all readings. The pump goes on answering rewards. The motor rail still follows the motor permission. **The power button does nothing.** Text for staff: "The pump doesn't go off: take **both** packs off their plates."
+After that the 2200 µF hold the supplies up for about 0.15 s.
+
+## Voltage on every part at 16.8 V
+Transistors, diodes and circuits. All capacitors and resistors are in `../gen/check_power.py --table`; the nearest is 16.8 V on the 35 V capacitors, and 60 of 125 mW on the two 4.7 kΩ. The Zeners at the gates conduct there on purpose, at under 1 mA.
+
+| Part | What | V | Limit |
+|---|---|---|---|
+| D101 | SMCJ20A, stand-off, PACK_A | 16.8 | 20 (stand-off voltage) |
+| D102 | SMCJ20A, stand-off, PACK_B | 16.8 | 20 (stand-off voltage) |
+| D103 | BAT54, reverse, GATE_MAIN | 16.8 | 30 (reverse voltage) |
+| D105 | BAT54, reverse, GATE_SW | 16.8 | 30 (reverse voltage) |
+| D107 | SMCJ20A, stand-off, VMOT | 16.8 | 20 (stand-off voltage) |
+| Q101 | SQM120P04-04L, drain to source, PACK_A | 16.8 | 40 (abs. max) |
+| Q101 | SQM120P04-04L, gate to source, GATE_A | 9 | 20 (abs. max; Zener 12 V, LTC4414 9 V) |
+| Q102 | SQM120P04-04L, drain to source, PACK_B | 16.8 | 40 (abs. max) |
+| Q102 | SQM120P04-04L, gate to source, GATE_B | 9 | 20 (abs. max; Zener 12 V, LTC4414 9 V) |
+| Q103 | SQM120P04-04L, drain to source, VBUS | 16.8 | 40 (abs. max) |
+| Q103 | SQM120P04-04L, gate to source, GATE_MAIN | 12.6 | 20 (abs. max; Zener 12 V, LTC4414 9 V) |
+| Q104 | SQM120P04-04L, drain to source, VMOT_SW | 16.8 | 40 (abs. max) |
+| Q104 | SQM120P04-04L, gate to source, GATE_SW | 12.6 | 20 (abs. max; Zener 12 V, LTC4414 9 V) |
+| U101 | LTC4414, VIN, PACK_A | 16.8 | 36 (in use; 40 abs. max) |
+| U101, U102 | LTC4414, SENSE, VPACKS | 16.8 | 36 (in use; 40 abs. max) |
+| U102 | LTC4414, VIN, PACK_B | 16.8 | 36 (in use; 40 abs. max) |
+| U103 | INA180A2, inputs, VMOT_SW | 16.8 | 26 (abs. max) |
+| U103 | INA180A2, supply, +5V | 5.13 | 5.5 (in use; 6 abs. max) |
+| D201 | BAT54, reverse, VBUS | 16.8 | 30 (reverse voltage) |
+| U201, U202 | TPS7A4501, input, VBUS | 16.8 | 20 (abs. max) |
+| U201, U202 | TPS7A4501, input to output, VBUS | 16.8 | 20 (abs. max) |
+| U201, U202 | TPS7A4501, ~SHDN, VBUS | 16.8 | 20 (abs. max) |
+| U203 | TPS7A4901, input, VBUS | 16.8 | 35 (in use; 36 abs. max) |
+| U203 | TPS7A4901, EN, VBUS | 16.8 | 35 (in use) |
+| U203 | TPS7A4901, output, +9V | 9.5 | 33 (abs. max) |
+| U204, U205 | TPS7A4533, input, +5V | 5.13 | 20 (abs. max) |
+| U204, U205 | TPS7A4533, ~SHDN, +5V | 5.13 | 20 (abs. max) |
+
+**The rail clamp and the INA180: no change needed.** The clamp alone could let the rail go to 32.4 V, the INA180 takes 26 V. But the supply switch's own body diode leads from the rail back to the 2200 µF, also when it is off. With 117 mJ pushed back at 12 A (both coils at 6.2 A, more than three times the largest inertia at 250 rpm) and a full pack the rail reaches **19.5 V** and the 2200 µF 18.9 V, below the 20 V of the 5 V regulators [S]. Without that diode the clamp holds 23.3 V [S], with a clamp at the top of its tolerance up to about 26.5 V [C]; but a switch that has burnt open feeds no motor either. The independent review found the same: 18.9 V with 0.1 J, 20.8 V with 0.2 J. **So the real limit here is the 20 V of the 5 V regulators, not the 26 V of the INA180,** and about 0.15 J is the most that may come back; rotor and coils hold about 0.05 J.
+Not taken: a resistor at the INA180's inputs. To hold its current to the 5 mA the sheet allows at 32.4 V it needs 1.3 kΩ, and already 10 Ω cost 0.9 % of the reading [V]. If more room is ever wanted: SMCJ18A, 29.2 V at 51 A, same footprint.
