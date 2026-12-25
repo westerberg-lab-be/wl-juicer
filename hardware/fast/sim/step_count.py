@@ -7,6 +7,7 @@ count has moved, forward or back. That needs no encoder. Shown here:
    disturb the count? The count at both edges of "run" is copied by the timers themselves.
 3. What is left of the extra juice when the encoder has failed (with run_watch.py).
 4. Does the count notice that it has failed itself?
+5. Both phases switched at the same moment: count minus place in the ring, modulo 4 (ring()).
 
 Commanded steps only; nothing is measured.
 """
@@ -109,6 +110,29 @@ def movements(r, turns, lag_legs=4, lag_run=4, late_end=0.0, copied=True, stuck=
     return out
 
 
+def ring(r, speed, doubles, counted, noise=0.0):
+    """One movement of 50 steps, or one that only switches both phases at once (2 steps each time).
+    Every ms the program reads the count and the two levels. Count minus place must stay the same
+    modulo 4; the second reading that differs decides. counted: what the timer makes of a double
+    switch. noise: chance that a reading falls into an edge; then it is read again. Returns the
+    steps made when it is found, or None. speed: steps a ms."""
+    count = place = r.randrange(4)
+    size, steps, t, v, seen = 2 if doubles else 1, 0.0, 0.0, 0.0, 0
+    made, tick = 0, r.random()
+    while made < (400 if doubles else 50):
+        v = min(v + speed / 20 * 0.01, speed)
+        steps, t = steps + v * 0.01, t + 0.01
+        while made + size <= steps:
+            made, place = made + size, (place + size) % 4
+            count += r.choice(counted) if doubles else 1
+        if t >= tick:
+            tick += 1
+            seen += (count - place) % 4 != 0
+            if seen == 2:
+                return made
+    return None
+
+
 def ahead_needed():
     """Extra steps of a dose in a queue that doesn't end, without the rule for being ahead of the lights."""
     import run_watch
@@ -168,6 +192,13 @@ def main():
     for line in "AB":
         got = movements(r, [50] * 20, stuck=line)
         check(f"line {line} stuck: a dose of 50 reads at most {max(got)}, seen at the first", max(got) <= 47)
+    print("both phases at the same moment")
+    speeds = [rpm * 200 / 60000 for rpm in (100, 250, 300, 600, 900, 1200)]
+    check("never in 3000 healthy doses", all(ring(r, v, False, (1,)) is None for v in speeds for _ in range(500)))
+    for counted in ((0,), (0, 2)):
+        got = [ring(r, v, True, counted) for v in speeds for _ in range(100)]
+        late = sum(g is None for g in got)
+        check(f"timer makes {counted} of it: found after at most {max(g or 0 for g in got)} steps", not late and max(got) <= (6 if counted == (0,) else 50))
     print("planted faults")
     for name, bad in (
         ("no count of the steps", turning_on(singles, True) > 40),

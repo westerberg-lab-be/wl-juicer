@@ -44,7 +44,7 @@ ANALOG = "VPACK_A VPACK_B VBUS_SENSE VMOT_SENSE IMOT ISENSE_A_MCU ISENSE_B_MCU T
 OUTSIDE = "VPACK_A VPACK_B TEMP FLOAT BTN_PRIME BTN_PURGE BTN_PURGE_LATCH BTN_CLEAR".split()
 # what each signal needs of its pin; the part in brackets is the unit: the same within a group, no other group on it
 UNITS = [
-    ("encoder mode", {"ENC_A": r"(TIM[23])_CH1", "ENC_B": r"(TIM[23])_CH2"}),   # TIM1: only the reference manual could say
+    ("encoder mode", {"ENC_A": r"(TIM[23])_CH1", "ENC_B": r"(TIM[23])_CH2"}),   # TIM1 could do it too (RM0444)
     ("encoder mode", {"LEG_A1": r"(TIM[23])_CH1", "LEG_B1": r"(TIM[23])_CH2"}),
     ("capture", {"RUN_A": r"(TIM15)_CH1", "RUN_B": r"(TIM15)_CH2"}),
     ("capture", {"HEARTBEAT": r"(TIM1[4567])_CH1"}),
@@ -59,13 +59,15 @@ UNITS = [
     ("programming", {"SWDIO": r"(SW)DIO", "SWCLK": r"(SW)CLK"}),
 ]
 EDGES = ["ENC_Z", "LIGHT", "READY"]        # an interrupt line each, so that no edge is lost
+COPIES = ["RUN_A", "RUN_B"]                # their interrupt lines start the copy of the step count (5.1)
+PERMISSIONS = ["PERM_MOTOR", "PERM_READY"]
 OWN = ["MEM_CS", "MEM_SCK", "MEM_MISO", "MEM_MOSI", "CLOCK", "SWDIO", "SWCLK"]
 # words the plan must have for the parts around the pin: the safe state while the chip doesn't drive it
 MUST = {
     MCU: {"PERM_MOTOR PERM_READY STATUS_TX": "10 kohm to ground", "MEM_CS": "10 kohm pull-up", "FPGA_RESTART": "gate of a BSS138, 10 kohm to ground", "NRST": "10 kohm pull-up",
           "REQ": "680 pF", "ACCEPTED": "15 nF", "LEG_A1 LEG_B1 RUN_A RUN_B LIGHT HEARTBEAT READY FRAME ACCEPTED": "1 kohm in series", "NUMBER": "divider at the FPGA",
-          "BTN_CLEAR FLOAT": "pull-up to 3.3 V of this chip", "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V", "SWCLK": "BOOT0 low"},
-    FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on",
+          "BTN_CLEAR FLOAT": "pull-up to 3.3 V of this chip", "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V", "SWCLK": "10 kohm to ground"},
+    FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on", "PERM_MOTOR PERM_READY": "BAT54 to the FPGA's 3.3 V",
            "LEG_A1 LEG_B1": "1 kohm in series of its own", "LEG_A1 LEG_A2 LEG_B1 LEG_B2": "10 kohm in series",
            "RUN_A RUN_B I_START LIGHT HEARTBEAT ACCEPTED FRAME READY REQ FOURTH": "1 kohm in series",
            "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V"},
@@ -75,7 +77,9 @@ MUST = {
 HIGH, RAIL = 5.3, (3.1, 3.5)               # V: the most that passes as good 5 V; the window of a good 3.3 V (5.1)
 FPGA_MAX, FPGA_HIGH = 3.75, 2.0            # V: absolute maximum at a pin; high from here (LVCMOS33) [XO2 sheet]
 MCU_ABOVE = 4.0                            # V above its supply at an FT pin, internal pulls off [Table 18]
-DROP, LEAK, PART = 0.05, 10e-6, 0.01       # V lost in an output at 1 mA [C, 0.4 V at 8 mA]; A into a pin; resistors
+DROP, LEAK, PART = 0.05, 10e-6, 0.01       # V lost in an output at 1 mA [C, 0.4 V at 8 mA]; A into a pin with its clamp on; resistors
+SCHOTTKY, BACK = 0.24, 2e-6                # V across a BAT54 at 0.1 mA, A back through it [its sheet]
+GATE_LOW, TO_GROUND = 0.8, 11.0            # V: low for an SN74HCT08; kohm on a permission line, 1 + 10 at its gate
 
 PORTS = {
     "adc": "PA0 PA1 PA2 PA3 PA4 PA5 PA6 PA7 PB0 PB1 PB2 PB10 PB11 PB12 PC4 PC5",
@@ -85,7 +89,7 @@ PORTS = {
     "no current below ground": "PA6 PB0 PB3 PC0",
     "pull-down after reset": "PA8 PB15 PD0 PD2",   # until the firmware switches it off; 2 mA
     "boot loader": "PA2 PA3 PA4 PA5 PA6 PA7 PA9 PA10 PB6 PB7 PB10 PB11 PB12 PB13 PB14 PB15 PC10 PC11",  # runs in a blank chip
-    # timers with encoder mode: channels 1 and 2, external trigger
+    # timers with encoder mode: channels 1 and 2, external trigger (TIM1 has it too: RM0444, 21.3.22)
     "TIM1 1": "PA8 PC8", "TIM1 2": "PA9 PB3 PC9", "TIM1 E": "PA12",
     "TIM2 1": "PA0 PA5 PA15 PC4", "TIM2 2": "PA1 PB3 PC5", "TIM2 E": "PA0 PA5 PA15 PC4",
     "TIM3 1": "PA6 PB4 PC6", "TIM3 2": "PA7 PB5 PC7", "TIM3 E": "PD2",
@@ -159,6 +163,28 @@ def behind_divider(series, ground):
     return most, (RAIL[0] - DROP) * part - LEAK * 1e3 * series * part
 
 
+def behind_schottky(series):
+    """A permission at the FPGA: the most with 5 V on the microcontroller, the least high level, the most low level."""
+    lost = (LEAK + BACK) * 1e3 * series * (1 + PART)
+    return RAIL[1] + SCHOTTKY, RAIL[0] - DROP - lost, lost
+
+
+def raised(series):
+    """Volts on a permission line if the FPGA drives its input high while the microcontroller is in reset."""
+    ground = TO_GROUND * (1 + PART)
+    return RAIL[1] * ground / (ground + series * (1 - PART))
+
+
+def beside(at, table, near_ok):
+    """Nothing that can pull a permission high may stand at the next pin."""
+    out, by = [], {int(r["pin"]): r for r in table}
+    for s in PERMISSIONS:
+        for n in (int(at[s]["pin"]) - 1, int(at[s]["pin"]) + 1) if s in at else ():
+            if n in by and not near_ok(by[n]):
+                out.append(f"{s}: {by[n]['signal'] if by[n]['signal'] != '-' else by[n]['name']} at the next pin can raise it")
+    return out
+
+
 def pushed_back(pull, series):
     """Volts on a line that both chips read, if the microcontroller has 5 V and drives its input high."""
     return RAIL[1] + (HIGH - RAIL[1]) * pull * (1 + PART) / (pull * (1 + PART) + series * (1 - PART))
@@ -176,6 +202,20 @@ def crossing(rows, plans):
             if row["from_sheet"] == "6" and s != "FPGA_RESTART":         # its transistor can only pull down
                 if fpga[s]["bank"] != "2":
                     out.append(f"{s}: from the microcontroller, but not in the FPGA's bottom bank, the only one with clamps")
+                if s in PERMISSIONS:
+                    m = re.match(r"([\d.]+) kohm in series; BAT54", far)
+                    if not m:
+                        out.append(f"{s}: no resistor and BAT54 ahead of the FPGA")
+                        continue
+                    (most, least, low), up = behind_schottky(float(m[1])), raised(float(m[1]))
+                    volts[s] = f"{most:.2f} V, high level at least {least:.2f} V, raised by the FPGA to {up:.2f} V"
+                    if least < FPGA_HIGH or low > GATE_LOW:
+                        out.append(f"{s}: {least:.2f} V isn't high, or {low:.2f} V isn't low for the FPGA")
+                    if up > GATE_LOW:
+                        out.append(f"{s}: the FPGA alone can raise it to {up:.2f} V")
+                    if most > FPGA_MAX:
+                        out.append(f"{s}: {most:.2f} V at the FPGA, {FPGA_MAX} V allowed")
+                    continue
                 m = re.search(r"([\d.]+) kohm in series and ([\d.]+) kohm to ground", far)
                 if not m:
                     out.append(f"{s}: no divider ahead of the FPGA")
@@ -231,10 +271,12 @@ def plan_mcu(at, comes, real, table):
             if u in used:
                 out.append(f"{', '.join(group)}: {u} is taken by {used[u]}")
             used[u] = ", ".join(group)
-    for s in EDGES:
+    out += beside(at, table, lambda r: "pull-up" not in r["outside"] and (r["direction"] == "spare" or r["outside"] == "ground"
+                  or r["direction"] == "out" and r["signal"] not in PERMISSIONS))
+    for s in EDGES + COPIES:
         if s in at:
             n = re.search(r"\d+", port(at[s]["name"]))[0]
-            if at[s]["function"] != "EXTI" or n in lines:
+            if s in EDGES and at[s]["function"] != "EXTI" or n in lines:
                 out.append(f"{s}: no interrupt line of its own")
             lines[n] = s
     return out
@@ -255,6 +297,7 @@ def plan_fpga(at, comes, real, table):
             out.append(f"{r['signal']}: {name} isn't a port")
         if r["direction"] == "out" and not r["blank"].startswith("low"):
             out.append(f"{r['signal']}: not low while the FPGA is blank")
+    out += beside(at, table, lambda r: r["direction"] == "spare" or r["outside"] == "ground")
     if "CLOCK" in at and "PCLKT" not in at["CLOCK"]["name"]:
         out.append("CLOCK: not at a clock input of the FPGA")
     if "FPGA_RESTART" in at and "PROGRAMN" not in at["FPGA_RESTART"]["name"]:
@@ -379,7 +422,7 @@ def plants(rows, pins, plans):
         ("a signal nobody knows", *at(MCU, "FLOAT", signal="AIR"), "not in the signal list"),
         ("a permission as an input", *at(MCU, "PERM_READY", direction="in"), "wrong direction"),
         ("the encoder at a pin without that timer", *swap(MCU, "ENC_A", "PC10"), "can't be TIM2_CH1"),
-        ("the encoder at TIM1, which the sheet doesn't promise", *swap(MCU, "ENC_A", "PA8", "TIM1_CH1"), "isn't a pin for encoder mode"),
+        ("the encoder at TIM1, which the plan doesn't use", *swap(MCU, "ENC_A", "PA8", "TIM1_CH1"), "isn't a pin for encoder mode"),
         ("the encoder at two timers", *swap(MCU, "ENC_A", "PB4", "TIM3_CH1"), "not the same unit"),
         ("the encoder at the timer of the step count", *swap(MCU, "ENC_A", "PB4", "TIM3_CH1"), "is taken by"),
         ("the FPGA's frame at an ordinary pin", *swap(MCU, "FRAME", "PB8", "GPIO"), "isn't a pin for serial"),
@@ -392,9 +435,15 @@ def plants(rows, pins, plans):
         ("two edges at one interrupt line", *swap(MCU, "ENC_Z", "PB12"), "no interrupt line of its own"),
         ("the requests without a filter", *at(MCU, "REQ", outside="1 kohm pull-up to 3.3 V; 1 kohm in series"), "no 680 pF"),
         ("the number line in a bank without clamps", *swap(FPGA, "NUMBER", "PL2C"), "bottom bank"),
-        ("a permission without its divider", *at(FPGA, "PERM_MOTOR", outside="1 kohm in series; clamp on"), "no divider"),
-        ("a divider that lets too much through", *at(FPGA, "PERM_MOTOR", outside="1 kohm in series and 3.3 kohm to ground; clamp on"), "V allowed"),
-        ("a divider that takes too much", *at(FPGA, "PERM_MOTOR", outside="1 kohm in series and 1.5 kohm to ground; clamp on"), "isn't high"),
+        ("the number line without its divider", *at(FPGA, "NUMBER", outside="1 kohm in series; clamp on"), "no divider"),
+        ("a permission without its BAT54", *at(FPGA, "PERM_MOTOR", outside="47 kohm in series; clamp on"), "no resistor and BAT54"),
+        ("1 kohm at a permission: the FPGA alone can give it", *at(FPGA, "PERM_MOTOR", outside="1 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on"), "alone can raise it"),
+        ("150 kohm at a permission", *at(FPGA, "PERM_READY", outside="150 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on"), "isn't high"),
+        ("a pulled-up button beside a permission", *swap(MCU, "BTN_PURGE", "PC9"), "BTN_PURGE at the next pin"),
+        ("a permission of the FPGA beside a supply pin", *swap(FPGA, "PERM_MOTOR", "PB18C"), "at the next pin can raise it"),
+        ("an edge at the interrupt line of RUN_B", *swap(MCU, "ENC_Z", "PB2"), "no interrupt line of its own"),
+        ("a divider that lets too much through", *at(FPGA, "NUMBER", outside="1 kohm in series and 3.3 kohm to ground; clamp on"), "V allowed"),
+        ("a divider that takes too much", *at(FPGA, "NUMBER", outside="1 kohm in series and 1.5 kohm to ground; clamp on"), "isn't high"),
         ("a clamp left off", *at(FPGA, "NUMBER", outside="1 kohm in series and 2.2 kohm to ground"), "no clamp on"),
         ("the request pulled up to the microcontroller's 3.3 V", *at(MCU, "REQ", outside="1 kohm pull-up to 3.3 V of this chip; 22 kohm in series and 680 pF"), "isn't at the FPGA's"),
         ("a button with 1 kohm to the microcontroller", *at(MCU, "BTN_PRIME", outside="2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series"), "V allowed"),

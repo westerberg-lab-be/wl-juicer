@@ -1,7 +1,7 @@
 pin,name,signal,direction,function,outside,blank,why
 1,PC11,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"
 2,PC12,REQ,in,LPTIM1_IN1 (AF0),1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series and 680 pF of its own,reads only,"counts pulses in hardware; the filter outside, because this timer's own is too short"
-3,PC13,-,spare,"analog, no pull",open,-,"3 mA for PC13 to PC15 together, no source"
+3,PC13,BTN_PURGE,in,GPIO,2 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,an input at PC13 is harmless; away from PERM_MOTOR
 4,PC14-OSC32_IN,-,spare,"analog, no pull",open,-,as PC13
 5,PC15-OSC32_OUT,-,spare,"analog, no pull",open,-,as PC13
 6,VBAT,-,supply,-,3.3 V of this chip,-,-
@@ -44,10 +44,10 @@ pin,name,signal,direction,function,outside,blank,why
 43,PA11[PA9],LIGHT,in,EXTI,10 kohm to ground at the AND gate; 1 kohm in series,reads only,"interrupt line 11, for the 12 ms comparison"
 44,PA12[PA10],READY,in,EXTI,1 kohm in series,reads only,"interrupt line 12 keeps a falling edge: ""not ready since last looked"""
 45,PA13,SWDIO,both,SWDIO,programming plug,pull-up inside,kept for programming
-46,PA14-BOOT0,SWCLK,in,SWCLK,programming plug; 10 kohm to ground: BOOT0 low,pull-down inside,kept for programming
+46,PA14-BOOT0,SWCLK,in,SWCLK,programming plug; 10 kohm to ground,pull-down inside,kept for programming
 47,PA15,FPGA_RESTART,out,GPIO,"gate of a BSS138, 10 kohm to ground","not driven: transistor off, the FPGA runs, without permissions",as PERM_MOTOR
 48,PC8,PERM_MOTOR,out,GPIO,10 kohm to ground,"not driven: low, supply switch open","no boot loader, no pull-down after reset, may source current"
-49,PC9,BTN_PURGE,in,GPIO,2 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,as BTN_PRIME
+49,PC9,-,spare,"analog, no pull",open,-,keep free: beside PERM_MOTOR
 50,PD0,-,spare,"analog, no pull",open,-,may have a pull-down after reset
 51,PD1,HEARTBEAT,in,TIM17_CH1 (AF2),1 kohm in series,reads only,capture: missing and too fast or slow
 52,PD2,-,spare,"analog, no pull",open,-,may have a pull-down after reset

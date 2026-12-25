@@ -21,11 +21,13 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 | | Used | Free |
 |---|---|---|
-| Microcontroller, 60 ports | 43 and the reset pin | 16: PC11, PC13 to PC15, PF1, PA4, PB13 to PB15, PA8, PD0, PD2, PB6 to PB8, PC10. **Good for an output that must be safe: only PB8 and PF1** |
+| Microcontroller, 60 ports | 43 and the reset pin | 16: PC11, PC14, PC15, PF1, PA4, PB13 to PB15, PA8, PC9, PD0, PD2, PB6 to PB8, PC10. **Good for an output that must be safe: only PB8 and PF1.** PC9 stays free: it is beside `PERM_MOTOR` |
 | FPGA, 80 ports | 24, the restart, 14 kept for programming and start-up | 41, in all four banks |
 
 **Rules for the microcontroller,** from its sheet (read twice, independently):
-- **Encoder mode only at TIM2 and TIM3.** The sheet neither states nor denies it for TIM1.
+- **Encoder mode at TIM2 and TIM3.** TIM1 has it too [RM0444]; it isn't needed.
+- **Both "run" pins have an interrupt line of their own, 1 and 2,** because these start the copy of the step count (specification, 5.1).
+- **Beside a permission's pin stand only spare pins, ground, or outputs that are low in reset.** At the FPGA only spare pins and ground: 39, 41 and 43 stay free.
 - No analog input at PA4 or PA5: 0.3 V at most without supply.
 - **No line from outside the board at PA6, PB0, PB3 or PC0:** they bear no current below ground.
 - **No output at PA8, PB15, PD0 or PD2:** a pull-down may be on after reset. None at PC13 to PC15: they can't source.
@@ -36,13 +38,14 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V.
 - **`VPACK_A` and `VPACK_B` put up to 2.6 V on the unpowered chip,** whenever a pack is on and the pump is off. PA2 and PA3 bear it: 4.0 V are allowed there without supply, also for a converter pin, and no current flows in.
 
-**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps, and behind a divider.** Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
+**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 47 kΩ with a BAT54. The clamps must be on in the settings: without them a pin may leak too much for 47 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
 
-**One 3.3 V at 5.3 V:** at the FPGA at most 3.67 V from the microcontroller's lines and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. `check_pins.py` calculates it from the resistors in the plans.
+**One 3.3 V at 5.3 V:** at the FPGA at most 3.74 V on the permissions, 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. `check_pins.py` calculates it from the resistors in the plans.
+
+**Read since** (2026-12-25): the FPGA maker's guide FPGA-TN-02155 5.1 for the resistors at the kept pins (specification, 4.3), and RM0444 rev. 6: a new chip ignores the boot pin PA14 (specification, 5.7).
 
 **Still open**
-- The resistors at the FPGA's kept pins (4.7 kΩ in the plan) are the usual practice [K], not read in the maker's programming guide. Read it before sheet 5 is drawn.
-- **PA14 is also the boot pin.** 10 kΩ to ground keeps it low. Whether a new chip looks at it at all is only in the reference manual RM0444. To be read before the first programming; no pin changes with the answer.
+- What the boot loader really drives is only in ST's note AN2606. The plan takes every pin that belongs to its interfaces as driven.
 
 **The case "3.3 V without 5 V" isn't in the list.** Both 3.3 V are made from 5 V, so losing 5 V always takes them too: one column, `no_5V_no_3V3`. Losing one of them by its own regulator: `no_3V3_FPGA`, `no_3V3_MCU`.
 
