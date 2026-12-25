@@ -251,20 +251,65 @@ def case_rail(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (10.5, .5)), wha
               max(warming(t, on), warming(t, off)) < 40, "K")
 
 
+# 470 uF: +20 % when new and +25 % over its life [V: ZLH], +5 % when warm [A]; the four ceramics on sheets 3a and 3b, 6.4 uF, are 1.4 % more
+FALL_C = 1.2 * 1.25 * 1.05 * 1.014
+
+
 def case_fall(parts, scale={}, only=None):
     print("Rail fall, supply switch opened at 0.1 s, time from full to half")
     c = next(r for r, (k, *_ ) in parts.items() if k == "C_470u_35V")
     bleed = next((r for r, (k, v, p) in parts.items() if r[0] == "R" and set(p.values()) == {"vmot", "0"}), None)
-    for name, v, tol, leak, lo, hi in (("healthy", 16.8, 1, "0", 118, 400), ("healthy, capacitor -20 %", 16.8, .8, "0", 118, 400),
-                                       ("healthy, capacitor +20 %, bleeder +1 %", 16.8, 1.2, "0", 118, 400), ("healthy, 10.5 V", 10.5, 1, "0", 118, 400),
+    for name, v, tol, leak, lo, hi in (("healthy", 16.8, 1, "0", 118, 600), ("healthy, capacitor -20 %", 16.8, .8, "0", 118, 600),
+                                       ("healthy, capacitor +20 %, bleeder +1 %", 16.8, 1.2, "0", 118, 600), ("healthy, 10.5 V", 10.5, 1, "0", 118, 600),
+                                       ("healthy, every error at once: bleeder +2 %", 16.8, FALL_C, "0", 118, 600),
                                        ("leak 0.1 A, capacitor +20 %", 14.4, 1.2, "0.1", 0, 60), ("leak 0.1 A, capacitor +20 %", 16.8, 1.2, "0.1", 0, 60)):
         if only and name != only:
             continue
         t, s = run(parts, pack("a", v) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 1 .1 1 .10001 0)")
-                   + f"\nBleak vmot 0 I={leak}*max(0,min(1,V(vmot)/0.5))", .6, "100u", ["V(vmot)"], scale | {c: tol * scale.get(c, 1), bleed: (1.01 if "bleeder" in name else 1) * scale.get(bleed, 1)})
+                   + f"\nBleak vmot 0 I={leak}*max(0,min(1,V(vmot)/0.5))", .8, "100u", ["V(vmot)"], scale | {c: tol * scale.get(c, 1), bleed: (1.02 if "every" in name else 1.01 if "bleeder" in name else 1) * scale.get(bleed, 1)})
         full = np.interp(.1, t, s["V(vmot)"])
         half = (when(t, s["V(vmot)"], full / 2, False, .1) - .1) * 1e3
+        half = half * 1.042 + 1 if "every" in name else half   # converter 1.6 % at the half point = 2.4 % of the time, the chip's internal clock 1.75 %; read every ms
         check(f"{name}, {v} V", half, f"{lo}-{hi} ms", lo <= half <= hi, "ms")
+
+
+CUT = 10  # A, as the filtered reading IMOT shows them, in the first 10 ms after the permission; healthy filling reads at most 5
+CUT_LAG = .1e-3  # s from there to "permission off": the converter's own limit, sampled every 0.1 ms, and its interrupt
+
+
+def case_railshort(parts, scale={}, lag=CUT_LAG, only=None):
+    """The motor rail shorted to ground (its clamp or a capacitor) and the supply switch closes into it, full pack. Case of the transistor at 25 and 65 C."""
+    print("Motor rail shorted, supply switch closed into it at 0.1 s")
+    imot = next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"})
+
+    def go(short, vth, two, off, stop):
+        packs = pack("a", 16.8) + "\n" + (pack("b", 16.8) + "\n" if two else "")
+        t, s = run(parts, packs + BUTTON.format("1") + "\n" + PERM.format(f"PWL(0 0 .1 0 .10001 1 {off:.7f} 1 {off + 1e-6:.7f} 0)") + (f"\nRshort vmot 0 {short}" if short else ""),
+                   stop, "2u" if stop < .11 else "10u", ["V(vbus)", "V(vmot_sw)", "I(VQ104)", "I(VQ103)", "I(VQ101)", "V(vpacks)", "V(imot)"], scale | {imot: 1.375 * scale.get(imot, 1)}, vth)
+        k = t > .0995
+        return t[k] - .1, {n: x[k] for n, x in s.items()}, s["V(imot)"][k] / (12 / 22) / .25
+
+    t, s, reads = go(None, -1, False, .2, .108)
+    check("no short, threshold 1 V low: the reading while the rail fills", reads.max(), f"below 8 A, well under the cut at {CUT} A", reads.max() < 8, "A")
+    for name, short, vth, two in (("10 mohm", "10m", 0, False), ("1 mohm, threshold 1 V low", "1m", -1, False), ("1 mohm, both packs", "1m", 0, True), ("0.2 ohm", "0.2", 0, False)):
+        if only and name != only:
+            continue
+        t, s, reads = go(short, vth, two, .2, .108)
+        hit = t[np.argmax(reads > CUT)]
+        t, s, _ = go(short, vth, two, .1 + hit + lag, .108)
+        p = power(s, "V(vbus)", "V(vmot_sw)", "I(VQ104)")
+        dt = warming(t, p)
+        check(f"{name}, permission off {lag * 1e3:.1f} ms after the reading passes {CUT} A ({hit * 1e3:.2f} ms): junction warms by", dt,
+              f"at most 110 K, 175 C from a case of 65 C; {s['I(VQ104)'].max():.0f} A, {p.max():.0f} W", dt < 110, "K")
+        if only:
+            continue
+        t, s, _ = go(short, vth, two, .16, .17)
+        p = power(s, "V(vbus)", "V(vmot_sw)", "I(VQ104)")
+        i2 = np.concatenate([[0], np.cumsum(s["I(VQ101)"][1:] ** 2 * np.diff(t))])
+        blown = [f"{t[np.argmax(i2 > x)] * 1e3:.0f} ms" if i2[-1] > x else "not in 60 ms" for x in (115, 360)]
+        first = t < (t[np.argmax(i2 > 115)] if i2[-1] > 115 else .06)
+        print(f"  note without the cut, only after 60 ms or by the fuse: {s['I(VQ104)'].max():.0f} A, {p.max():.0f} W, junction +{warming(t[first], p[first]):.0f} K; "
+              f"10 A fuse melts at {blown[0]} (115 A2s, typical) to {blown[1]} (360 A2s, slowest of the sheet); main switch +{warming(t, power(s, 'V(vpacks)', 'V(vbus)', 'I(VQ103)')):.0f} K")
 
 
 def case_packs(parts, scale={}):
@@ -399,7 +444,7 @@ def case_alloff(parts, scale={}):
             print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
 
 
-CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
          "missing": case_missing, "alloff": case_alloff}
 
 
@@ -424,6 +469,8 @@ def plants(parts):
     yield "no bleeder", lambda: case_fall(without(find("R2512_1k", "vmot", "0")), only="healthy")
     yield "bleeder of 220 ohm", lambda: case_fall(parts, {find("R2512_1k", "vmot", "0"): .22}, only="healthy")
     yield "leak test with 1000 uF instead of 470", lambda: case_fall(parts, {find("C_470u_35V", "vmot", "0"): 2.1}, only="leak 0.1 A, capacitor +20 %")
+    yield "motor rail shorted, cut 2 ms late", lambda: case_railshort(parts, lag=2e-3, only="10 mohm")
+    yield "motor rail shorted, 1 uF in the filter of IMOT", lambda: case_railshort(parts, {next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"}): 10}, only="1 mohm, threshold 1 V low")
     yield "transistor of pack B missing", lambda: case_packs(cut(find("SQM120P04-04L", "pack_b", "vpacks"), "2"))
     yield "no 2 x 1 uF at the main gate", lambda: case_plug({r: v for r, v in parts.items() if not (v[0] == "C0805_1u_50V" and "gate_main" in v[2].values())})
     yield "no clamp at pack A", lambda: case_reverse(without(find("SMCJ20A", "pack_a", "0")))

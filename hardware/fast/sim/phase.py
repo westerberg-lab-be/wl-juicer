@@ -337,15 +337,17 @@ def plants(parts):
     yield "limiter transistor missing, cold start", "sense resistors", lambda: cold(without(find("MMBT3904")))
     yield "hold transistor missing: leg test", "healthy", lambda: legs(without(find("BSS138", "gnode_a")), volts=(14.4,))
     yield "hold transistor missing: 9 V first", "pass gate", lambda: hold(without(find("BSS138", "gnode_a")))
-    yield "limiter transistor missing, motor running", "pass transistor, mean / peak", lambda: corners(without(find("MMBT3904")), levels=("start",), **one)
+    yield "limiter transistor missing, motor running", "sense peak", lambda: corners(without(find("MMBT3904")), levels=("start",), **one)
     yield "no damping", "phase margin", lambda: loop(value(find("R2512_33R", "damp_a"), "1000k"), cs=(dict(),))
 
 
 def main(args):
     parts = netlist()
-    if args == ["plant"]:
-        missed = []
-        for what, want, go in plants(parts):
+    if args[:1] == ["plant"]:   # after "plant": words that stand in the names of the plants to run; none = all
+        missed, chosen = [], [p for p in plants(parts) if not args[1:] or any(a in p[0] for a in args[1:])]
+        if not chosen:
+            raise SystemExit("no such plant")
+        for what, want, go in chosen:
             RESULTS.clear()
             print(f"PLANTED: {what}")
             go()

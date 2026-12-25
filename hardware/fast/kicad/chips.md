@@ -23,7 +23,7 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 | Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | See [`ports.md`](ports.md) | 7 to 10 |
 
 ## The five lines that both chips read
-Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All five have 1 kΩ to the FPGA's 3.3 V:** the buttons too, because `PRIME` stands at PD3, which may leak 4.5 µA [V]. With 2 kΩ it had 2.47 V where 2.45 V are needed; now 0.26 V are to spare.
+Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All five have 1 kΩ to the FPGA's 3.3 V, at `REQ` and `PRIME` made of two 2 kΩ side by side ([`ports.md`](ports.md)):** the buttons too, because `PRIME` stands at PD3, which may leak 4.5 µA [V]. With 2 kΩ it had 2.47 V where 2.45 V are needed; now 0.26 V are to spare.
 
 | | At the pin | Wanted |
 |---|---|---|

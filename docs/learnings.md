@@ -306,6 +306,17 @@ had measured. **Lesson:** a distance that matters goes into the placement script
 A voltage-controlled switch that was closed in the time run counted as open in the `.ac` run, and the
 loop gain read -80 dB. **Lesson:** use a small resistor when the contact doesn't move.
 
+### Feed the placement trial from the netlist
+
+The trial's parts were counted by hand: 446 footprints, while the drawing has 416, with the wrong sizes for a third of
+them. **Lesson:** export the parts list from the schematic and let the placement script read it. Then let KiCad's own
+check run on the result, and show with one part pushed onto another that it sees an overlap.
+
+### DigiKey's search hides cut strips
+
+A search for JST's crimp contacts shows only full reels, from 6,000 pieces. The strips of 100 (`455-1135-100-ND`) are
+products of their own: ask `productdetails` with that number.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

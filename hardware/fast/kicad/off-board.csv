@@ -1,0 +1,37 @@
+item,per_juicer,maker,order_number,supplier,supplier_number,chosen_in,note
+"Motor with encoder",1,Same Sky,NEMA23-22-02PD-AMT112S,DigiKey,102-4721-ND,specification 2,"low stock; see parts-list.md"
+"Pump head 114DV",1,Watson-Marlow,013.5000.00A,maker,,specification 2,"not at DigiKey; the part number on the label is checked in P1"
+"Tube Pumpsil 2.4 x 1.6 mm",1,Watson-Marlow,913.A024.016,maker,,specification 2,"by the length; only one type in stock"
+"Box, unpainted",1,Hammond,1550N,DigiKey,HM1200-ND,specification 2,"second: Farnell 1823043"
+"Lid gasket, conductive",1,not chosen,,,,specification 9,"open: Hammond's own 1550NEGASKET is EVA foam and 1550NSGASKET silicone (Farnell), so neither conducts"
+"Series resistor 1 ohm, 50 W",2,Vishay,RH0501R000FE02,DigiKey,RHRD-1.0-ND,specification 2,
+"Phase fuse 5 A",2,Littelfuse,0287005.PXCN,DigiKey,F4197-ND,specification 2,"in the holders on the board; add spares"
+"Pack fuse 10 A",2,Littelfuse,0287010.PXCN,DigiKey,F4199-ND,specification 2,"at each pack plate; add spares. Its holder isn't chosen"
+"Temperature sensor",1,Vishay,NTCALUG01T103FA,DigiKey,56-NTCALUG01T103FA-ND,specification 2,"on the heat bracket"
+"Buttons PRIME, PURGE, CLEAR",3,APEM,ISR3SAD200,DigiKey,679-1094-ND,specification 2,"insulate the lugs"
+"Button PURGE that stays in",1,APEM,IPR1SAD2,DigiKey,679-1099-ND,slow design,"the specification gives no number; insulate the lugs"
+"Power switch",1,E-Switch,100SP1T1B1M1REH,DigiKey,EG2351-ND,slow design,"the specification gives no number; insulate the lugs"
+"Volume knob, logarithmic",1,Vishay,P16NP103MLB15,DigiKey,716-P16NP103MLB15-ND,specification 3.7,"second: P16NP103MAB15, the same with a linear taper"
+"The same, linear taper",0,Vishay,P16NP103MAB15,DigiKey,P16NP-10K-ND,second source,"same sheet, same dimensions"
+"Sounder with wires",1,Same Sky,CPT-1495C-300,DigiKey,102-3753-ND,specification 3.7,
+"Link for the fourth receiver",1,Sullins,SPC02SYAN,DigiKey,S9001-ND,sheet 7,"on its 2-pin header"
+"Housing for the motor's plug",1,JST,VHR-4N,DigiKey,455-1185-ND,sheet 3,
+"Contacts VH",4,JST,SVH-21T-P1.1,DigiKey,455-1133-100-ND,sheet 3,"strip of 100"
+"Housing XH, 2 ways: float",1,JST,XHP-2,DigiKey,455-2266-ND,sheet 9,
+"Housings XH, 3 ways: PURGE that stays in, power",2,JST,XHP-3,DigiKey,455-2219-ND,sheet 8,
+"Housings XH, 4 ways: PRIME and PURGE, CLEAR",2,JST,XHP-4,DigiKey,455-2267-ND,sheet 8,
+"Housing XH, 5 ways: knob and sounder",1,JST,XHP-5,DigiKey,455-2268-ND,sheet 10,
+"Contacts XH",17,JST,SXH-001T-P0.6,DigiKey,455-1135-100-ND,sheets 8 to 10,"strip of 100"
+"Housing for the encoder's plug",1,JST,PHR-5,DigiKey,455-1163-ND,sheet 8,
+"Contacts PH",5,JST,SPH-002T-P0.5S,DigiKey,455-1127-100-ND,sheet 8,"strip of 100"
+"Housing for the temperature sensor",1,JST,PHDR-08VS,DigiKey,455-2265-ND,sheet 9,
+"Contacts PHD",2,JST,SPHD-002T-P0.5,DigiKey,455-1313-100-ND,sheet 9,"strip of 100; a sleeve over the lead before crimping"
+"Nuts for the fiber ports",4,C&K,472706201,DigiKey,CKN1828-ND,slow design,"one more than there, for the fourth port; wall and nut together at most 5.1 mm"
+"Metal cap for the reward port",1,L-com,DSTCP-RSTADPTN,DigiKey,5073-DSTCP-RSTADPTN-ND,slow design,"stops room light when no fiber is in"
+"Metal cap for the fourth port",1,L-com,DSTCP-RSTADPTN,DigiKey,5073-DSTCP-RSTADPTN-ND,as the reward port,"a receiver too"
+"Dust caps for witness and status",2,Essentra,EFA02-43-002,DigiKey,EFA02-43-002-ND,slow design,
+"Feedthroughs for the packs' wires",4,CTS (Tusonix),4400-093LF,DigiKey,410-1164-ND,slow design,"open: 10 A part at up to 9 A; not decided for the fast pump"
+"Insulated feet, nylon M4 x 20",4,Keystone,25534,DigiKey,36-25534-ND,slow design,"open: weight and size of this box not checked"
+"Fiber cables ST to ST",4,not chosen,,site,,ports.md,"50/125 um only (OM2 to OM4); 2.7 dB for length and plugs together at the far end. Never 62.5/125"
+"Packs PB-S98S, plates, holders for the pack fuses, charger",0,not chosen,,,,specification 13,"not in the total there either"
+"Heat bracket, wall, shaft adapter, motor block, pack carrier, insulating sheets, screws, wire",0,own parts,,,,specification 9,"need drawings or a list first"

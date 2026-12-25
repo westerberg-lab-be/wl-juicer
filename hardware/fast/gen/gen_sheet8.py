@@ -4,11 +4,12 @@ from sheetlib import NC, Sheet
 F, M = "+3V3_FPGA", "+3V3_MCU"
 
 
-def button(s, line, supply, pull="R1k"):
+def button(s, line, supply, *pulls):
     """Wire, 100 ohm, transistor, line with its pull-up. A wire at any voltage up to 50 V can't lift the line above its supply."""
     s.part("R100_1", [line + "_W", line + "_D"])
     s.part("BSS138", {"1": supply, "2": line, "3": line + "_D"})
-    s.part(pull, [supply, line])
+    for r in pulls or ("R1k",):
+        s.part(r, [supply, line], "one of two: if one opens, the other holds the line" if len(pulls) > 1 else "")
 
 
 def build():
@@ -35,7 +36,7 @@ def build():
     s.row("PRIME and PURGE. Pressed = low. The transistor passes a low, but nothing above its 3.3 V")
     s.part("B4B-XH-A", {"1": "BTN_PRIME_W", "2": "GND", "3": "GND", "4": "BTN_PURGE_W"}, "PRIME at 1 and 2, PURGE at 3 and 4")
     s.part("SM05", {"1": "BTN_PRIME_W", "2": "BTN_PURGE_W", "3": "GND"})
-    button(s, "BTN_PRIME", F)
+    button(s, "BTN_PRIME", F, "R2k", "R2k")
     button(s, "BTN_PURGE", F)
     s.row("PURGE that stays in, and CLEAR. CLEAR belongs to the microcontroller alone")
     s.part("B3B-XH-A", {"1": NC, "2": "BTN_PURGE_LATCH_W", "3": "GND"}, "PURGE that stays in, at 2 and 3")
@@ -45,7 +46,8 @@ def build():
     button(s, "BTN_CLEAR", M, "R2k")
     s.row("Power button: closes the gate network of the main switch to ground, up to 16.8 V and 3.6 mA")
     s.part("B3B-XH-A", {"1": "PWR_BTN", "2": NC, "3": "GND"}, "power button at 1 and 3")
-    s.note(["Plugs of one size have their contacts at different pins: two of them exchanged do nothing, and no button can work as another.",
+    s.note(["Layout: the two 2 kohm at BTN_PRIME apart from each other, each with its own copper to the line and to 3.3 V.",
+            "Plugs of one size have their contacts at different pins: two of them exchanged do nothing, and no button can work as another.",
             "Far from the speaker's plug on sheet 10: at least 80 mm (specification, section 8).",
             "The power button's plug stands apart from the other buttons' plugs, at least 40 mm, and its cable too: its wire on theirs keeps the box on and works as that button."])
     return s

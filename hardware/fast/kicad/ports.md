@@ -39,6 +39,24 @@ A destroyed receiver may put its supply on its output. **A BSS138 in the line, i
 | 16.8 V | 3.40 V | 3.40 V | 3.40 V | 3.75 V |
 
 - **Why no diode to 3.3 V:** with a resistor small enough for a good low, 0.1 A would flow into the FPGA's supply and lift it. Through the transistor no current flows.
+
+### Two pull-ups at the request and at PRIME
+**One open joint must not leave a line floating that can give juice.** With a single pull-up open, nothing holds `REQ` high; next to the motor it could wander, and both chips would read the same "requests" (review 14). So **2 × 2 kΩ side by side at `REQ` (R701, R702) and `BTN_PRIME` (R808, R809).** Leaks and limits for all temperatures, 1 % more for heat up to 60 °C [C]:
+
+| | High, FPGA / microcontroller | Low | Current | High again after |
+|---|---|---|---|---|
+| Wanted | 2.0 / 2.45 V | 0.8 V | 8 mA, the receiver's stated low | the filters: 3 ms |
+| `REQ`, both | 2.74 / 2.82 V | 0.64 V | 3.5 mA | 30 µs |
+| `REQ`, one open | 2.49 / 2.57 V | 0.62 V | 1.7 mA | 48 µs |
+| `PRIME`, both | 2.99 / 2.99 V | 0.45 V | 3.5 mA | 0.2 µs |
+| `PRIME`, one open | 2.98 / 2.98 V | 0.28 V | 1.7 mA | 0.5 µs |
+
+- **Nobody notices one open pull-up;** the pump works on with the other.
+- With one open **and** a broken FPGA, two faults, the microcontroller still reads 2.47 V at `PRIME`, just enough.
+- **For the layout:** the two apart from each other, each with its own copper to the line and to 3.3 V, not in one row on one track.
+- The others keep one: an open one gives at worst the lock `stop` (`FOURTH`) or the pump running backwards (`PURGE`).
+
+### Notes
 - The series resistors are the 10 and 22 kΩ at the two chips (sheets 5 and 6).
 - The link of the fourth fiber stands on the receiver's side. Pulled: dark for both chips.
 
@@ -52,7 +70,7 @@ A destroyed receiver may put its supply on its output. **A BSS138 in the line, i
 ## Buttons and float
 Each wire: clamp SM05, 100 Ω, BSS138 as above, pull-up. So a wire at 5 or 16.8 V does nothing **to the chips.** The clamp is another matter: at 16.8 V with real current behind it an SM05 burns, mostly to a short (see the table of wires).
 
-- **Pull-ups:** 1 kΩ for `PRIME`, `PURGE` and `PURGE_LATCH` (see [`chips.md`](chips.md)); 2 kΩ for `CLEAR` and the float.
+- **Pull-ups:** 1 kΩ for `PURGE` and `PURGE_LATCH`, 2 × 2 kΩ for `PRIME` (see [`chips.md`](chips.md)); 2 kΩ for `CLEAR` and the float.
 - **Pressed:** 0.35 V, 3.1 mA; `CLEAR` and float 0.18 V, 1.6 mA [C].
 
 **Plugs of one size can't be mixed up to any effect.** Their contacts close different pins; the check exchanges each pair.
@@ -86,7 +104,8 @@ As in section 3.7 of the specification, with 220 kΩ at the amplifier's input, s
 | Fault | What happens |
 |---|---|
 | **18 kΩ open** | **A square wave, about 56 dB: 3 dB above the limit of 3.7.** The knob hardly turns it down. Heard by staff; the tone's size in the firmware changes nothing |
-| 10 kΩ open | Follower: 44 dB |
+| 10 kΩ shorted | The same |
+| 10 kΩ open, or 18 kΩ shorted | Follower: 44 dB |
 
 **For section 3.7, by its author:** "op-amp follower" becomes "op-amp with a gain of 2.8"; "53 dB is the electrical limit" holds for a whole board only, and 56 dB with that resistor open; the tone's size is a setting per board. The booth test should allow for the 3 dB.
 
@@ -112,7 +131,7 @@ As in section 3.7 of the specification, with 220 kΩ at the amplifier's input, s
 
 **5 V leaves the board only in the encoder's plug,** behind the limiter. So a wire "to 5 V" can take at most 250 mA from us.
 
-**No wire to 0 V, to 5 V or to its neighbour harms a part of the board** [C for the levels, argued for the rest]. **A wire at 16.8 V burns its clamp.** None gives more juice than section 8 allows: one fill. The speaker's plug is 94 mm from the nearest button's plug in the placement trial, and `place.py` now demands 80. **Until this task it was 36 mm.**
+**No wire to 0 V, to 5 V or to its neighbour harms a part of the board** [C for the levels, argued for the rest]. **A wire at 16.8 V burns its clamp.** None gives more juice than section 8 allows: one fill. The speaker's plug stands at least 80 mm from the nearest button's plug; `place.py` checks it.
 
 **Wires of two cables touching** weren't calculated one by one. The chips bear 16.8 V on every button wire and the float's, the clamps don't. A speaker wire on `PRIME`'s is in section 8.
 
@@ -127,12 +146,12 @@ It hangs on the packs through 4.7 and 120 kΩ and has no clamp of its own. The c
 The float's wire does the first; its 0 V reads "juice there".
 
 **Made less likely without a new part** [proposal, in the placement trial]:
-- **The power button's plug stands by itself,** right below its button (board X 116 to 128), 45 mm from the nearest plug of a button or the float. `place.py` demands 40. The other buttons' cables leave to the left, this one goes straight up: they never cross.
+- **The power button's plug stands by itself,** right below its button (board X 116 to 128), at least 40 mm from the nearest plug of a button or the float; `place.py` checks it. The other buttons' cables leave to the left, this one goes straight up: they never cross.
 - **The pin order stays:** 1 and 3, with the open pin between. Ground there would only turn a slipped strand into "can't be switched off".
 - **For the build:** this cable apart from all others, its two wires twisted, a sleeve on each lug of the button.
 
 ## What the script checks
-Parts and connections against a list written by hand; current and gate levels; both rails missing; both receivers and all buttons at 5 and 16.8 V; low and high levels; temperature; every wire shorted; plugs exchanged. **Not in it: burning clamps;** those cells are argued. **`--selftest` plants 21 faults; each is found.**
+Parts and connections against a list written by hand; current and gate levels; both rails missing; both receivers and all buttons at 5 and 16.8 V; low and high levels; temperature; every wire shorted; plugs exchanged. **Not in it: burning clamps;** those cells are argued. **`--selftest` plants 25 faults; each is found.**
 
 ## For the first board
 1. What a receiver reads without its 5 V, while it rises and falls, slowly and fast, and while it flickers: no light for 3 ms.

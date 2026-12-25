@@ -1,28 +1,41 @@
 """Placement trial. Real KiCad 10 footprints, real courtyards, on the 175 x 138 board with its notch. Run with KiCad's own python.
-Regions are filled shelf by shelf; every courtyard keeps `gap` to the next. Then every pair, the edge, the holes, the notch, the port keep-outs and the heights are checked."""
-import pcbnew,sys,math,json,os,tempfile
+The parts come from kicad/bom.csv, so from the netlist. Regions are filled shelf by shelf; every courtyard keeps `gap` to the next. Then every pair, the edge, the holes, the notch, the port keep-outs and the heights are checked."""
+import pcbnew,sys,math,json,os,tempfile,csv,subprocess
 from pcbnew import FromMM as F,VECTOR2I as V
 FP='/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints/';WL=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../lib/wl-juicer.pretty');WF=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../kicad/wl-fast.pretty')
-S='Package_SO/SOIC-8_3.9x4.9mm_P1.27mm';S14='Package_SO/SOIC-14_3.9x8.7mm_P1.27mm';S23='Package_TO_SOT_SMD/SOT-23';S235=S23+'-5';S236='WF/TSOT-23-6_ADI-S6';R='Resistor_SMD/R_0805_2012Metric';C='Capacitor_SMD/C_0805_2012Metric';C6='Capacitor_SMD/C_0603_1608Metric';C10='Capacitor_SMD/C_1210_3225Metric';R25='Resistor_SMD/R_2512_6332Metric';Z='Diode_SMD/D_SOD-123';SMC='Diode_SMD/D_SMC';WSL='WF/R_4527_WSR';T2='WF/TO-220-3_Vertical_Drill1.3mm';T263='WF/TO-263-2_Vishay_73397'
-MS='WF/HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_Pad0.45mm';TP='TestPoint/TestPoint_Keystone_5000-5004_Miniature';H=lambda n:f'Connector_PinHeader_2.54mm/PinHeader_1x{n:02d}_P2.54mm_Vertical';XH=lambda n:f'Connector_JST/JST_XH_B{n}B-XH-A_1x{n:02d}_P2.50mm_Vertical';LED='WF/LED_0805_LiteOn_Pad1.2mm'
-def drive(k):return [(T2,2,18.5),(S,1,1.8,'gate driver TC4427A'),(R25,1,.8,'damping 33R'),(C10,3,2.7),('Resistor_SMD/R_1210_3225Metric',2,.8,'gate resistors, 0.5 W'),(S235,1,1.5,'current amplifier'),(S235,1,1.5,'op-amp, unfitted'),(S23,7,1.2),(Z,6,1.4),(R,24,.7),(C,9,1.4),(TP,5,5)]
-G={
-'sense A':([(WSL,2,2.5,'sense')],[(26,14.5,56,24)]),
-'sense B':([(WSL,2,2.5,'sense')],[(90,14.5,120,24)]),
-'series resistors':([('WF/TerminalBlock_OnShore_OSTTC022162_1x02_P5.08mm',2,14,'series resistor')],[(2,38,38,51)]),
-'phase fuses':([('WF/Fuseholder_Keystone_3557-2_Drill1.7mm',2,20,'phase fuse'),(H(2),4,9,'current loop, bypass link')],[(30,50,72,72)]),
-'drive A':(drive('A'),[(9,14.5,72,37.5),(40,38,72,50)]),
-'drive B':(drive('B'),[(74,14.5,134,49)]),
-'power':([('Capacitor_THT/CP_Radial_D16.0mm_P7.50mm',1,27,'2200 uF'),('Capacitor_THT/CP_Radial_D10.0mm_P5.00mm',1,20,'470 uF'),('Package_TO_SOT_SMD/TO-263-5_TabPin6',1,4.7,'5 V regulator'),(T263,4,4.7,'2 battery switches, main switch, supply switch'),('WF/TerminalBlock_OnShore_OSTTC022162_1x02_P5.08mm',2,14,'packs'),('WL/MSOP-8_3x3mm_P0.65mm_ADI-MS8',2,1.1,'LTC4414'),(MS,1,1.1,'9 V regulator'),('WF/SOT-223-6_TI-DCQ_Pad0.65mm',2,1.8,'3.3 V, one for each chip'),(SMC,2,2.6),('WF/R_2512_WSL_5-6.9mOhm',1,.8,'rail shunt'),(R25,1,.8,'bleeder'),(Z,1,1.4,'gate of the main switch'),(S235,1,1.5,'rail amplifier'),(S23,3,1.2),(C10,8,2.7),(R,24,.7),(C,16,1.4),(TP,5,5)],[(136,14.5,173,78),(108,51,134,79),(74,96.3,107.4,108),(2,72,28,89)]),
-'both must agree':([(S14,1,1.8,'AND gates'),(S23,1,1.2,'gate of the supply switch'),(R,10,.7),(C6,1,.9),(TP,4,5)],[(2,51,28,71)]),
-'FPGA':([('Package_QFP/TQFP-100_14x14mm_P0.5mm',1,1.6,'FPGA'),('Oscillator/Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm',1,1),('Package_SO/SSOP-20_5.3x7.2mm_P0.65mm',1,2,'buffer 5 V to 3.3 V'),(H(8),1,9,'programming'),(C6,16,.9),(C,6,1.4),(R,30,.7),(S23,2,1.2),(TP,7,5)],[(74,51,106,96),(108,80,140,96)]),
-'microcontroller':([('Oscillator/Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm',1,1,'its own clock'),('Package_QFP/LQFP-64_10x10mm_P0.5mm',1,1.6,'microcontroller'),(S,1,1.8,'FRAM'),('Package_SO/SSOP-20_5.3x7.2mm_P0.65mm',1,2,'buffer 5 V to 3.3 V'),(S14,1,1.8,'encoder filter'),(H(5),1,9,'debug'),(C6,9,.9),(C,8,1.4),(R,26,.7),(S23,1,1.2),(TP,5,5)],[(142,80,173,107.5),(108,98,140,107),(30,51,72,89)]),
-'sound':([(S235,1,1.5,'op-amp TLV9001'),(S23,2,1.2),('Resistor_SMD/R_1210_3225Metric',1,.8),(R,6,.7),(C,2,1.4)],[(108,115.5,173,127.5)]),
-'panel':([('WF/JST_XH_B4B-XH-A_1x04_Drill1.0mm',2,10,'buttons'),('WF/JST_XH_B3B-XH-A_1x03_Drill1.0mm',1,10,'PURGE that stays in'),('WF/Encoder_5W_Keyed_Drill0.8mm',1,7,'encoder'),('WF/JST_XH_B2B-XH-A_1x02_Drill1.05mm',1,7,'float'),('WF/JST_PHD_B8B-PHDSS_2x04_Drill0.8mm',1,9,'temperature sensor'),('WF/JST_VH_B4P-VH_1x04_Drill1.75mm',1,10,'motor'),(S23,11,1.2,'ESD, line transistors'),(S235,1,1.5,'limiter of the encoder supply'),(R,18,.7),(C,7,1.4)],[(2,90,72,122)]),
-'fiber':([(H(2),1,9,'link of the fourth receiver'),(R25,2,.8,'transmitters, 43 ohm'),(R,6,.7),(C,6,1.4),(S23,4,1.2),(TP,4,5)],[(74,108.5,173,114.5),(77,115,104,137)]),
-}
+T2='WF/TO-220-3_Vertical_Drill1.3mm'
+# part of the footprint's name -> height above the board in mm; the first that fits counts
+HIGH=[('CP_Radial_D16',27),('CP_Radial_D10',20),('Fuseholder',20),('TO-220',18.5),('TerminalBlock',14),('JST',10),('PinHeader',9),('Encoder_5W',7),('TO-263',4.7),('Keystone_5000',5),('C_1210',2.7),('D_SMC',2.6),('WSR',2.5),('SSOP-20',2),('SOIC',1.8),('SOT-223',1.8),('QFP',1.6),('SOT-23-5',1.5),('SOD-123',1.4),('C_0805',1.4),('C_1206',1.4),('SOT-23',1.2),('SOP-8',1.1),('Oscillator',1),('C_0603',.9),('R_',.8)]
+# order number -> what the drawing writes on it; the checks below use some of these names
+SAY={'TC4427ACOA713':'gate driver TC4427A','RC2512FK-7W33RL':'damping 33R','WSR5R1000FEA':'sense','IRF4905PBF':'high-side bridge','35ZLH2200MEFC16X25':'2200 uF','35ZLH470MEFC10X16':'470 uF','TPS7A4501KTTR':'5 V regulator','TPS7A4533DCQR':'3.3 V','TPS7A4901DGNR':'9 V regulator','SN74HCT08DR':'AND gates','LCMXO2-1200HC-4TG100C':'FPGA','SN74LVC541ADBR':'buffer 5 V to 3.3 V','PRPC008SAAN-RC':'programming','PRPC005SAAN-RC':'programming','STM32G081RBT6':'microcontroller','FM25CL64B-G':'FRAM','3557-2':'phase fuse','SN74AHCT14DR':'encoder filter','B4P-VH':'motor','B5B-PH-K-S':'encoder','B2B-XH-A':'float','B8B-PHDSS':'temperature sensor','PRPC002SAAN-RC':'link of the fourth receiver'}
+# group -> where it may go: rectangles in mm
+AT={'sense A':[(26,14.5,56,24)],'sense B':[(90,14.5,120,24)],'series resistors':[(2,38,38,51)],'phase fuses':[(30,50,72,72)],'drive A':[(9,14.5,72,37.5),(40,38,72,50)],'drive B':[(74,14.5,134,49)],
+'5 V chips':[(40,76,62,89)],'5 V ports':[(114,81,134,95)],
+'power':[(136,14.5,173,78),(108,51,134,79),(74,96.3,107.4,108),(2,72,28,89),(30,68,72,75)],'both must agree':[(2,51,28,71)],'FPGA':[(74,51,106,96),(108,80,140,96)],'microcontroller':[(142,80,173,107.5),(108,98,140,107),(30,51,72,89)],'sound':[(108,115.5,173,127.5)],'panel':[(2,90,72,122)],'fiber':[(74,108.5,173,114.5),(77,115,104,137)]}
+def real(POWER):
+    """group -> (parts, rectangles), from the parts list of the netlist (kicad/bom.csv); and what the mechanics fix."""
+    G={g:([],r) for g,r in AT.items()};fixed={};used=set()
+    for r in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../kicad/bom.csv'))):
+        fp=r['footprint'].replace('wl-fast:','WF/').replace(':','/');o=r['order'];h=next((h for k,h in HIGH if k in fp),3)
+        for ref in r['refs'].split():
+            n=int(''.join(c for c in ref if c.isdigit()));m=SAY.get(o,'')
+            if o in('IXTH75N10L2','IRLZ44NPBF') or 'HFBR' in fp or n<100 or o=='B5B-XH-A' or ref==POWER:fixed.setdefault(o,[]).append((ref,fp));continue
+            g='sound' if n>=950 else 'panel' if n>=800 or o=='B4P-VH' else {1:'power',2:'power',4:'both must agree',5:'FPGA',6:'microcontroller',7:'fiber'}.get(n//100) or ('drive A' if n<350 else 'drive B')
+            if n//100==3:g={'sense':'sense A' if n<350 else 'sense B','phase fuse':'phase fuses'}.get(m,g)
+            if 'TerminalBlock' in fp:g,m=('power','packs') if n<200 else ('series resistors','series resistor')
+            if o=='TPS7A4501KTTR':g='5 V ports' if '5 V chips' in used else '5 V chips';used.add(g)   # far apart, each with its own copper
+            if o.startswith('SQM120'):m='battery, main or supply switch'
+            if o=='B4B-XH-A':m='buttons'
+            if o=='B3B-XH-A':m='PURGE that stays in'
+            G[g][0].append((fp,1,h,m,ref))
+    return G,fixed
+def plug(net):
+    """The plug that carries `net`, from KiCad's netlist."""
+    import re
+    d=tempfile.mkdtemp(prefix='wlx_');subprocess.run(['kicad-cli','sch','export','netlist','-o',d+'/n',os.path.join(os.path.dirname(os.path.abspath(__file__)),'../kicad/fast.kicad_sch')],check=True,capture_output=True)
+    t=open(d+'/n').read();t=t[t.index('(name "%s")'%net):];return re.search(r'\(ref "(J\d+)"\)',t[:t.index('(net',5)] if '(net' in t[5:] else t)[1]
 def load(n):
-    l,f=n.split('/');b=pcbnew.FootprintLoad(WL if l=='WL' else {'WF':WF}.get(l,FP+l+'.pretty'),f)
+    l,f=n.split('/');b=pcbnew.FootprintLoad(WL if l=='WL' else {'WF':WF,'wl-juicer':WL}.get(l,FP+l+'.pretty'),f)
     if b is None:raise SystemExit('missing '+n)
     return b
 def court(fp):
@@ -31,44 +44,51 @@ def court(fp):
     bb=p.BBox() if p.OutlineCount() else fp.GetBoundingBox(False)
     return [x/1e6 for x in (bb.GetLeft(),bb.GetTop(),bb.GetRight(),bb.GetBottom())]
 HOT=3.   # mm between a sense resistor and a high-side bridge transistor or the damping resistor (review 11)
+def drc(path):
+    """KiCad's own check of the same board: every overlap and every hole or copper too near. Nothing is routed, so open connections don't count.
+    Silkscreen isn't placement. The ports stick out of the front edge on purpose."""
+    j=path+'.json';subprocess.run(['kicad-cli','pcb','drc','--severity-all','--format','json','-o',j,path],check=True,capture_output=True);found={}
+    for v in json.load(open(j))['violations']:found.setdefault(v['type'],[]).append(' / '.join(i['description'] for i in v['items'])[:110])
+    print("KiCad's own check:",{k:len(v) for k,v in found.items()} or 'no message')
+    return [('KiCad',k,len(v),v[:2]) for k,v in found.items() if not k.startswith(('silk','lib_','text_'))]
 def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
     bd=pcbnew.BOARD();n=0;pl=[];miss=[];A={}
     P=[(0,0),(175,0),(175,138),(75.5,138),(75.5,130),(60.5,130),(60.5,138),(0,138)]
     for i in range(8):
         s=pcbnew.PCB_SHAPE(bd);s.SetShape(pcbnew.SHAPE_T_SEGMENT);s.SetStart(V(F(P[i][0]),F(P[i][1])));s.SetEnd(V(F(P[(i+1)%8][0]),F(P[(i+1)%8][1])));s.SetLayer(pcbnew.Edge_Cuts);bd.Add(s)
-    def put(fpn,x,y,rot,h,g,note=''):   # x,y = centre of the courtyard
+    POWER=plug('PWR_BTN');G,fix=real(POWER)
+    def put(fpn,x,y,rot,h,g,note='',ref=''):   # x,y = centre of the courtyard
         nonlocal n
-        fp=load(fpn);n+=1;fp.SetReference(f'X{n}');fp.SetValue((note or fpn.split('/')[1])[:30]);bd.Add(fp);fp.SetPosition(V(0,0));fp.SetOrientationDegrees(rot);c=court(fp)
+        fp=load(fpn);n+=1;fp.SetReference(ref or f'X{n}');fp.SetValue((note or fpn.split('/')[1])[:30]);bd.Add(fp);fp.SetPosition(V(0,0));fp.SetOrientationDegrees(rot);c=court(fp)
         fp.SetPosition(V(F(x-(c[0]+c[2])/2),F(y-(c[1]+c[3])/2)));c=court(fp);pl.append((g,fpn,c,h,note,len(fp.Pads())));return c
     # fixed by the mechanics (board zero = box X 52, Y 100.6)
-    for x in(38,162):put('WF/TO-247-3_Vertical_Drill1.8mm',x,4.2,0,45,'bracket','pass transistor')
-    for x in(63.35,83.35,117.35,137.35):put(T2,x,3.6,0,40,'bracket','low-side bridge')
-    import subprocess
-    W=pcbnew
+    for x,(r,f) in zip((38,162),fix['IXTH75N10L2']):put(f,x,4.2,0,45,'bracket','pass transistor',r)
+    for x,(r,f) in zip((63.35,83.35,117.35,137.35),fix['IRLZ44NPBF']):put(f,x,3.6,0,40,'bracket','low-side bridge',r)
+    ports=[r for o in('HFBR-2412TZ','HFBR-1414TZ') for r,_ in fix[o]];assert len(ports)==4
     for x,t in((90.05,'fourth, from Xcon'),(112.05,'status'),(134.05,'witness'),(156.05,'reward')):
-        fp=pcbnew.FootprintLoad(FP+'OptoDevice.pretty','Broadcom_HFBR-x41xTZ_ST_Thread') if False else None
-        fp=load(HF);n+=1;fp.SetReference(f'X{n}');fp.SetValue(t);bd.Add(fp);fp.SetOrientationDegrees(270);fp.SetPosition(V(F(x),F(132.7)));pl.append(('port',HF,court(fp),13,t,len(fp.Pads())))
-    for x,y in((5,12),(170,12.5),(5,133),(170,133.2),(54,133),(106,49.5-.2)):put('MountingHole/MountingHole_3.2mm_M3',x,y,0,3,'hole','M3')
-    put('WF/JST_XH_B3B-XH-A_1x03_Drill1.0mm',122,123.8,0,10,'panel','power button')   # by itself, below its button: its wire on another button's wire keeps the box on (ports.md)
-    put('WF/JST_XH_B5B-XH-A_1x05_Drill1.0mm',168.8,117,90,7,'sound','knob and sounder')   # far from the buttons' plugs
+        fp=load(HF);n+=1;fp.SetReference(ports.pop(0) if t in('fourth, from Xcon','reward') else ports.pop());fp.SetValue(t);bd.Add(fp);fp.SetOrientationDegrees(270);fp.SetPosition(V(F(x),F(132.7)));pl.append(('port',HF,court(fp),13,t,len(fp.Pads())))
+    for x,y in((5,12),(170,12.5),(170,133.2),(54,133),(106,49.5-.2)):put('MountingHole/MountingHole_3.2mm_M3',x,y,0,3,'hole','M3')
+    put('MountingHole/MountingHole_3.2mm_M3_Pad',5,133,0,3,'hole','M3, box')
+    for o,y in(('CHV1206-FX-1004ELF',126.6),('C1206C103KDRACTU',123.9)):put(fix[o][0][1],5,y,0,1.4,'hole','',fix[o][0][0])   # 1 Mohm and 10 nF to the box, at the hole with the pad
+    put('WF/JST_XH_B3B-XH-A_1x03_Drill1.0mm',122,123.8,0,10,'panel','power button',POWER)   # by itself, below its button: its wire on another button's wire keeps the box on (ports.md)
+    put('WF/JST_XH_B5B-XH-A_1x05_Drill1.0mm',168.8,117,90,7,'sound','knob and sounder',fix['B5B-XH-A'][0][0])   # far from the buttons' plugs
     fixed=[p[2] for p in pl]
     for g,(items,regs) in G.items():
         L=[];fixed=[p[2] for p in pl]
         warm=[p[2] for p in pl if p[4]=='sense'];hot=lambda f,m:f==T2 or 'damping' in m
         near=lambda a,f,m:hot(f,m) and [(r[0]-HOT+gap,r[1]-HOT+gap,r[2]+HOT-gap,r[3]+HOT-gap) for r in warm] or []
         for it in items:
-            fpn,k,h=it[:3];note=it[3] if len(it)>3 else ''
+            fpn,k,h,note,ref=it
             c=court(load(fpn));w,t=c[2]-c[0],c[3]-c[1]
-            for _ in range(k):L.append((fpn,w,t,h,note))
-        A[g]=sum((w+.5)*(t+.5) for _,w,t,_,_ in L)
-        L=[((f,w,t,h,m,0) if t<=w or t>1e9 else (f,t,w,h,m,90)) for f,w,t,h,m in L];L.sort(key=lambda q:-q[2])
-        L=[q for q in L]
+            for _ in range(k):L.append((fpn,w,t,h,note,ref))
+        A[g]=sum((w+.5)*(t+.5) for _,w,t,*_ in L)
+        L=[(f,w,t,h,m,0,r) if t<=w else (f,t,w,h,m,90,r) for f,w,t,h,m,r in L];L.sort(key=lambda q:-q[2])
         for x0,y0,x1,y1 in regs:
             y=y0
             while L and y<y1:
                 x=x0;hh=0;took=False;i=0
                 while i<len(L):
-                    f,w,t,h,m,ro=L[i]
+                    f,w,t,h,m,ro,rf=L[i]
                     if hh and t>hh or y+t>y1: i+=1;continue
                     xx=x
                     while xx+w<=x1:
@@ -77,13 +97,13 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
                         xx=max(r[2] for r in q)+gap+.01
                     if xx+w>x1:i+=1;continue
                     # stack small parts under each other inside the shelf
-                    c=put(f,xx+w/2,y+t/2,ro,h,g,m);took=True;hh=hh or t;L.pop(i);yy=y+t+gap
+                    c=put(f,xx+w/2,y+t/2,ro,h,g,m,rf);took=True;hh=hh or t;L.pop(i);yy=y+t+gap
                     while hh and True:
                         j=next((j for j,q in enumerate(L) if q[1]<=w+.01 and yy+q[2]<=y+hh+.01),None)
                         if j is None:break
-                        f2,w2,t2,h2,m2,r2=L.pop(j);c2=(xx,yy,xx+w2,yy+t2)
-                        if any(c2[0]<r[2]+gap and r[0]-gap<c2[2] and c2[1]<r[3]+gap and r[1]-gap<c2[3] for r in fixed+near(0,f2,m2)):L.append((f2,w2,t2,h2,m2,r2));break
-                        put(f2,xx+w2/2,yy+t2/2,r2,h2,g,m2);yy+=t2+gap
+                        f2,w2,t2,h2,m2,r2,rf2=L.pop(j);c2=(xx,yy,xx+w2,yy+t2)
+                        if any(c2[0]<r[2]+gap and r[0]-gap<c2[2] and c2[1]<r[3]+gap and r[1]-gap<c2[3] for r in fixed+near(0,f2,m2)):L.append((f2,w2,t2,h2,m2,r2,rf2));break
+                        put(f2,xx+w2/2,yy+t2/2,r2,h2,g,m2,rf2);yy+=t2+gap
                     x=xx+w+gap
                 if not took:break
                 y+=hh+row
@@ -118,10 +138,22 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
             if q[k]<=25 and not any(c[0]<p[0]<c[2] and c[1]<p[1]<c[3] for _,c in thru):own[k]+=.01
     print('copper on one outer layer for each sense resistor, cm2:',[round(v,1) for v in own])
     if min(own)<7:bad.append(('copper for the sense resistors',own))
-    bd.Save(os.path.join(tempfile.mkdtemp(prefix='wlx_'),out));pads=sum(p[5] for p in pl);cy=sum((c[2]-c[0]+.5)*(min(c[3],138)-max(c[1],0)+.5) for _,_,c,_,_,_ in pl)
+    want=sum(len(r['refs'].split()) for r in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../kicad/bom.csv'))))+6
+    if len(pl)!=want or len({f.GetReference() for f in bd.GetFootprints()})!=want:bad.append(('parts',len(pl),'the netlist has',want))
+    if 'plant' in sys.argv:   # one resistor pushed onto its neighbour: KiCad must see it
+        a,b=[f for f in bd.GetFootprints() if 'R_0805' in str(f.GetFPID().GetLibItemName())][:2];a.SetPosition(b.GetPosition()+V(F(.6),0))
+    warm=[c for _,_,c,_,m,_ in pl if m=='5 V regulator'];mid=[((c[0]+c[2])/2,(c[1]+c[3])/2) for c in warm];cu=[0]*len(warm)
+    for i in range(175):   # the tab is ground: ground copper on top between the parts, nearer to this regulator than to the other
+        for j in range(138):
+            p=(i+.5,j+.5);q=[math.dist(p,m) for m in mid];k=q.index(min(q))
+            if q[k]<=30 and not any(c[0]<p[0]<c[2] and c[1]<p[1]<c[3] for _,_,c,_,_,_ in pl):cu[k]+=.01
+    print('free copper on top within 30 mm of each 5 V regulator, cm2:',[round(v,1) for v in cu],'apart, mm:',round(math.dist(*mid)))
+    if min(cu)<10:bad.append(('copper for a 5 V regulator',cu))
+    path=os.path.join(tempfile.mkdtemp(prefix='wlx_'),out);bd.Save(path);bad+=drc(path);pads=sum(p[5] for p in pl);cy=sum((c[2]-c[0]+.5)*(min(c[3],138)-max(c[1],0)+.5) for _,_,c,_,_,_ in pl)
     print(f"footprints {len(pl)}, pads {pads}, courtyards with 0.25 mm: {cy:.0f} mm2 = {cy/24030:.0%} of 24030; pads per cm2 {pads/240.3:.1f}")
     print("not placed:",miss);print("clashes:",len(bad),bad[:8]);print({g:round(a) for g,a in A.items()})
+    if 'plant' in sys.argv:return
     json.dump([(g,c,h,m,f) for g,f,c,h,m,_ in pl],open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'trial.json'),'w'))
 if __name__=='__main__':
-    HF='WF/Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm';ROT=int(sys.argv[1]) if len(sys.argv)>1 else 0
+    HF='WF/Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm';
     print('port courtyard',court(load(HF)));main()
