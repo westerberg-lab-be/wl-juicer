@@ -398,7 +398,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 
 - **Changed most:** the rest is now 50 ms instead of 100 ms.
 - **Idle:** your button's 362-552 ms stays well above the 200 ms.
-- **Your button's 5.9-13.2 ms (after your change) and the task's 12.5 ms always count.** Its present 2.7-6.2 ms doesn't: a short press could be missed. A glitch must stay below 2.9 ms; 3.1 ms is the longest the filter may still ignore, so well under your 4 ms.
+- **Your button's 5.9-13.3 ms (after your change) and the task's 12.5 ms always count.** Its present 2.7-6.2 ms doesn't: a short press could be missed. A glitch must stay below 2.9 ms; 3.1 ms is the longest the filter may still ignore, so well under your 4 ms.
 - Your button's 124 doses a minute (about 8 mL) pass the limit.
 - **Time-paced trains from the task computer's card:** at least 70 ms apart, with `q250` only. At 70.8 ms at most 2 doses are unconfirmed, also over 255 doses.
 - **PRIME and PURGE are dark for as long as they run (up to 13.0 s until the weighing, then about 14.4 s) and at least 3.4 s after.**
