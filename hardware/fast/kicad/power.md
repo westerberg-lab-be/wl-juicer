@@ -45,7 +45,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
 | 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
 
-`power.py plant` plants 18 faults, at least one per closing test. Each makes its test fail.
+`power.py plant` plants 20 faults, at least one per closing test. Each makes its test fail.
 
 **Rail fall: the limit of 600 ms is right, 500 would be too short.** 1 kΩ and 470 µF give 325 ms, whatever the voltage. On top: capacitor +20 % when new and up to +25 % over its life [V], +5 % when warm [A], four ceramics on sheets 3a and 3b +1.4 %, bleeder +2 %, converter 2.4 %, the chip's internal clock 1.75 %. All at once 552 ms. What the limit has to find, a shorted supply switch or an open bleeder, takes seconds or never falls: 600 finds it as surely as 400.
 
@@ -74,6 +74,24 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | 3 Ω, weak pack 10.5 V | 3.3 A | 0.03 V | 0.55 V | 0.6 J, 32 W | 3.5 ms |
 
 **The second reading that confirms the current is the rail's fall,** with "run" off: 2 to 4 ms with a short, at least 195 ms without one (capacitor −20 % and −25 % over its life). It has its own divider and pin, apart from the current reading. The voltages can't confirm it: 0.03 to 0.4 V drown in the 1 % of the dividers, and with two stiff packs the pack falls by only 0.1 to 1 V.
+
+**Is the rail shorted, or is only the current reading broken?** [S, `power.py feel`] With `current` run anyway and a reading that is always high, the cut above can't be used. **One permission of a fixed time doesn't decide it:** a slow switch hardly conducts yet when a fast one is already too hot. At 13.5 V a slow one needs 0.97 ms for 0.5 V on the rail; with a 1 mΩ short and two stiff packs a fast one is at its limit after 0.90 ms. **Permissions that grow do:** the first 0.25 ms, each next one 12 % longer, 20 ms of pause, at most 25. After each one two readings that have nothing to do with the current amplifier:
+
+| Rail reaches 1 V | 2200 µF sags by 0.15 V | Verdict |
+|---|---|---|
+| Yes, more than half is left 10 ms later | - | Healthy: the current reading is wrong |
+| Yes, less than half is left | - | Short, if twice in a row |
+| No | Yes | Short, if twice in a row |
+| No | No | The next, longer one. After the last: the switch doesn't close |
+
+10.5 to 16.8 V; one weak pack (165 mΩ) and two stiff ones (40 mΩ each); threshold −1 V with slope capacitors −36 %, and +0.5 V with +10 %; both filters 10 % high: the right verdict in every case.
+
+| | Q104 warms by, worst case | Told by |
+|---|---|---|
+| Healthy | 2.5 K | the rail; the 2200 µF sags by at most 0.05 V |
+| Short of 1 to 10 mΩ | 58 K (110 allowed) | the sag |
+| 50 mΩ | 45 K | the sag |
+| 0.3 to 1 Ω | 26 K | the rail's fall, or the sag |
 
 **Two capacitors in series at each switch** because one 100 nF that fails short from drain to gate turned the transistor into a heater: about 2.7 V across it, 8 W at 3 A and 17 to 18 W at 6 A, and the switch no longer went off (found by the independent review). Now one short only halves the slope.
 
