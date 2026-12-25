@@ -164,10 +164,13 @@ PARTS = {
                 "N-channel MOSFET, 30 V, 5.7 A, 48 mohm at 2.5 V, SOT-23"),
     "MIC2091-1": ("box:1 3 2", "U", seq("VIN:power_in GND:power_in EN:input ~{FAULT}:open_collector VOUT:power_out"), "Package_TO_SOT_SMD:SOT-23-5",
                   "Microchip", "MIC2091-1YM5-TR", "576-3891-1-ND", "High-side switch, limits at 100 to 250 mA and tries again, 1.8-5.5 V, SOT-23-5"),
+    # fifth round, 2026-12-25: board to box, the same two parts as in the slow design
+    "R1206_1M_800V": ("Device:R", "R", TWO, "Resistor_SMD:R_1206_3216Metric", "Bourns", "CHV1206-FX-1004ELF", "CHV1206-FX-1004ELFCT-ND", "1 Mohm, 1 %, 800 V, 0.25 W, 1206"),
+    "C1206_10n_1kV": ("Device:C", "C", TWO, "Capacitor_SMD:C_1206_3216Metric", "KEMET", "C1206C103KDRACTU", "399-C1206C103KDRACTUCT-ND", "10 nF, 1 kV, X7R, 1206"),
     "TestPoint_5000": ("Connector:TestPoint", "TP", conn(1), "TestPoint:TestPoint_Keystone_5000-5004_Miniature", "Keystone", "5000", "36-5000-ND", "Test post, red"),
 }
 VALUE = {"WSR5R1000FEA": "0.10", "WSL2512_5m": "0.005", "R2512_33R": "33", "R2512_1k": "1k", "R1210_47R": "47", "R0805_10k": "10k", "C_2200u_35V": "2200u",
-         "C_470u_35V": "470u", "C1210_2u2_100V": "2.2u", "C1210_10u_50V": "10u", "C0805_10u_25V": "10u", "C0805_1u_50V": "1u", "C0603_100n_50V": "100n"}
+         "C_470u_35V": "470u", "C1210_2u2_100V": "2.2u", "C1210_10u_50V": "10u", "C0805_10u_25V": "10u", "C0805_1u_50V": "1u", "C0603_100n_50V": "100n", "R1206_1M_800V": "1M", "C1206_10n_1kV": "10n"}
 
 # What KiCad may call a pin that the maker calls otherwise. Everything not named here must be equal, apart from ~ { } _.
 GUARD = {
@@ -390,9 +393,9 @@ def main():
             old.unlink()
     for n, t in fps.items():
         (pretty / f"{n}.kicad_mod").write_text(t)
-    (OUT / "sym-lib-table").write_text(table("sym", [("power", "${KICAD10_SYMBOL_DIR}/power.kicad_sym", "Only PWR_FLAG"),
+    (OUT / "sym-lib-table").write_text(table("sym", [("power", "${KICAD10_SYMBOL_DIR}/power.kicad_sym", "Only PWR_FLAG"), ("Mechanical", "${KICAD10_SYMBOL_DIR}/Mechanical.kicad_sym", "Only the mounting holes"),
                                                   ("wl-fast", "${KIPRJMOD}/wl-fast.kicad_sym", "The fast pump's parts, from gen/gen_parts.py")]))
-    libs = sorted({v[3].split(":")[0] for v in PARTS.values()})
+    libs = sorted({v[3].split(":")[0] for v in PARTS.values()} | {"MountingHole"})
     uri = {"wl-fast": "${KIPRJMOD}/wl-fast.pretty", "wl-juicer": "${KIPRJMOD}/../../lib/wl-juicer.pretty"}
     (OUT / "fp-lib-table").write_text(table("fp", [(n, uri.get(n, "${KICAD10_FOOTPRINT_DIR}/" + n + ".pretty"), "") for n in libs]))
     with open(OUT / "parts.csv", "w", newline="") as f:

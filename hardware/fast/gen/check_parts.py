@@ -90,6 +90,8 @@ LANDS = {
     "MMSZ5242B": two(2.36, .91, 1.22), "MMSZ5248B": two(2.36, .91, 1.22), "SMCJ20A": two(4.69, 1.52, 3.07), "LTST-C170KGKT": two(.9, 1.2, 1.2),
     "WSL2512_5m": two(3.18, 2.11, 3.68), "C1210_2u2_100V": KEMET["1210"], "C1210_10u_50V": KEMET["1210"], "C0805_10u_25V": KEMET["0805"],
     "C0805_1u_50V": KEMET["0805"], "C0603_100n_50V": KEMET["0603"],
+    "C1206_10n_1kV": two(1.85, 1.15, 1.8),   # C1010, page 9, nominal
+    "R1206_1M_800V": two(2.1, 1.3, 1.8),     # Bourns CHV, page 2
     # Yageo prints no land: the largest end faces of the part (V.14, table 1)
     "R2512_33R": two(4.75, .8, 3.1), "R2512_1k": two(4.75, .8, 3.1), "R1210_47R": two(1.7, .7, 2.6), "R0805_10k": two(.9, .55, 1.25),
 }
@@ -111,6 +113,7 @@ SIDE = {"B5B-PH-K-S": (-1.7, 2.8), "OSTTC022162": (-4.2, 3.3), "B4P-VH": (None, 
 COVER = .9      # share of the sheet's pad that the footprint's pad must cover
 LESS = {"C0805_10u_25V": .86, "C0805_1u_50V": .86,   # KiCad's pad is 1.0 mm long, KEMET's 1.15; it still reaches from 0.45 mm to 0.45 mm beyond the chip
         "MIC2091-1": .88,       # KiCad's pad is 0.60 mm wide, Microchip's 0.66, the lead at most 0.50
+        "R1206_1M_800V": .72,   # KiCad's pad is 1.15 mm long and Bourns' 1.30, further out; it still reaches 0.45 mm beyond the chip, as in the slow design
         "SN74LVC541A": .88}     # KiCad's pad is 0.40 mm wide, TI's example 0.45, the lead at most 0.38 (4214851/B): still wider than the lead
 SHIFT = .15     # mm, a pin's largest distance from its place, across the row or for a hole
 

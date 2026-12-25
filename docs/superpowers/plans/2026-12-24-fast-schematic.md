@@ -127,9 +127,9 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 8: Top sheet and electrical check
 - **In:** tasks 3 to 7.
 - **Out:** the complete schematic, its netlist, the parts list.
-- [ ] Join the sheets: ground point, mounting holes.
-- [ ] Run KiCad's electrical check.
-- [ ] Trace every row of section 8 to a net and a part.
+- [x] Join the sheets: ground point, mounting holes.
+- [x] Run KiCad's electrical check.
+- [x] Trace every row of section 8 to a net and a part.
 - **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 462 of the trial (1,299 pads, 47 % of the area; 9.4).
 
 ### Task 9: Independent review

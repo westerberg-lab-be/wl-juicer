@@ -76,10 +76,10 @@ So: above 3.15 V or below 0.08 V the sensor is broken. The leak of the BAT54S is
 ## Speaker
 As in section 3.7 of the specification, with 220 kΩ at the amplifier's input, so that an open wiper is silent.
 
-**It is quieter than the specification says.** 10 kΩ ahead of a 10 kΩ knob halve the voltage: at most 1.65 V peak to peak at the sounder, not 4 V. That is about 45 dB at 1 m instead of 53 [C, from the sheet's 84 dB]. A tone at 4 kHz is still heard from about 30 dB [A]. Left so; a gain of 2 would bring it back.
+**As drawn it is quieter than the specification says.** 10 kΩ ahead of a 10 kΩ knob halve the voltage, and the microcontroller's output reaches only to 0.2 V from its rails [V]: about 1.45 V peak to peak at the amplifier, not 4 V. That is about 44 dB at 1 m instead of 53 [C, from the sheet's 84 dB]. A tone at 4 kHz is still heard from about 30 dB [A]. **Not settled:** a gain of 2.8 at the amplifier, two resistors, would give 53 dB.
 
 ## Every outside wire shorted
-"The box" is ground. Each plug alone; two faults at once aren't in the table.
+**The worst case is shown: the box taken as 0 V.** It is joined to the board's ground only through 1 MΩ and 10 nF (top sheet), so a single wire that touches the box does nothing. Each plug alone; two faults at once aren't in the table.
 
 | Wire | To 0 V or the box | To 5 V | To its neighbour in the plug |
 |---|---|---|---|

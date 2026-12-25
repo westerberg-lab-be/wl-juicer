@@ -118,7 +118,7 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
     bd.Save(os.path.join(tempfile.mkdtemp(prefix='wlx_'),out));pads=sum(p[5] for p in pl);cy=sum((c[2]-c[0]+.5)*(min(c[3],138)-max(c[1],0)+.5) for _,_,c,_,_,_ in pl)
     print(f"footprints {len(pl)}, pads {pads}, courtyards with 0.25 mm: {cy:.0f} mm2 = {cy/24030:.0%} of 24030; pads per cm2 {pads/240.3:.1f}")
     print("not placed:",miss);print("clashes:",len(bad),bad[:8]);print({g:round(a) for g,a in A.items()})
-    json.dump([(g,c,h,m) for g,f,c,h,m,_ in pl],open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'trial.json'),'w'))
+    json.dump([(g,c,h,m,f) for g,f,c,h,m,_ in pl],open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'trial.json'),'w'))
 if __name__=='__main__':
     HF='WF/Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm';ROT=int(sys.argv[1]) if len(sys.argv)>1 else 0
     print('port courtyard',court(load(HF)));main()

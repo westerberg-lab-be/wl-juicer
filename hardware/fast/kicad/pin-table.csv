@@ -442,3 +442,7 @@ MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,2,GND,"Ground",power_in,DS20006
 MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,3,EN,"On when high; never open",input,DS20006611A,"1, 16"
 MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,4,~{FAULT},"Low = limit, too hot or supply too low; open drain",open_collector,DS20006611A,"1, 16"
 MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,5,VOUT,"Output of the switch",power_out,DS20006611A,"1, 16"
+R1206_1M_800V,CHV1206-FX-1004ELF,Bourns,1206,yes,1,1,"End 1, either way round",passive,CHV,"1, 2"
+R1206_1M_800V,CHV1206-FX-1004ELF,Bourns,1206,yes,2,2,End 2,passive,CHV,"1, 2"
+C1206_10n_1kV,C1206C103KDRACTU,KEMET,1206,yes,1,1,"End 1, either way round",passive,C1010_X7R,"4, 9"
+C1206_10n_1kV,C1206C103KDRACTU,KEMET,1206,yes,2,2,End 2,passive,C1010_X7R,"4, 9"
