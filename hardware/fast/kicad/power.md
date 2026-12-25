@@ -88,7 +88,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 
 | | Q104 warms by, worst case | Told by |
 |---|---|---|
-| Healthy | 2.5 K | the rail; the 2200 µF sags by at most 0.05 V |
+| Healthy | 2.5 K | the rail; the 2200 µF sags by at most 0.05 V in the corners simulated; the reviewer found up to 0.11 V with weaker packs |
 | Short of 1 to 10 mΩ | 58 K (110 allowed) | the sag |
 | 50 mΩ | 45 K | the sag |
 | 0.3 to 1 Ω | 26 K | the rail's fall, or the sag |

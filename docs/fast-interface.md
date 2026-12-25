@@ -399,7 +399,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - **The same alert if the pump isn't ready for more than about 70 s, whatever the reason** (our proposal, not the owner's word; you agreed on 2026-12-24). Example: a sender that never pauses for 1 s keeps the pump dark with `why=quiet`. The animal gets nothing, and no staff word appears.
   - **Not after a stop that you sent yourself;** that is a lock and has its own alert.
   - A PRIME or PURGE needs no exception: one press and the start after it take at most about 25 s. A button that stays pressed is ignored after 30 s, with `warn=button`.
-- **An alert for "ready but dark"** (**new, not agreed, the owner is asked;** our proposal). If the light has been dark for 3 s without a break, and every complete line that arrived in this time, at least two, says `armed=1`, the light's path is broken. A healthy pump is never dark for more than 120 ms while `armed=1`. The pump can't notice this itself.
+- **An alert for "ready but dark"** (**new, not agreed yet;** the owner decided on 2026-12-25 that rewards go on: "Yes, go on with an alert (Recommended)"). If the light has been dark for 3 s without a break, and every complete line that arrived in this time, at least two, says `armed=1`, the light's path is broken. A healthy pump is never dark for more than 120 ms while `armed=1`. The pump can't notice this itself.
   - **Raise the alert and go on by the totals.** The pump works, and its limits, locks and the stop don't need the light. `given` comes from the encoder. An alert that stopped the juice would make a working pump useless.
   - **One reward at a time.** Start it only on a line that is proved new (6), says `armed=1` and `queued=0`, with nothing open. **Start the next only when the last one is settled** (6). Pace the pulses by time, at least 70 ms apart (8.3).
   - **What is lost:** the exact time of each dose, and one of two confirmations. Record that with each reward given this way.
@@ -523,7 +523,7 @@ These four are real differences in what each project counts or records. The revi
 
 | Change, 2026-12-24 | Concerns |
 |---|---|
-| **2026-12-25, new, not agreed, the owner is asked:** an alert for "ready but dark": light dark for 3 s while every line says `armed=1`. **Rewards go on by the totals,** one at a time; until your programs can do that they stop and alert (8.5) | wl-xcon, wl-sync, wl-xarcade |
+| **2026-12-25, new, decided by the owner, not agreed yet:** an alert for "ready but dark": light dark for 3 s while every line says `armed=1`. **Rewards go on by the totals,** one at a time; until your programs can do that they stop and alert (8.5) | wl-xcon, wl-sync, wl-xarcade |
 | **2026-12-25, new, not agreed yet:** two warnings (4.3). `ports`: the supply of the pump's fiber ports is or was wrong. `input`: three requests came, and the dose logic heard none; no juice, use the slow pump | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** an alert when three requests in a row gave no dose and the totals stood still (8.5): a dead reward receiver, which the pump can't see. `logic` also when the dose logic never gets ready, `clock` also when the second chip's own clock has stopped (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `short` also when the motor's supply is shorted; while `current` is run anyway, about 5 s of dark at most every 10 minutes, in a pause (4.3, 8.6) | wl-xcon, wl-sync |
