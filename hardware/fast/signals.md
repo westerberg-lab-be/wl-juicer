@@ -26,8 +26,8 @@ Decided on 2026-12-24. The specification has them in full.
 | F3 | 10 kΩ to ground at the receiving end wherever a floating line could allow something | 3.1.1 |
 | F4 | A 3.3 V signal enters 5 V logic only with a 2.0 V threshold | 3.1.1 |
 | F5 | The motor permission also goes to the FPGA. A movement that loses it ends and never resumes | 4.2 |
-| F6 | The microcontroller can restart the FPGA, not program it. The FPGA stops without a valid frame for 0.5 s | 4.3 |
-| F7 | Button pull-ups to 3.3 V. CLEAR must be seen released, then, without PRIME or PURGE, held for 2 to 10 s and let go, with all rails in order | 5.2 |
+| F6 | The microcontroller can restart the FPGA, not program it. The FPGA stops without a valid frame with a new count for 0.5 s | 4.3 |
+| F7 | Button pull-ups to 3.3 V. CLEAR must be seen released, then held for 2 to 10 s and let go, while PRIME and PURGE don't change, with all rails in order (not asked for if `supply` is what failed). PRIME and PURGE count only after 1 s of release | 4.2, 5.2 |
 | F8 | Each chip has its own 3.3 V regulator, both fed from 5 V | 3.1 |
 
 **First check of the 10 kΩ:** 0.33 mA at 3.3 V and 0.5 mA at 5 V, far below what logic gives; about 6 µs with the 0.6 nF gate of a transmitter transistor [A]. A filter resistor ahead of one must stay below 330 Ω, so that it takes less than about 3 % of the level. To be repeated with the real parts (plan, task 5).

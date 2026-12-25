@@ -9,12 +9,14 @@ import random
 import sys
 
 BOUND = 330, 165, 260
+LEAST = 30, 15, 50
 START = 275, 137, 216
 
 
 class Pump:
-    def __init__(self, keep_number=False, no_echo=False, no_bound=False):
+    def __init__(self, keep_number=False, no_echo=False, no_bound=False, while_busy=False):
         self.keep, self.no_echo, self.no_bound = keep_number, no_echo, no_bound
+        self.while_busy, self.busy = while_busy, False
         self.r = random.Random(1)
         self.lock = self.fail = 0
         self.why = self.failed = ()
@@ -28,8 +30,12 @@ class Pump:
             self.why, self.lock, self.new = self.why + ("limit",), self.number(), None
         elif name == "fail" and not self.fail:
             self.failed, self.fail, self.new = ("memory",), self.number(), None
-        elif name == "cured":
-            self.failed, self.fail, self.force = (), 0, False
+        elif name == "cured" and not self.force:                # run anyway stands for its hours
+            self.failed, self.fail = (), 0
+        elif name in ("doses", "idle"):
+            self.busy = name == "doses"
+            if self.busy and not self.while_busy:
+                self.new = None                                  # else a refused CONFIRM could count later
         elif name == "time" and self.force:
             self.force, self.fail = False, self.number()
         elif name == "minute":
@@ -40,20 +46,22 @@ class Pump:
     def message(self, m):
         """True if the message changed something."""
         kind = m[0]
+        busy = self.busy and not self.while_busy
         if kind == "UNLOCK" and self.lock and m[1:] == (self.lock, self.why):
             self.lock, self.why = 0, ()
-        elif kind == "RUN" and self.fail and m[1:3] == (self.fail, self.failed) and bool(m[3]) != self.force:
-            self.force = bool(m[3])
+        elif kind == "RUN" and self.fail and m[1] == self.fail and (
+                self.force if not m[3] else not self.force and m[2] == self.failed):
+            self.force = bool(m[3])                              # ending it needs the number only
             self.fail = self.fail if self.keep else self.number()
-        elif kind == "SET" and not self.lock and not self.fail:
-            new = m[1] if self.no_bound else tuple(min(a, b) for a, b in zip(m[1], BOUND))
-            if new != m[1]:
-                return False                                   # above the bound: refused, never trimmed
+        elif kind == "SET" and not self.lock and not busy and (self.force or not self.fail):
+            new = m[1]
+            if not self.no_bound and not all(a <= n <= b for a, n, b in zip(LEAST, new, BOUND)):
+                return False                                   # outside the bounds: refused, never trimmed
             if self.no_echo:
                 self.set = new
             else:
                 self.new = new, self.number()
-        elif kind == "CONFIRM" and self.new and m[1:] == self.new:
+        elif kind == "CONFIRM" and not busy and self.new and m[1:] == self.new:
             self.set, self.new = self.new[0], None
         else:
             return False
@@ -67,11 +75,11 @@ def person(p, kind, r):
     if kind == "RUN":
         return ("RUN", p.fail, p.failed, 0 if p.force else 12)
     if kind == "SET":
-        return ("SET", r.choice(((306, 153, 240), (330, 165, 260), (400, 165, 260))))
+        return ("SET", r.choice(((306, 153, 240), (330, 165, 260), (400, 165, 260), (1, 1, 1))))
     return ("CONFIRM", *(p.new or ((0, 0, 0), 0)))
 
 
-EVENTS = "lock fail cured time minute restart".split()
+EVENTS = "lock fail cured time minute restart doses idle".split()
 KINDS = "UNLOCK RUN SET CONFIRM".split()
 
 
@@ -83,7 +91,9 @@ def play(steps, r, **k):
             p.event(s)
         elif s in KINDS:
             m = person(p, s, r)
+            limits = p.set
             p.message(m)
+            bad += p.busy and p.set != limits
             old.append(m)
         else:
             for m in old if s == "all again" else old[-1:]:
@@ -91,7 +101,7 @@ def play(steps, r, **k):
                 p.message(m)
                 bad += before != (p.set, p.lock, p.force)
                 harmless += p.new is not None
-        bad += any(a > b for a, b in zip(p.set, BOUND))
+        bad += any(a > b for a, b in zip(p.set, BOUND)) or any(a < b for a, b in zip(p.set, LEAST))
     return harmless, bad
 
 
@@ -113,10 +123,22 @@ def main():
     print(f"an old SET can show a waiting value ({waiting} times); without a new CONFIRM it lapses after 60 s")
     if bad:
         wrong.append("an old message counts")
+    p = Pump()
+    for e in ("fail",):
+        p.event(e)
+    p.message(("RUN", p.fail, p.failed, 12))
+    p.event("cured")
+    stands, number = p.force, p.fail
+    ended = p.message(("RUN", number, ("other",), 0)) and not p.force
+    again = p.message(("RUN", number, (), 0))
+    print(f"run anyway stands when the check passes: {stands}; `hours=0` with the number alone ends it: {ended}; sent again: {'harmless' if not again else 'NOT harmless'}")
+    if not stands or not ended or again:
+        wrong.append("the end of run anyway")
     print("\nplanted faults")
     for name, k in (("the number stays the same when run anyway begins", dict(keep_number=True)),
                     ("a new limit counts without the second message", dict(no_echo=True)),
-                    ("no fixed upper bound", dict(no_bound=True))):
+                    ("no fixed bounds", dict(no_bound=True)),
+                    ("limits change while doses are open", dict(while_busy=True))):
         found = run(**k)[2] > 0
         print(f"  {name}: {'found' if found else 'NOT FOUND'}")
         if not found:

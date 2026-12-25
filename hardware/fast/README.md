@@ -19,11 +19,13 @@ Needs Python with numpy and numba.
 | `settle_kiosk.py` | The same at the kiosk; `settle_kiosk_out.txt` is the full run | interface 6 | 2 s |
 | `minute_after_restart.py` | The minute limit holds across power cuts and restarts; two wrong rules are found | 5.3 | 6 s |
 | `prime_totals.py` | PRIME and PURGE never change the four totals; a planted wrong rule is found | 4.2 | 1 s |
-| `retry_ladder.py` | New tries after missing or cut-off doses: about 4 mL an hour at most booked but not given; the kiosk's wait and the pump's run side by side; three planted faults are found | 5.2 | 1 s |
+| `retry_ladder.py` | New tries after missing or cut-off doses: about 4 mL an hour booked but not given if every dose misses, up to 9.9 mL (0.5 % of the record) if one in 200 does; the kiosk's wait and the pump's run side by side; three planted faults are found | 5.2 | 1 s |
 | `run_anyway.py` | The 12 hours survive restarts and never start afresh; how far they can stretch on the wall clock; two planted faults are found | 5.5 | 20 s |
-| `fourth_fiber.py` | Old, repeated or late messages unlock, force or change nothing; three planted faults are found | 4.3.1 | 6 s |
+| `fourth_fiber.py` | Old, repeated or late messages unlock, force or change nothing; four planted faults are found | 4.3.1 | 6 s |
 | `stuck_line.py` | The lock after the third stuck reward line, also with two clocks that differ, and what can reach it by accident; five planted faults are found | 5.2 | 90 s |
-| `status_length.py` | The longest status line: 499 bytes; the agreed ceiling is 500 | 5.4 | under 1 s |
+| `status_length.py` | The longest status line: 500 bytes, the agreed ceiling; locks, failed checks and one warning always fit complete | 5.4 | under 1 s |
+| `run_watch.py` | Each chip watches the other without the encoder: never stops a healthy pump, ends extra steps after about 0.1 mL; frames need a count; three planted faults are found | 4.3, 5.1 | 10 s |
+| `buttons.py` | A PRIME wire that makes and breaks: at worst about 60 mL a minute; CLEAR three times isn't started by waiting people; three planted faults are found | 4.2, 5.2 | 1 s |
 
 `drive.py` (motor, drive, load), `fsm.py` (dose logic) and `kiosk_model.py` are used by the others.
 
@@ -70,4 +72,4 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 | `place.py` → `trial.json` | Places 551 real KiCad footprints and checks overlap (9.4). Runs with KiCad's own Python | 24 s |
 | `draw.py` → `placement.png` | Draws the result | 2 s |
 
-The numbers of small parts are an estimate. It is a trial, not a layout.
+The numbers of small parts are an estimate. It is a trial, not a layout. **It shows the parts from before the rewrite of 2026-12-24.** The repeated trial (455 footprints, 47 %; 9.4) isn't on this branch: its script needs the checked footprints of the parts branch.

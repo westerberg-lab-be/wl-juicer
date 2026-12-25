@@ -46,7 +46,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** a symbol and a footprint for every part, with maker, order number and DigiKey number; a table of all pins of all chips and power transistors, each with the page of the sheet.
 **Parts that go and come,** against the 66 kinds read so far:
 - **Go:** LTC6994-1, LM339, LM4040-2.5, TLV803EA43, 74HCT74, SN74HCT32, TLV9002, the strap block 206-8ST, the 330 µF capacitor, the 4-pin header of the bench input, the thermal switch 67L075 and the air sensor with its plug (kind changed on the parts branch). To be checked there: the 3-pin header (test link), and SN74AHCT14, of which one of two stays as the encoder's filter.
-- **Come:** a 10 kΩ thermistor with a lug (new kind). A second TPS7A4533 and a second SN74LVC541A, two TLV9001 (kinds that exist).
+- **Come:** a 10 kΩ thermistor with a lug (new kind). **Two phase fuses, Littelfuse 0287005.PXCN, and two holders, Keystone 3557-2** (new kinds; both in stock at DigiKey on 2026-12-24; sheets read). **Not the similar Keystone 3568: it takes only the smaller Mini fuses.** A 2-pin link for the fourth receiver. A second TPS7A4533 and a second SN74LVC541A, two TLV9001 (kinds that exist).
 - **Stay on purpose:** SQM120P04-04L three or four times, the main switch among them (3.1); SN74HCT08, now "both must agree".
 
 - [ ] Make the pin table from the sheets.
@@ -59,7 +59,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
 - [x] List every signal that crosses a sheet: `hardware/fast/signals.csv`, checked by `hardware/fast/gen/check_signals.py`.
 - [x] Give each a safe state for 9 V, 5 V, each chip's 3.3 V and the motor rail missing, one at a time. On paper; the rules are in the specification, 3.1.1 and 4.2.
-- [x] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1). `UNLOCK`, the stop and `HELLO` agreed on paper on 2026-12-24; `RUN`, `SET` and `CONFIRM` still to be agreed (same wire, no change for the pins). The owner's yes to the stop and its lock is reported by wl-sync; **confirm it with the owner before anything is ordered.** The port is planned as fitted.
+- [x] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1). `UNLOCK`, the stop and `HELLO` agreed on paper on 2026-12-24; `RUN`, `SET` and `CONFIRM` too, by wl-xcon (same wire, no change for the pins). The owner's yes to the stop and its lock is reported by wl-sync; **confirm it with the owner before anything is ordered.** The port is planned as fitted.
 - [ ] **Start the pin plans once the rest of task 1 is checked.** Both pin tables agree on all 30 parts read so far.
 - [ ] The microcontroller's pin for the fourth fiber must be a serial receive pin; the FPGA's may be any input.
 - [ ] Plan the pins, the fourth fiber's input and the number line (4.3) included; count them.
@@ -81,9 +81,10 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 4: Phase drive (sheet 3, used twice)
 - **In:** tasks 1, 2; sections 3.2 to 3.6; the makers' models from outside the repository; `hardware/fast/sim/limiter*.py`, `leg_test.py`.
 - **Out:** one sheet, placed twice; the simulation run on the netlist that KiCad exports.
-- [ ] Draw the sheet, with 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
+- [ ] Draw the sheet, with **the 5 A phase fuse in its holder between low-side bridge and the 1 Ω's terminal,** 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
 - [ ] Choose the start/run offset resistor with the diode's drop included.
-- [ ] Run the corners of 3.4 on the exported netlist.
+- [ ] Run the corners of 3.4 on the exported netlist, **with the fuse's 18 to 26 mΩ and the holder's leads.** Start current above 3.9 A: choose the fuse again (7.1).
+- [ ] Pass transistor shorted, legs held apart, 10.5 to 16.8 V: current through fuse, 1 Ω and sense resistors against 7.1. **Read in their sheet what the sense resistors bear for 50 s.**
 - [ ] Current of each phase, cold, at the start: below the firmware's 6.0 A with tolerances, so that a healthy pump never stops for it (5.1).
 - **Closed when:** currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy and above 2 A with a shorted pass transistor; with 9 V up first the pass gate stays below 2 V; heat of each part listed.
 
@@ -106,7 +107,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** tasks 1, 2; sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
 - [x] **Before the fiber sheet:** the fourth fiber's message is agreed on paper (task 2), and it is fitted.
-- [ ] Draw the sheets. The fourth fiber's receiver is fitted; without a fiber, or without the part, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
+- [ ] Draw the sheets. The fourth fiber's receiver is fitted, **with a link in its output that staff can pull (7.3)**; without a fiber, or without the part, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
 - [ ] Give the encoder's and the temperature sensor's plug each its own series resistor or limiter, so that a short there doesn't pull 5 V down.
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
@@ -119,7 +120,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Join the sheets: ground point, mounting holes.
 - [ ] Run KiCad's electrical check.
 - [ ] Trace every row of section 8 to a net and a part.
-- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 452 of the repeated trial (9.4).
+- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 455 of the repeated trial (9.4).
 
 ### Task 9: Independent review
 - **In:** task 8, the spec, the makers' sheets. The reviewer didn't draw any sheet.
@@ -161,31 +162,34 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** task 2; section 4, all of it.
 - **Out:** the logic, its proofs, a simulation against models of the motor, the encoder and the peers.
 - [ ] Write the logic of 4.1 to 4.3.
-- [ ] Prove the 25 properties of 4.4.
+- [ ] Prove the 26 properties of 4.4.
 - [ ] Break the logic on purpose once per property.
-- **Closed when:** all 25 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. A reward of 17 is among the cases. **Only `q250` is supported with the kiosk and the chair rig.** Light times and pacing for `q200` and `q250s50` can be made here; each needs the peers' agreement and its own calibration before it may be used.
+- **Closed when:** all 26 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. A reward of 17 is among the cases. **Only `q250` is supported with the kiosk and the chair rig.** Light times and pacing for `q200` and `q250s50` can be made here; each needs the peers' agreement and its own calibration before it may be used.
 
 ### Task M1: Microcontroller code
 - **In:** task 2; section 5; the interface, sections 4 and 5.
 - **Out:** the code; tests on the computer, with the FPGA's logic simulated beside it.
 - [ ] Write checks, locks, new tries, "run anyway", limits, memory, status line, tone.
 - [ ] **Too much current:** the converter's own limit stops the movement within 0.6 ms at 6.0 A. The filling of the 470 µF and of the 2200 µF after a bouncing plug isn't too much current: ignore it while no phase carries current. **Planted fault:** the check runs only in the loop, and a slow pass hides it.
-- [ ] **Each chip watching the other (4.3):** each one frozen, reset, blank, and hanging with its outputs high, in a dose, in PRIME and at rest; the FPGA restarted through PROGRAMN. The pump comes back by itself.
+- [ ] **Each chip watching the other (4.3):** each one frozen, reset, blank, and hanging with its outputs high, in a dose, in PRIME and at rest; the FPGA restarted through PROGRAMN. The pump comes back by itself. **The program stopped while the serial hardware goes on sending:** the FPGA stops within 0.6 s. The watch's own test at the start fails: `watch`, no lock. **Planted faults:** frames without a count; a count made in an interrupt instead of by the pass that finished all checks; a watchdog served in an interrupt.
+- [ ] **The check of the "run" lines (5.1),** with and without the encoder, compared with `hardware/fast/sim/run_watch.py`: the FPGA steps with nothing asked; a dose, PRIME, `ALIGN` that doesn't end; doses 1 to 40 steps too long; every healthy pattern of section 6, missing doses included. **Planted faults:** no comparison with the accepted doses; the check only in the loop; 20 ms instead of 50.
+- [ ] **Guards and readings (5.1, 5.5):** each of the two guards alone and together with each reading: `fail=0`, and `RUN` and CLEAR three times do nothing. Rail that doesn't fall: permission stuck high (`short`), switch shorted, bleeder open (`current`). A current reading that stays with the switch open: `sensor`, no stop.
+- [ ] **Temperature:** steps, noise, open, shorted, slow damp drift, and real heat of 3.6; hot for 9 and 11 minutes without a movement. False readings stop it for at most 10 minutes.
 - [ ] Simulate both chips together: slow passes of the loop, single false edges, requests during a closure, power cuts during a memory write.
 - [ ] The minute limit across restarts (5.3): both chips, each alone, a torn or unreadable memory, **a silent write failure that the restart cures (for the number and for the lock)**, a broken number line, cut after cut, a sender that never pauses. Compare with `hardware/fast/sim/minute_after_restart.py`.
 - [ ] **The arithmetic of the minute's number, on its own:** compare it with a plain list of the times of all doses, over random series. Nothing in the pump would find a mistake there. **Planted faults:** one dose too few, and a dose dropped 1 s too early; the test must find both.
 - [ ] **The lock `stuck` (5.2),** compared with `hardware/fast/sim/stuck_line.py`: a line high for 0.9 and 1.1 s; **a line that falls together with the light, with the two clocks 2 % apart both ways;** wl-sync's times (falls 1.94 to 2.96 s after the light, low for 1.23 s); three times in 9.9 and 10.1 minutes; one hold of 5 minutes with breaks; in every state; with a missing dose in between; after a restart and an unlock. **Planted faults:** a break counts as a new time; counts to four; never forgets; counts only its own second; counts only while ready.
 - [ ] **New tries (5.2),** compared with `hardware/fast/sim/retry_ladder.py`: every dose missing for hours; every second and every fiftieth; doses cut off by the supply at every step, with bounces and with the power lost while the record is written; a failed check that heals; CLEAR in between; requests while it waits. The alert stands from the first miss to the 100th good dose. **Planted faults:** no growing intervals; the step only in RAM; a refusal counted as a miss; one cut dose counted twice; an alert that ends with the next light.
-- [ ] **Run anyway (5.5),** compared with `hardware/fast/sim/run_anyway.py`: each failed check alone and two together; a new one while it runs; restarts every second to every hour, a torn record; the end at 12 hours, by message, by CLEAR, by a check that passes; the memory itself broken. It never passes a lock or the minute limit. **Planted faults:** a restart begins the 12 hours afresh; time taken off after it was used; the number stays the same.
-- [ ] **Limits (5.6):** every message in every order (`hardware/fast/sim/fourth_fiber.py`); 0, the bounds and one above them; power lost at every step between `CONFIRM` and `set=`; a change in a full minute; both copies lost. **Planted faults:** no bound; no second message; the limit shown before the FPGA has it.
-- [ ] **CLEAR three times (5.2):** 9 and 11 s between them; one of them too long; PRIME in between; locked first. PURGE held at switch-on for 4, 7 and 11 s.
-- [ ] **The longest line:** made by the code itself with every counter full, against `hardware/fast/sim/status_length.py`. At most six words in `why` and three in `warn`; nothing gets lost, the rest comes in the next line; `wait` only alone; no word in both. **Planted fault:** without these rules the line is too long.
+- [ ] **Run anyway (5.5),** compared with `hardware/fast/sim/run_anyway.py`: each failed check alone and two together; a new one while it runs; restarts every second to every hour, a torn record; the end at 12 hours, by message, by CLEAR, by a check that passes; the memory itself broken. It never passes a lock or the minute limit. It stands when the check passes in between; `encoder` is offered after two missing doses in a row, not after two cut off by the supply. **Planted faults:** a restart begins the 12 hours afresh; time taken off after it was used; the number stays the same.
+- [ ] **Limits (5.6):** every message in every order (`hardware/fast/sim/fourth_fiber.py`); 0, both bounds and one beyond them; while pumping and with doses queued; standard limits put back at switch-on; power lost at every step between `CONFIRM` and `set=`; a change in a full minute; both copies lost. **Planted faults:** no bound; no second message; the limit shown before the FPGA has it.
+- [ ] **Buttons (4.2, 5.2),** compared with `hardware/fast/sim/buttons.py`. CLEAR three times: 1.9 and 2.1 s between them; one of them too long; PRIME changed in between; locked first; `fail=0`; with a stop still being sent. PURGE and CLEAR held at switch-on for 4, 7 and 11 s. PRIME: released for 0.9 and 1.1 s; random flicker for hours; stuck, also at the start, then CLEAR and PURGE. **Planted faults:** 10 s between the presses; no 1 s of release; any pressed PRIME blocks CLEAR.
+- [ ] **The longest line:** made by the code itself with every counter full, against `hardware/fast/sim/status_length.py`. Locks, failed checks and one warning always complete in one line; nothing gets lost, the rest comes in the next line; `wait` only alone; no word in both. **Planted fault:** without these rules the line is too long.
 - [ ] **The fourth fiber (4.3.1):**
   - Unlocks: right message; wrong number, reason or checksum; one bit flipped at every place; the same message twice; a recording from an earlier lock; a second reason added while the message is on its way; not locked; both chips restarted between lock and message; memory replaced.
   - Stop: light of 1, 49, 51 ms, 1.9 and 2.1 s; in a dose, in PRIME, while locked; light that ends when the sender restarts; light still on at CLEAR.
   - Noise: random light and dark for hours unlocks nothing. **Planted faults:** a pump that takes any number, and one that keeps the old number when a reason is added, and one that shows the number before it is stored; the test must find all three. Power lost at every step between lock, storing and first line: no number comes twice. Generator or memory failed: there is still a new number, and it unlocks.
   - Gaps of 40 µs in the light of a stop don't end it; the gaps in a message are never bridged.
-- [ ] **CLEAR (5.2):** held through the lock, through a restart, through a rail that fails and returns; a break of 1 ms in the 2 s; never seen released; let go after 1.9 s and after 10.1 s; held for good; **PRIME or PURGE pressed at any time during it;** the power lost while it is held. None may clear. Let go after 2.1 s and 9.9 s clears. **Planted faults:** a pump that doesn't ask for "released", one that clears at 2 s without waiting for the release, and one that ignores PRIME.
+- [ ] **CLEAR (5.2):** held through the lock, through a restart, through a rail that fails and returns; a break of 1 ms in the 2 s; never seen released; let go after 1.9 s and after 10.1 s; held for good; **PRIME or PURGE pressed or let go during it;** the power lost while it is held. None may clear. Let go after 2.1 s and 9.9 s clears. **Planted faults:** a pump that doesn't ask for "released", one that clears at 2 s without waiting for the release, and one that ignores a change of PRIME.
 - [ ] The motor permission lost at every step of a dose and of PRIME: nothing resumes, the totals add up, 15 steps of coasting give no warning, 16 do; without a movement 3 do. **50 steps without a request within 10 minutes lock, 49 warn.** After an `unknown` dose the comparison with the shaft starts afresh.
 - [ ] **Every row of 7.3:** each state without juice is reached, and its way out works.
 - [ ] Remove each check once.
