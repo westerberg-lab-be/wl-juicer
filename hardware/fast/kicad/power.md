@@ -100,10 +100,10 @@ Target: the largest load plus 25 %, 16.8 V, 60 °C in the box, junction at most 
 
 - **Sheet 7 shows both** ([`ports.md`](ports.md)): with +5V gone and +5V_PORTS there, light and status stay dark; the transmitters' transistors bear 5 V at the gate with +5V_PORTS missing.
 - **The load of the four ports, as drawn:** at most 192 mA, both lights steadily on and every part at its worst. That is 2.4 W and about 120 °C with 1000 mm² [C]: inside 125 °C, but without 25 % to spare. In use the status line is lit only in its 0 bits.
-- **No reading of its own:** without +5V_PORTS the light and the status line go dark, which the other side sees; the receivers read "no request, no stop".
+- **Its reading: `V5P_SENSE`, PA4 of the microcontroller,** behind 47 and 2.2 kΩ (sheet 6, [`chips.md`](chips.md)). Without +5V_PORTS the light and the status line are dark, which the other side sees; the receivers read "no request, no stop"; the pump keeps `ports` for later.
 
 ## One regulator passing its input on
-**5 V of the chips at up to 16.8 V** (+5V_PORTS the same way destroys only the ports; a receiver destroyed like that can put its voltage on the reward input of both chips, so sheet 7 needs a series resistor and a clamp there)
+**5 V of the chips at up to 16.8 V** (+5V_PORTS the same way destroys only the ports; a receiver destroyed like that can put its voltage on the reward input of both chips, so sheet 7 has a transistor as clamp there, [`ports.md`](ports.md))
 | Part on 5 V | Takes | Then |
 |---|---|---|
 | Both TPS7A4533 | 20 V | Hold; 3.3 V stays. About 0.6 W each |

@@ -215,14 +215,14 @@ def faults(parts, rows):
 
 
 def table(parts):
-    print("| Wire | Shorted to 0 V or the box | To 5 V |\n|---|---|---|")
+    print("| Wire | Shorted to 0 V or the box | To 5 V | To 16.8 V, as if the clamp held |\n|---|---|---|---|")
     rows = {}
     for k, w, name, v, mA in shorts(parts):
         sig = re.sub(r"_(W|TOP|WIPER)$", "", w)
         behind = {"KNOB": "AMP_IN", "ENC_A": "ENC_A_IN", "ENC_B": "ENC_B_IN", "ENC_Z": "ENC_Z_IN"}.get(sig, sig)
         rows.setdefault(w, {})[name] = f"{behind} {v.get(behind, 0):.2f} V, {abs(mA):.1f} mA"
     for w, r in rows.items():
-        print(f"| `{w}` | {r['0 V']} | {r['5 V']} |")
+        print(f"| `{w}` | {r['0 V']} | {r['5 V']} | {r['16.8 V']} |")
 
 
 def selftest(parts, rows):

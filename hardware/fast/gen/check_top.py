@@ -32,6 +32,7 @@ WIRED_OR = {f"GPASS_{x}": {"MMBT3904", "BSS138"} for x in "AB"}   # limiter and 
 # signals no chip or transistor drives: what makes them
 PASSIVE = {"VPACK_A": "divider", "VPACK_B": "divider", "VBUS_SENSE": "divider", "VMOT_SENSE": "divider", "V9_SENSE": "divider", "V5_SENSE": "divider", "V3F_SENSE": "divider",
            "PWR_BTN": "button", "TEMP": "divider", "V5P_SENSE": "divider"}
+AHEAD = {"The power button's wire touches a button's wire"}   # rows of faults.csv that section 8 doesn't have yet
 AT_SUPPLY = {"V5P_SENSE": "+5V_PORTS"}   # signals whose divider stands on the reader's sheet: what crosses is the supply
 OPEN = {("B3B-XH-A", None): "contact left out, so that plugs of one size do nothing when exchanged", ("B4B-XH-A", None): "the same", ("B8B-PHDSS", None): "two pins used",
         ("PRPC008SAAN-RC", None): "programming plug: ispEN and key, not used", ("MIC2091-1", "4"): "fault report, not read: the encoder check sees it", ("SN74LVC541A", None): "unused buffer, its input on ground",
@@ -134,7 +135,9 @@ def faults(messages, parts, types, rows, trace):
         out += [f"signal {s}: driven by {r} on sheet {sheet(r)}, wanted sheet {a}" for r, k, _ in who if sheet(r) != a]
         if who and s in PASSIVE:
             out.append(f"signal {s} is called a {PASSIVE[s]}, but {who[0][0]} drives it")
-    want, have = spec_rows(), [t["row_begins"] for t in trace]
+    want, have = spec_rows(), [t["row_begins"] for t in trace if t["row_begins"] not in AHEAD]
+    out += [f"section 8 has {a!r} now: take it out of AHEAD" for a in AHEAD if any(w.startswith(a) for w in want)]
+    out += [f"faults.csv has no {a!r}, which AHEAD names" for a in AHEAD if a not in {t["row_begins"] for t in trace}]
     for i in range(max(len(want), len(have))):
         w, h = want[i] if i < len(want) else "(none)", have[i] if i < len(have) else "(none)"
         if not w.startswith(h):
@@ -174,6 +177,7 @@ def selftest(messages, parts, types, rows, trace):
         ("a net with one end", put(m, pin(m, "TEMP"), "TEMP_X"), rows, trace, "net TEMP_X has one end"),
         ("0 V at the hole to the box", put("H1", "1", "GND"), rows, trace, "box: one hole"),
         ("a row of section 8 without a line", parts, rows, trace[:20] + trace[21:], "section 8, row 21"),
+        ("the row about the power button's wire taken out", parts, rows, [t for t in trace if t["row_begins"] not in AHEAD], "which AHEAD names"),
         ("a part of section 8 taken out", {r: v for r, v in parts.items() if r != find("INA180A2")}, rows, trace, "no part INA180A2@IMOT_RAW"),
     ]
     missed = []

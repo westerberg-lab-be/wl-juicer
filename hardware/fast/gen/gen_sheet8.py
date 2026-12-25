@@ -46,7 +46,8 @@ def build():
     s.row("Power button: closes the gate network of the main switch to ground, up to 16.8 V and 3.6 mA")
     s.part("B3B-XH-A", {"1": "PWR_BTN", "2": NC, "3": "GND"}, "power button at 1 and 3")
     s.note(["Plugs of one size have their contacts at different pins: two of them exchanged do nothing, and no button can work as another.",
-            "Far from the speaker's plug on sheet 10: at least 80 mm (specification, section 8)."])
+            "Far from the speaker's plug on sheet 10: at least 80 mm (specification, section 8).",
+            "The power button's plug stands apart from the other buttons' plugs, at least 40 mm, and its cable too: its wire on theirs keeps the box on and works as that button."])
     return s
 
 

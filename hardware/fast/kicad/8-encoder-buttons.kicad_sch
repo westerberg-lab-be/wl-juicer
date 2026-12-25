@@ -6386,5 +6386,10 @@
 		(effects (font (size 1.524 1.524)) (justify left))
 		(uuid "5725fabd-30a8-5331-8f2d-c7c0510a3628")
 	)
+	(text "The power button's plug stands apart from the other buttons' plugs, at least 40 mm, and its cable too: its wire on theirs keeps the box on and works as that button."
+		(at 17.779999999999998 345.44 0)
+		(effects (font (size 1.524 1.524)) (justify left))
+		(uuid "502c320a-cef5-5f08-9fdf-e96c007a8f46")
+	)
 	(embedded_fonts no)
 )

@@ -83,6 +83,7 @@ PRIME wire shorted,BTN_PRIME_W,B4B-XH-A@BTN_PRIME_W B5B-XH-A@SOUND,plugs 80 mm a
 "Same, but the wire makes and breaks",BTN_PRIME_F BTN_PRIME_M,LCMXO2-1200HC@BTN_PRIME_F,
 "Same, and the FPGA's count fails",RUN_A_M LEG_A1_M BTN_PRIME_M,STM32G081RBT6@BTN_PRIME_M,
 "Same, and the microcontroller fails too",BTN_PRIME_W,B4B-XH-A@BTN_PRIME_W,nobody: accepted by the owner
+The power button's wire touches a button's wire,PWR_BTN BTN_PRIME_W BTN_PURGE_W BTN_PURGE_LATCH_W BTN_CLEAR_W FLOAT_W,B3B-XH-A@PWR_BTN SM05@BTN_PRIME_W B4B-XH-A@BTN_PRIME_W,plug and cable apart: checked by placement/place.py; section 8 of the specification doesn't have this row yet
 Wrong tube,,,outside the board
 Tube burst or open,,,outside the board
 Damping part open,DAMP_A DAMP_B,R2512_33R@DAMP_A R2512_33R@DAMP_B,not seen
