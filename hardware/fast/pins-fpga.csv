@@ -38,9 +38,9 @@ pin,name,signal,direction,bank,bank_supply,outside,blank,why
 37,PB11D,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
 38,PB11A/PCLKT2_1,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
 39,PB11B/PCLKC2_1,-,spare,2,3.3 V,open,weak pull-down,keep free: beside a permission
-40,PB15A,PERM_READY,in,2,3.3 V,47 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on,reads only; can't raise the line,as PERM_MOTOR
+40,PB15A,PERM_READY,in,2,3.3 V,33 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on,reads only; can't raise the line,as PERM_MOTOR
 41,PB15B,-,spare,2,3.3 V,open,weak pull-down,keep free: beside a permission
-42,PB18A,PERM_MOTOR,in,2,3.3 V,47 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on,reads only; can't raise the line,47 kohm: this chip can't give the permission itself; only spare pins and ground beside it
+42,PB18A,PERM_MOTOR,in,2,3.3 V,33 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on,reads only; can't raise the line,33 kohm: this chip can't give the permission itself; only spare pins and ground beside it
 43,PB18B,-,spare,2,3.3 V,open,weak pull-down,keep free: beside a permission
 44,GND,-,supply,-,-,ground,-,-
 45,PB18C,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on

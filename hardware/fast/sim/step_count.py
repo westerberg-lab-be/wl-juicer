@@ -110,24 +110,29 @@ def movements(r, turns, lag_legs=4, lag_run=4, late_end=0.0, copied=True, stuck=
     return out
 
 
-def ring(r, speed, doubles, counted, noise=0.0):
+def ring(r, speed, doubles, counted, noise=0.02, twice=True):
     """One movement of 50 steps, or one that only switches both phases at once (2 steps each time).
     Every ms the program reads the count and the two levels. Count minus place must stay the same
     modulo 4; the second reading that differs decides. counted: what the timer makes of a double
-    switch. noise: chance that a reading falls into an edge; then it is read again. Returns the
-    steps made when it is found, or None. speed: steps a ms."""
+    switch. noise: chance that a reading falls just behind an edge: the level is new, but the
+    counter's filter still holds the step back for about 4 us. twice: the program reads count and
+    levels again 10 us later, until two readings are the same. Returns the steps made when a fault
+    is found, or None. speed: steps a ms."""
     count = place = r.randrange(4)
     size, steps, t, v, seen = 2 if doubles else 1, 0.0, 0.0, 0.0, 0
-    made, tick = 0, r.random()
+    made, tick, before = 0, r.random(), count
     while made < (400 if doubles else 50):
         v = min(v + speed / 20 * 0.01, speed)
         steps, t = steps + v * 0.01, t + 0.01
         while made + size <= steps:
-            made, place = made + size, (place + size) % 4
+            made, place, before = made + size, (place + size) % 4, count
             count += r.choice(counted) if doubles else 1
         if t >= tick:
             tick += 1
-            seen += (count - place) % 4 != 0
+            looks = [(before if r.random() < noise else count, place)]
+            while twice and (len(looks) < 2 or looks[-1] != looks[-2]):
+                looks.append((count, place))
+            seen += (looks[-1][0] - looks[-1][1]) % 4 != 0
             if seen == 2:
                 return made
     return None
@@ -194,7 +199,7 @@ def main():
         check(f"line {line} stuck: a dose of 50 reads at most {max(got)}, seen at the first", max(got) <= 47)
     print("both phases at the same moment")
     speeds = [rpm * 200 / 60000 for rpm in (100, 250, 300, 600, 900, 1200)]
-    check("never in 3000 healthy doses", all(ring(r, v, False, (1,)) is None for v in speeds for _ in range(500)))
+    check("never in 3000 healthy doses, one reading in 50 just behind an edge", all(ring(r, v, False, (1,)) is None for v in speeds for _ in range(500)))
     for counted in ((0,), (0, 2)):
         got = [ring(r, v, True, counted) for v in speeds for _ in range(100)]
         late = sum(g is None for g in got)
@@ -206,6 +211,7 @@ def main():
         ("legs filtered 16 us, run not at all", movements(r, turns, lag_legs=16, lag_run=0) != turns),
         ("the end read 6 ms late", movements(r, turns, late_end=6000) != turns),
         ("both lines from one phase", one_phase()),
+        ("count and levels read only once", any(ring(r, v, False, (1,), twice=False) for v in speeds for _ in range(100))),
     ):
         check(name + ", found", bad)
     print("\n" + ("WRONG: " + "; ".join(wrong) if wrong else "all as wanted, every planted fault found"))

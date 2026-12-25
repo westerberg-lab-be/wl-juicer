@@ -35,17 +35,19 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - All other pins begin as analog inputs, so each output has its resistor for the safe state.
 - `FRAME` needs a serial receive pin, of the same unit as `NUMBER`.
 - `REQ` and `ACCEPTED` go to counters without a long enough filter: 22 kΩ and 680 pF, and 1 kΩ and 15 nF, ahead of the pins. The requests' filter stands behind the branch to the FPGA.
-- No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V.
+- No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V. **Not without the chip's own supply:** then 4.0 V. Left, a double fault.
+- **Each permission has 10 kΩ to ground at the pin and again at the receiving end.**
+- `BTN_PURGE` at PC13: the tamper input and the RTC output stay off.
 - **`VPACK_A` and `VPACK_B` put up to 2.6 V on the unpowered chip,** whenever a pack is on and the pump is off. PA2 and PA3 bear it: 4.0 V are allowed there without supply, also for a converter pin, and no current flows in.
 
-**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 47 kΩ with a BAT54. The clamps must be on in the settings: without them a pin may leak too much for 47 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
+**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 33 kΩ with a BAT54, both close to the pin, with the large hysteresis on. The clamps must be on in the settings: without them a pin may leak too much for 33 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
 
-**One 3.3 V at 5.3 V:** at the FPGA at most 3.74 V on the permissions, 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. `check_pins.py` calculates it from the resistors in the plans.
+**One 3.3 V at 5.3 V:** at the FPGA at most 3.74 V on the permissions, 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. The other way round, the FPGA can raise a permission to 0.49 V, with 5.3 V at that chip to 0.74 V; below 0.8 V is low. At 60 °C leakage lifts a missing permission to at most 0.73 V at the FPGA. `check_pins.py` calculates all this from the resistors in the plans.
 
 **Read since** (2026-12-25): the FPGA maker's guide FPGA-TN-02155 5.1 for the resistors at the kept pins (specification, 4.3), and RM0444 rev. 6: a new chip ignores the boot pin PA14 (specification, 5.7).
 
 **Still open**
-- What the boot loader really drives is only in ST's note AN2606. The plan takes every pin that belongs to its interfaces as driven.
+- What the boot loader really drives is only in ST's note AN2606. The plan takes every pin that belongs to its interfaces as driven [A]. On the first board: both permissions stay low with a blank chip.
 
 **The case "3.3 V without 5 V" isn't in the list.** Both 3.3 V are made from 5 V, so losing 5 V always takes them too: one column, `no_5V_no_3V3`. Losing one of them by its own regulator: `no_3V3_FPGA`, `no_3V3_MCU`.
 
