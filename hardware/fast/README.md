@@ -23,9 +23,9 @@ Needs Python with numpy and numba.
 | `run_anyway.py` | The 12 hours survive restarts and never start afresh; how far they can stretch on the wall clock; two planted faults are found | 5.5 | 20 s |
 | `fourth_fiber.py` | Old, repeated or late messages unlock, force or change nothing; four planted faults are found | 4.3.1 | 6 s |
 | `stuck_line.py` | The lock after the third stuck reward line, also with two clocks that differ, and what can reach it by accident; five planted faults are found | 5.2 | 90 s |
-| `status_length.py` | The longest status line: 500 bytes, the agreed ceiling; locks, failed checks and one warning always fit complete | 5.4 | under 1 s |
-| `run_watch.py` | Each chip watches the other without the encoder: never stops a healthy pump, ends extra steps after about 0.1 mL; frames need a count; three planted faults are found | 4.3, 5.1 | 10 s |
-| `buttons.py` | A PRIME wire that makes and breaks: at worst about 60 mL a minute, about 28 mL in all, because a third fill within 10 minutes needs CLEAR; what slow windows would add (not in the design); CLEAR three times isn't started by waiting people; six planted faults are found | 4.2, 5.2 | 5 s |
+| `status_length.py` | The longest status line: 500 bytes, the agreed ceiling; locks, failed checks and one warning always fit complete; no warning reads like a check that is run anyway; four planted faults are found | 5.4 | under 1 s |
+| `run_watch.py` | Each chip watches the other without the encoder: never stops a healthy or a stiff pump, ends extra steps, also in bursts, after at most about 0.1 mL; what it can't see; frames need a count, and the start test finds an FPGA that ignores it; six planted faults are found | 4.3, 5.1 | 20 s |
+| `buttons.py` | A PRIME wire that makes and breaks: at worst about 60 mL a minute, about 28 mL in all, because a third fill within 10 minutes needs CLEAR; the two slow windows, never more than 56 mL in an hour and 85 in 4 hours, and the patient wire they don't catch; which sessions need CLEAR; CLEAR three times isn't started by waiting people; six planted faults are found | 4.2, 5.2 | 15 s |
 
 `drive.py` (motor, drive, load), `fsm.py` (dose logic) and `kiosk_model.py` are used by the others.
 

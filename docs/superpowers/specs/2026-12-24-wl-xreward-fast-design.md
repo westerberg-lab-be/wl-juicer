@@ -58,6 +58,8 @@ For readers who want the reasons. "9y" is the concept study before this specific
 | Air sensor and its plug | Nothing: the owner chose looking only [K, recommended here] |
 | One 3.3 V regulator for both chips | One for each chip (3.1) |
 
+**Changed after the fourth review** (2026-12-25, [K] unless marked): slow windows for PRIME and PURGE [O], and buttons without effect once the fills are used up (4.2); "run" may come on only with a reason, and confirmed doses add no lateness (5.1); the start test repeats one count (4.3); the warning `phase` (5.4).
+
 **Changed after the review of that rewrite** (2026-12-24, [K] unless marked): "run anyway" passes over readings only, so the words `current` and `clock` are split and `short` and `logic` are new (5.1, 5.5); the microcontroller checks both "run" lines without the encoder (5.1); PRIME counts only after 1 s of release (4.2); phase current, rail comparison and temperature sensor only warn (5.1); a fuse in each phase (7.1); a count in each frame and a test of that watch (4.3); CLEAR three times only within 2 s of each other (5.2).
 
 **Against the study and the first review**
@@ -410,23 +412,26 @@ Decided by the owner, 2026-12-24: it sounds while juice is pumped, and is for st
   4. **What turns in `MANUAL` goes only into `staff`, never into the four totals,** and makes no light.
   5. A button counts only when *pressed* in `READY`, `RUN`, `REST` or `DARK`, **and only after it has read released for 1 s without a break** [K]. So a held PRIME doesn't start again by itself after a retry, and a wire that flickers gives nothing.
      - **What is left:** a wire that closes for long and opens for 1 s or more each time. At worst, 13 s closed and 1 s open, that is **about 60 mL a minute, again and again,** without the rule below [S: `hardware/fast/sim/buttons.py`; the review said 47, with 5 s between two presses, and the owner was asked with 47]. Without the 1 s any flicker gave up to about 59.
-     - **After two fills within 10 minutes a third press needs CLEAR first** [O: "Yes, CLEAR after two (Recommended)", 2026-12-24]. **It is no lock: rewards go on** (`warn=fill`). How it works [K]:
-       - The microcontroller adds up the quarter turns of both buttons over the last 10 minutes. The length it hands the FPGA for the next press is never more than what is left of two fills. Shorter presses count with what they gave.
-       - **Two fills alone set nothing.** Without a third press the count ages out by itself. So a tube change (a purge and a fill) doesn't hold up the purge at the end.
-       - **Only a press that asks for more than is left sets `fill`.** It gets the rest, or nothing if nothing is left; then `fill` and the alert stand, and PRIME and PURGE do nothing. That can only be a third press or a later one. A press that is let go before it reaches the end of the rest sets nothing. *Why a press that is cut short counts too:* otherwise a wire with 12 s of contact every 200 s would never be caught.
+     - **CLEAR is needed before a third fill within 10 minutes** [O: "Yes, CLEAR after two (Recommended)", 2026-12-24], **before a fifth within an hour and before a seventh within 4 hours** [O: "Yes, add both (Recommended)", 2026-12-25]. **It is no lock: rewards go on** (`warn=fill`). A software setting. How it works [K]:
+       - The microcontroller adds up the quarter turns of both buttons over the last 10 minutes, hour and 4 hours. The length it hands the FPGA for the next press is never more than what is left of two, four and six fills. Shorter presses count with what they gave.
+       - **Used-up fills alone set nothing.** Without another press the count ages out by itself. So a tube change (a purge and a fill) doesn't hold up the purge at the end.
+       - **Only a press that asks for more than is left sets `fill`.** It gets the rest, or nothing if nothing is left; then `fill` and the alert stand, and PRIME and PURGE do nothing. A press that is let go before it reaches the end of the rest sets nothing. *Why a press that is cut short counts too:* otherwise a wire with 12 s of contact every 200 s would never be caught.
+       - **With a length of 0 the FPGA ignores both buttons:** no `MANUAL`, no dark, no dose cancelled (property 27). The microcontroller reads the buttons itself and sets `fill`. *Why:* otherwise a wire that closes every few seconds would keep the pump dark and cancel waiting doses, although it gives no juice.
        - **`fill` stays until CLEAR,** also over a restart (FRAM). Only the button at the box ends it: an unlock from Xcon doesn't. CLEAR also empties the count.
-       - **The count survives a restart** (FRAM). The whole length handed over is written before the press begins and corrected at its end, so a power cut can only make the count too large. **Only time with power counts** (as in 5.5), so after a pause without power the last fills look younger than they are, and CLEAR may be needed once more than necessary. If the memory can't be read, two fills count as just given.
-       - **The wire above ends after about 28 mL, 31 after the weighing** [S, C]; the owner was told about 30. **Not caught:** a wire that never asks for more than two fills in 10 minutes, for example just under 13 s of contact every 5 minutes, or two whole contacts every 10 minutes: at most about 2.8 mL a minute, 169 mL an hour (188 after the weighing) [S]. That is the same rate as with the earlier form of this rule, which waited as soon as two fills were used up; but that form also caught the second of these wires. An irregular wire can give more than 28 mL before it is caught, never faster than this.
-       - **A question for the owner, not in the design:** slow windows besides the 10 minutes, under the same rule [S: `hardware/fast/sim/buttons.py`]:
+       - **The count survives a restart** (FRAM). The whole length is written when the microcontroller sees the contact, and corrected at the end of the press. **Not when the length is handed over:** then every switching-off would count as a fill. A power cut in the first few milliseconds of a press can lose about a quarter turn; later ones can only make the count too large. **Only time with power counts** (as in 5.5), so after a pause without power the last fills look younger than they are, and CLEAR may be needed once more than necessary. If the memory can't be read, two fills count as just given.
+       - At most 64 presses are kept. If there are more, the two oldest become one with the later time, so the count can only become too large.
+       - **What always holds,** for every wire: at most 28 mL in any 10 minutes, **56 in any hour and 85 in any 4 hours; after the weighing 31, 63 and 94** [S: `hardware/fast/sim/buttons.py`, C].
+       - **The worst wire above ends after about 28 mL (31).** One with 12.9 s of contact every 5 minutes ends after 56 mL (63), about 20 minutes. Regular wires that are caught gave at most 85 mL (94).
+       - **Not caught: a patient wire** that never asks for more than is left. It can go on **without end at about 21 mL an hour, 23.5 after the weighing;** six fills every 4 hours for a day make about 508 mL (564). So "at most 95 mL", as the owner was told with the question, holds for the regular wires tried, not for every wire. Without the slow windows it was 169 mL an hour (188).
 
-         | Besides the 10 minutes | 12.9 s of contact every 5 minutes | Can go on, uncaught (after the weighing) | More CLEARs in a normal session |
-         |---|---|---|---|
-         | nothing | goes on | 169 mL an hour (188) | - |
-         | 4 fills in 1 h | ends after 56 mL, 20 minutes | 56 mL an hour (63) | none |
-         | 6 fills in 4 h | ends after 85 mL, 30 minutes | 21 mL an hour (23) | none |
-         | both | ends after 56 mL, 20 minutes | 21 mL an hour (23) | none |
+         | | Worst uncaught wire (after the weighing) | More CLEARs |
+         |---|---|---|
+         | 10 minutes alone | 169 mL an hour (188) | - |
+         | and 4 fills in 1 h | 56 mL an hour (63) | none in the sessions tried |
+         | and 6 fills in 4 h | 21 mL an hour (23.5) | one with four animals one after the other |
+         | **both: the design** | **21 mL an hour (23.5)** | **the same** |
 
-         Eight kinds of session were tried, with tube changes, a rinse, top-ups and several animals. **But if the pump is switched off right after each session,** the slow windows don't see the night: short sessions of about four fills then need about one CLEAR a day more. The 10 minutes alone hardly notice it.
+       - **When staff need CLEAR** [S, with sessions made up here]: never for a fill, one tube change and a purge, nor for three animals one after the other. **Once for four animals** with a fill and a purge each, at 30 minutes or at an hour each. Once for a tube change if every fill takes two presses, as with a 5 m line of 2.4 mm bore; that needs it already with the 10 minutes alone. **If the pump is switched off after each session,** the pauses don't count, and short sessions of four to six fills need about one CLEAR a day more.
   6. **A button that stays pressed doesn't make the pump useless.** 30 s after its movement has ended, or 30 s after a start with it pressed, it is ignored: `warn=button`, and the pump gets ready. It counts again once it has read released for 1 s. While PRIME is ignored, PURGE works, and the other way round.
      - The PURGE that stays in is no exception: after its one press it stops, and 30 s later the pump gets ready although it is still in. `button` says so. Staff press it out before the next use.
 
@@ -451,7 +456,7 @@ In: request, encoder A/B/Z, PRIME, PURGE, both permissions, **the number line** 
   - The FPGA stops if no valid frame **with a new count** has come for 0.5 s. So a microcontroller that hangs with its permissions still high is noticed too.
   - **The count is made by the pass of the loop that has finished all checks,** and nowhere else. So a hanging program whose serial hardware goes on sending the last frame is noticed after 0.5 s as well; without the count never [S: `hardware/fast/sim/run_watch.py`].
   - **The microcontroller's watchdog is served at the same single place.**
-  - **This watch is tested at every start:** in the first dark, ahead of its first frame, the microcontroller waits 0.6 s and looks whether the FPGA reports "no frame". It costs no time: the dark lasts 3.4 s anyway. **If the test fails: `warn=watch`,** the pump goes on [K]. Left then: the watchdog alone.
+  - **This watch is tested at every start:** in the first dark, before its first normal frame, the microcontroller sends frames **with the same count** for 0.6 s and looks whether the FPGA reports "no new frame". That tests the clock and the look at the count together; frames held back would test only the first [S]. During this test the report isn't `logic`. It costs no time: the dark lasts 3.4 s anyway. **If the test fails: `warn=watch`,** the pump goes on [K]. Left then: the watchdog alone.
 - Programming pins on an inside connector only; none but PROGRAMN is wired to the microcontroller.
 - **A fourth fiber port for unlock and stop from Xcon, planned as fitted** [K], 4.3.1. The owner said yes to the stop, as wl-sync reports; to be confirmed with the owner before anything is ordered.
   - It takes the receiver, one FPGA pin, one microcontroller pin and the place in the front wall, X 142 mm. Both chips read it. **Without a fiber or a receiver it reads "no stop".** A port without a fiber wears an opaque cap.
@@ -472,7 +477,7 @@ The owner wants a lock to be cleared by the button at the box "or a switch in xc
 |---|---|
 | `UNLOCK lock=2718281829 why=limit *HH` | What CLEAR does |
 | `RUN fail=3141592653 why=memory hours=12 *HH` | Lets the pump run although these checks failed (5.5). `hours` 1 to 12 |
-| `RUN fail=3141592653 hours=0 *HH` | **Ends it early.** Needs the number only. May be repeated until the line shows `force=0`: a second one finds a new number and does nothing |
+| `RUN fail=3141592653 hours=0 *HH` | **Ends it early.** Needs the number only; so not while `short` or `logic` stands, because `fail` is 0 then: CLEAR at the box. May be repeated until the line shows `force=0`: a second one finds a new number and does nothing |
 | `SET new=306,153,240 *HH` | Asks for new limits: minute, reward, PRIME (5.6). Nothing changes yet. **Refused while the pump is pumping or doses wait** |
 | `CONFIRM new=306,153,240,1618033988 *HH` | Puts them in force: the values and the number exactly as the line shows them. Refused in the same cases |
 | `HELLO *HH` | Only counted: the test that the fiber works |
@@ -484,7 +489,7 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 | Part | Rule |
 |---|---|
 | `lock` | **The pump's own number for this lock** (new field in the status line, below). The sender copies it |
-| `why` | The locking words exactly as the status line shows them, in the same order (`limit`, `extra`, `stop`, `stuck`). In `RUN`: the words of the failed checks. **Both stand complete in every line** (5.4), so they can always be copied |
+| `why` | The locking words exactly as the status line shows them, in the same order (`limit`, `extra`, `stop`, `stuck`). In `RUN`: **every one of the words `current`, `clock`, `encoder`, `memory`, `supply` that the line shows,** those in `why` first, then those in `warn`. So checks that are run anyway already are named again. **Both stand complete in every line** (5.4), so they can always be copied |
 | `*HH`, line end | Checksum as in the status line |
 
 - **The number comes from the pump, not from the sender** (changed against the proposal). A sender's own counter would have to survive restarts, a new computer and a new memory chip on two sides, and would either lock staff out or let an old message count again. Here the sender stores nothing.
@@ -555,6 +560,7 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 24. **No step and no "run" without 10 ms of motor permission before it. When it falls, "run" is off within 1 µs, and that dose, PRIME or PURGE never goes on.** A button needs a new press. **One exception:** when a frame asks for the test of 5.1, "run" goes on once for 10 ms without the permission, in `DARK` and without a step.
 25. **0.5 s without a valid frame that has a new count leads to `STOPPED`.** In the first dark after a start it only sets the reported bit.
 26. **A button starts `MANUAL` only after 1 s of unbroken release.**
+27. **While the length handed over is 0, PRIME and PURGE change nothing:** no state, no light, no waiting dose, no total. PRIME and PURGE count as not pressed.
 
 ## 5. Microcontroller
 **It can only stop, or give back what it took away.** It can't start a dose. It hands the FPGA the limits and, after a restart, how many doses the last minute held (5.3). Two permissions: **motor** (missing = supply switch open and pass gates off) and **ready** (missing = light off by an AND gate *and* `STOPPED` in the FPGA). Inputs: raw request line, accepted-request pulse, `ready`, "run", each of the buttons, encoder, heartbeat, FPGA status, the light, the fourth fiber, temperature, float, the voltage behind the main switch, pack voltages, 9 V, 5 V and the FPGA's 3.3 V, current of each phase, current of the motor rail.
@@ -570,8 +576,9 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 | Own volume count | limit + 5 doses in 60 s | **Lock `limit`** |
 | Reward line stays high again and again | third time in 10 minutes (5.2) | **Lock `stuck`** |
 | PRIME or PURGE turns further than it may | 10 quarter turns above the number in force | Motor permission away; warn `moved` |
-| **"Run" on with no open dose, no button and no `ALIGN`** (new; needs no encoder) | more than 50 ms | **Guard.** Motor permission away; try again, `logic`. **While the encoder is run anyway: lock `extra`,** because nobody can see whether it turned |
-| **"Run" on for longer than the open doses need** (new; needs no encoder). A motor that stands under current is found here too | Each dose is due 62 ms after the one before, or 84 ms after its request or after "run" came on, whichever is latest; 10 ms more are allowed. **All delays of 10 minutes together: 40 ms;** a dose reported `unknown` doesn't count. PRIME and PURGE: 60 ms a quarter turn and 0.6 s | The same |
+| **"Run" *comes on* with no open dose, no button and no `ALIGN`** (new; needs no encoder) | At once: the edge is caught in hardware and judged at the next pass, 1 ms later. A button counts only if its length isn't 0. Exception: the 10 ms the microcontroller itself asks for (property 24) | **Guard.** Motor permission away; try again, `logic`. **While the encoder is run anyway: lock `extra`,** because nobody can see whether it turned |
+| **"Run" *stays on* with no open dose, no button and no `ALIGN`** (new; needs no encoder) | more than 50 ms | The same |
+| **"Run" on for longer than the open doses need** (new; needs no encoder). A motor that stands under current is found here too | Each dose is due 62 ms after the one before, or 84 ms after its request or after "run" came on, whichever is latest; 10 ms more are allowed. **All delays of 10 minutes together: 40 ms.** While the encoder works, a dose it has confirmed adds nothing, nor does a missing one: a stiff pump isn't a broken one, and the encoder's own checks find extra turns. **While the encoder is run anyway every dose counts,** although it is booked as `unknown`. PRIME and PURGE: 60 ms a quarter turn and 0.6 s | The same |
 | Record in the FRAM read back from the chip after every write (5.3) | Not the same, or not written and read within 20 ms | Reading: try again, `memory` |
 | Rate of the heartbeat, against the microcontroller's **own** crystal | off by 1 to 2 % | Reading: try again, `clock` |
 | **Heartbeat missing for 10 ms, or rate off by more than 2 %** | | **Guard:** try again, `logic`; the FPGA is restarted |
@@ -579,8 +586,8 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 | Own reading of a dose against the FPGA's light | 12 ms (10 ms net + 2) | Warn `count` |
 | Shaft total, without `MANUAL`, against 50 steps × `given`, at each idle | 25 steps too few | Warn `count`. An `unknown` dose sets the comparison afresh |
 | Encoder: no change at all while `ALIGN` moves the shaft; **or two missing doses in a row** (not cut off by the supply), because it can also fail only in motion | 2 steps; 2 doses | Reading: try again, `encoder`. **From the second missing dose on "run anyway" is offered.** A blocked shaft, a jam and a weak pack look the same |
-| Current of each phase in `ALIGN` | 2.7-4.3 A | **Warn `current`** [K]. Shows an open limiter, a wrong sense resistor, an open coil, a blown phase fuse |
-| Rail current in `ALIGN` against the sum of the phases | ±20 % | **Warn `current`** [K]. Shows a sense fault |
+| Current of each phase in `ALIGN` | 2.7-4.3 A | **Warn `phase`** [K]. Shows an open limiter, a wrong sense resistor, an open coil, a blown phase fuse |
+| Rail current in `ALIGN` against the sum of the phases | ±20 % | **Warn `phase`** [K]. Shows a sense fault |
 | **Too much current in a movement** | above 6.0 A in one phase for 0.5 ms, sampled at least every 0.1 ms | Movement ends, the dose is `unknown`. Reading: try again, `current`. Run anyway, the limiter and the phase fuse stay |
 | Current with "run" off, legs still apart, read 4-5 ms after "run" falls (timer and converter started by the edge, not by the loop) | **Each phase: below 0.2 A is zero** (the amplifier's offset looks like about 0.01 A). **Rail: below 0.3 A counts as zero.** Bleeder, drivers and clamp path take up to about 55 mA, and the amplifier's offset (0.5 mV at most on 5 mΩ [V: INA180]) alone looks like 0.1 A | **Guard:** try again, `short`. Finds a shorted pass transistor, which gives amperes. **If the same reading stays while the supply switch is open and the rail at 0 V, no current can flow and the reading is wrong:** warn `sensor`, and that amplifier no longer counts |
 | **Rail fall, timed at every arming** (supply switch opened during the dark) | From full to half through the bleeder. Healthy 118-391 ms. With a leak of 0.1 A 17-56 ms, of 0.3 A 6-21 ms; with 0.06 A 26-86 ms, so found only sometimes [C, capacitor ±20 %] | Below half in less than 60 ms: reading, `current`. **Not at half after 600 ms: the test in the next row** |
@@ -589,7 +596,7 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 | Heat bracket, **reading believable** (below) | 75 °C; back at 65 °C | `hot`: pause, ends by itself |
 | Temperature that isn't believable, or an open or shorted sensor; an amplifier off zero at rest | below | **Warn `sensor`** [K] |
 | PRIME or PURGE still pressed 30 s after its movement or after a start | - | Warn `button`; ignored until released for 1 s (4.2) |
-| PRIME and PURGE together | a press for more than two fills in 10 minutes [O] | Warn `fill`; both wait for CLEAR, rewards go on (4.2) |
+| PRIME and PURGE together | a press for more than two fills in 10 minutes, four in an hour or six in 4 hours [O] | Warn `fill`; both wait for CLEAR, rewards go on (4.2) |
 | The FPGA didn't notice the missing frames at the start | 0.6 s (4.3) | Warn `watch` |
 | Pack under load | 12.0 V | Warn `battery`. If the voltage breaks down, doses miss or the supply cuts out, and 5.2 applies |
 | Bottle, if a float is fitted | - | Warn `float` |
@@ -598,17 +605,19 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 If the microcontroller itself stops, its hardware watchdog restarts it; both permissions are away within 0.1 s.
 
 **The check of the "run" lines** [S: `hardware/fast/sim/run_watch.py`; commanded steps only, in a timer interrupt every 1 ms]
-- It never stops a healthy pump: 395 patterns of requests, 56 to 416 ms apart and at random.
-- If the FPGA steps with nothing asked, it ends after about 0.06 mL (0.07 with a larger dose). If a dose doesn't end, after about 0.1 mL too much. **Both once, then locked.**
-- **What it can't see without the encoder:** an FPGA that turns each dose up to about a quarter too far and still ends it. That needs a second fault that does exactly this.
-
+- It never stops a healthy pump: 395 patterns of requests, 56 to 416 ms apart and at random. Nor a stiff one whose doses are confirmed up to 30 ms after their last step, while the encoder works. If such doses added up, 20 ms each would stop it after 8 single doses, and nobody could run it anyway.
+- **If the FPGA steps with nothing asked,** steadily or in short bursts, it ends within 1 ms and the coasting, about 0.02 mL. Before the rule for coming on, bursts of 50 ms and less went on without end, at 26 to 44 mL a minute. If "run" stays on after a dose, it ends after at most 0.07 mL. If a dose doesn't end, after about 0.1 mL too much. **Each once, then locked.**
+- **What it can't see without the encoder** (a second fault that does exactly this):
+  - each dose turned up to about a quarter too far;
+  - **the motor turning on for up to 50 ms after each single dose,** instead of holding it: up to two thirds of a dose more each time. In a long reward it is once per run. With 30 ms instead of 50 it would be a third. Not changed yet: 30 needs the measured time from confirmation to standstill, about 25 ms by calculation.
 **When is a hot reading believed?** All three must hold; otherwise it is `sensor`, a warning, and the pump goes on:
 1. The value lies between -10 and 130 °C.
-2. It got there by at most 2 K a second. Real heat makes at most about 0.3 K a second on the bracket [C: 75 W on 270 J/K].
+2. It got there by at most 2 K a second, measured over 2 s [K], so that noise doesn't trip it. Real heat makes at most about 0.3 K a second on the bracket [C: 75 W on 270 J/K].
 3. "Run" was on for at least 40 s in the last 10 minutes. In less, the bracket warms by at most 11 K.
 
 **And `hot` ends after 10 minutes without a movement at the latest,** as `sensor`: by itself the bracket falls from 75 to 65 °C in about 1.5 minutes, in a box at 60 °C in about 4 [C]. (The review proposed 30 minutes; that much isn't needed.) A sensor judged wrong is believed again when it has read below 65 °C for 10 minutes, or after CLEAR.
 - **If the firmware takes a false reading for true:** at most 10 minutes without juice each time.
+- **Two gaps, where real heat isn't believed:** after a restart the running time and the last reading are gone; and after one bad contact the sensor stays "wrong" until it has read below 65 °C for 10 minutes, or until CLEAR. At 20 mL a minute and 60 °C inside, the junction then reaches about 112 °C [the reviewer's calculation]. Only a motor that never stops would pass 150 °C there (about 152), and other checks end that.
 - **If it takes real heat for false, or the sensor reads too low:** no pause. At 20 mL a minute without end the bracket settles at 61 °C and the pass junction at 97 °C; PRIME again and again 88 and 122 °C; a motor that never stops 103 and 137 °C, against 150 °C allowed [C, with the assumptions of 3.6, 45 °C inside]. So it holds up to about 55 °C inside. The box gets hot to the touch.
 
 **What a slow program might miss** (lessons of the slow design's firmware):
@@ -649,7 +658,7 @@ If the microcontroller itself stops, its hardware watchdog restarts it; both per
 - **Because an unknown dose counts as given, also toward the daily minimum, an animal can look as if it had drunk when it had little.** So the alert never goes quiet, and `given` and `unknown` stay apart on the line.
 - Without the growing intervals a loose battery contact could swallow about 14 doses a minute.
 
-**At the kiosk two programs try again:** the pump, and wl-xcon's program. **Decided by the owner on 2026-12-25 in wl-xcon's dialog, as wl-xcon reports, for the kiosk only:** after any short reward an alert, then 60 s and until the pump is ready, then it goes on by itself. After three short rewards in a row, across all animals, no juice until a named person presses "Pump checked". An alert only, when 5 of the last 20 rewards couldn't be confirmed. **Not decided for the chair rig.**
+**At the kiosk two programs try again:** the pump, and wl-xcon's program. **Decided by the owner on 2026-12-25 in wl-xcon's dialog, as wl-xcon reports, for the kiosk only:** after any short reward an alert, then 60 s and until the pump is ready, then it goes on by itself. After three short rewards in a row, across all animals, no juice until a named person presses "Pump checked". Rewards given by hand count toward the three; one fully confirmed reward sets them back to 0. An alert only, when 5 of the last 20 rewards couldn't be confirmed. **Not decided for the chair rig.**
 - **Both waits begin at the miss and run side by side.** The kiosk's program asks again when its own wait is over *and* the pump is ready *and* its board is. Then the time from try to try is the longer of the two waits, not their sum.
 - What the pump refuses while it waits is no miss, for the pump nor for the kiosk.
 - That stop after three short rewards belongs to the kiosk's program. The pump has none, and the chair rig gets none from it.
@@ -683,7 +692,7 @@ If the microcontroller itself stops, its hardware watchdog restarts it; both per
 | Waiting after a miss or a failed check | Tries again at once, from the first step |
 | Failed reading (`fail` isn't 0) and no lock, **three times in a row; each press begins within 2 s of the last release** | **Run anyway for 12 hours** (5.5). One tone after the first, two after the second, a long one after the third |
 | Running anyway | Ends it |
-| `warn=fill` stands (a third press came) | PRIME and PURGE work again. **The first CLEAR does only this,** and clears a lock if there is one; ending "run anyway", or starting it, needs further presses |
+| `warn=fill` stands (a press asked for too much) | PRIME and PURGE work again. **The first CLEAR does only this,** and clears a lock if there is one; ending "run anyway", or starting it, needs further presses. **So staff press PRIME or PURGE first, wait for `fill`, then hold CLEAR:** without `fill`, CLEAR ends "run anyway" |
 
 - **It counts only like this,** afresh after each start (the one exception is CLEAR held at switch-on for the standard limits, 5.6; that clears no lock): 9 V, 5 V and 3.3 V are inside their windows (not asked for if `supply` is what failed); the button is seen **released**; then it is pressed for 2 to 10 s without a break, **and let go** (steadily for 20 ms). **It counts at the release.** After more than 10 s: nothing.
 - **It doesn't count if PRIME, PURGE or the latching PURGE *changes* during it,** or up to 0.1 s before and after. Otherwise a short between two button wires would let PRIME clear a lock. A button that simply stays pressed doesn't matter: it blocks nothing.
@@ -694,7 +703,7 @@ If the microcontroller itself stops, its hardware watchdog restarts it; both per
 
 ### 5.3 What is remembered
 - Kept in the **FRAM**, written over the bus without erasing, so no write blocks the checks. **Never in flash:** a page takes 22-40 ms, a third of a dose. New firmware is only loaded with the box open.
-- Kept: the lock and its cause, the totals, the number of doses in the last minute, configuration number, restart counts, "a dose is open", the step and the alert of 5.2, the time left of "run anyway" (5.5), the limits (5.6), the turns of PRIME and PURGE in the last 10 minutes and whether they wait for CLEAR (4.2; the 10 minutes count time with power). Two copies with sequence number and checksum, written in turn after each dose and *before* a permission returns.
+- Kept: the lock and its cause, the totals, the number of doses in the last minute, configuration number, restart counts, "a dose is open", the step and the alert of 5.2, the time left of "run anyway" (5.5), the limits (5.6), the turns of PRIME and PURGE in the last 4 hours and whether they wait for CLEAR (4.2; only time with power counts). Two copies with sequence number and checksum, written in turn after each dose and *before* a permission returns.
 - **Every record is read back from the chip after writing.** If it doesn't match, or isn't written and read within 20 ms: `memory`, try again. This also holds for `boot` at the start.
   - **Why:** if writing hangs and a restart cures it, both copies are valid but old. Without the read-back up to 548 doses came in 60 s, twice the limit, in the reviewer's model [S].
   - **20 ms fits:** the next dose starts at the earliest 60 ms after this one, so at most one dose turns that isn't in the memory, and the margin of 2 below covers it. Writing and reading a record takes well under 1 ms on the bus [C]; the design value for both is 10 ms.
@@ -798,15 +807,15 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 | `cuts` | The supply cut off a dose. Stands as long as `miss` does | Check plugs and packs |
 | `moved` | The shaft moved without a request, less than one dose | Watch it. For 10 minutes |
 | `count` | Fewer turns than booked, or shaft and light disagree | Look at the pump. Until CLEAR |
-| `current` | A phase current or the rail current reads out of its range at the start | Look at the pump soon: phase fuse, motor plug. Until it reads right |
+| `phase` | A phase current or the rail current reads out of its range at the start | Look at the pump soon: phase fuse and its holder, motor plug. Until it reads right |
 | `sensor` | The temperature sensor or a current amplifier reads something that can't be true. **It no longer stops the pump** | Repair it soon |
 | `button` | PRIME or PURGE has stayed pressed and is ignored | Press it out, or repair it |
-| `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
+| `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes, four within an hour or six within 4 hours. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
 | `watch` | At the start, the dose logic didn't notice missing reports | Repair it soon: one of two guards is gone |
 | `battery` | Packs low. **It no longer stops the pump** | Change them |
 | `float` | Bottle low, or the float's wire broken. **It no longer stops the pump** | Fill it |
 | `lost` | The memory was empty, or somebody put the standard limits back at the box | Set the limits again. Until CLEAR |
-| `current`, `clock`, `encoder`, `memory`, `supply`, **with `force` not 0** | **This check failed, and the pump runs anyway** | Repair it before the time is up |
+| `current`, `clock`, `encoder`, `memory`, `supply`, **with `force` not 0** | **This check failed, and the pump runs anyway.** `current` in `warn` never means anything else; the reading at the start is `phase` | Repair it before the time is up |
 | `encoder`, with `force=0` | Two doses in a row are missing; the pump is trying again | A person may let it run anyway |
 - **One rule for staff: any `lock` number other than 0 needs a person before there is juice.** Any `fail` number other than 0: the pump tries again by itself, or a person may let it run anyway. **`short` and `logic` have no `fail` number** and can't be run anyway; while one of them stands, `fail` is 0.
 - **An alert belongs to every `warn` word and to every `why` that lasts for more than about 70 s.**
@@ -855,7 +864,7 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 - **The pump has no clock while the power is off. So only time with power counts.** Against the clock on the wall it errs to the long side: with the pump switched off in between, the 12 hours can last for days. Against running time it errs to the short side, by at most about 1 s per restart [S: `hardware/fast/sim/run_anyway.py`].
 - **So wl-xcon is asked to end it 12 hours after the person's yes,** by its own clock, with `hours=0`. The pump alone can't.
 - If the memory itself has failed, it ends with every restart, and a person must choose again.
-- **It ends early** only with `RUN ... hours=0` or with CLEAR at the box. **It stands for its hours even if the check passes in between** [K]: otherwise a fault that comes and goes would end it at the first good test and stop the pump at the next bad one.
+- **It ends early** only with `RUN ... hours=0` or with CLEAR at the box. While `short` or `logic` stands, only with CLEAR, because `fail` is 0; the pump gives nothing then anyway. **It stands for its hours even if the check passes in between** [K]: otherwise a fault that comes and goes would end it at the first good test and stop the pump at the next bad one.
 
 ### 5.6 Limits, changed from Xcon
 [O: "Yes, from Xcon (Recommended)", 2026-12-24]: a named person enters a value and confirms it.
@@ -937,7 +946,8 @@ What each project relies on is in `docs/fast-interface.md`.
 - **So a healthy pump never opens it, also not in a warm box.** With a start limit above 3.9 A (section 10) it must be chosen again.
 - **Until it opens** the 1 Ω takes up to 88 W and each sense resistor up to 8.8 W, in 1 W parts. **For up to 50 s they are far outside their rating and may fail before the fuse;** then the board needs repair.
 - **Below about 12 V the fuse doesn't cover the fault.** What does: the `short` guard of the microcontroller; if that chip has failed, the FPGA, which stops after 0.5 s without a frame and sets both legs high, so that no current flows (3.2). Only a third fault, legs that stay apart, leaves 34 to 45 W standing. **Nothing covers that but a person or the empty pack.**
-- **A blown one:** that phase is dead, doses miss, `warn=current`. Spares lie at the box; the fuse sits on the board, so the lid must come off. Find the short first.
+- **A blown one:** that phase is dead, doses miss, `warn=phase`. Spares lie at the box; the fuse sits on the board, so the lid must come off. Find the short first.
+- **A poor contact in the holder** weakens the motor when the pack is low: missing doses, `phase`. 0.1 Ω there makes about 0.7 W. It can't raise the current. An opening contact is, for the coil, the same as the pass transistor switching off [by reasoning; to be simulated, plan, task 4].
 
 Everything else is software: the checks of 5.1, the new tries of 5.2, and each chip watching the other (4.3).
 
@@ -974,7 +984,8 @@ Everything else is software: the checks of 5.1, the new tries of 5.2, and each c
 | **The fourth fiber stuck at light** (a false stop) | Unplug it and put the cap on, then CLEAR. The port without a fiber reads "no stop" |
 | The fourth receiver itself stuck at light: `stop` comes back although the fiber is unplugged and the cap is on | **Pull its link inside the box:** the input then reads "no stop". Xcon can't reach this pump then; `rx` stays still. **No button does this,** because the pump can't tell a broken receiver from a stop that is still being sent |
 | PRIME's or PURGE's button stuck | By itself after 30 s: ignored, `warn=button` (4.2) |
-| PRIME and PURGE wait after a third press within 10 minutes (`fill`); rewards go on | CLEAR; if its button is broken, PURGE held at switch-on |
+| PRIME and PURGE wait after a press for too much (`fill`, 4.2); rewards go on | CLEAR; if its button is broken, PURGE held at switch-on |
+| **PRIME's or PURGE's wire flickers all the time:** every change voids a CLEAR (5.2) | Switch off and repair the wire. Until then Xcon can clear a lock |
 | Limits set so low that the pump is useless | Xcon; or CLEAR held at switch-on: standard limits (5.6) |
 | Every dose misses | The pump goes on trying. Look at tube, head and motor |
 | **Reward receiver broken.** Stuck at light: `quiet`. Stuck dark: the pump looks ready, and no dose comes; the sender's count shows it | **Repair, or the slow pump** |
@@ -990,25 +1001,25 @@ Extra juice beyond what was asked [C].
 |---|---|---|
 | FPGA steps by itself | Microcontroller: movement stopped after 3 steps; `extra` from one dose in 10 minutes | about 0.02 mL each time; at most about one dose until the lock |
 | **Same, but below 50 steps in 10 minutes** | `moved`: a warning, and the pump goes on | **up to about 0.4 mL an hour,** for as long as nobody looks |
-| **Same, while the encoder is run anyway** (two faults) | "Run" on with nothing asked, 50 ms: locked, `extra` (5.1) | about 0.07 mL, once |
+| **Same, while the encoder is run anyway** (two faults) | "Run" comes on, or stays on, with nothing asked: locked, `extra` (5.1). Also in short bursts | 0.02 to 0.07 mL, once |
 | **A dose that doesn't end,** encoder run anyway | "Run" on too long: locked, `extra` | about 0.1 mL, once |
-| **Each dose turned too far,** encoder run anyway | Above about a quarter: the same. Below: **not seen** | up to a quarter more than recorded |
+| **Each dose turned too far,** encoder run anyway | Above about a quarter: the same. Below: **not seen,** nor is a motor that turns on for up to 50 ms after a dose | up to a quarter more than recorded; **after single doses up to two thirds** |
 | **Same, and the microcontroller fails too** (two faults) | **Nobody** | **about 65 mL a minute, until switched off or the bottle is empty** (7.2) |
 | Microcontroller hangs, its permissions stay high, **also if its serial hardware goes on sending** | Its own watchdog; the FPGA gets no frame with a new count for 0.5 s | none; the running dose is `unknown` |
 | Same, and the FPGA doesn't notice missing frames | Warned of at the start (`watch`); the watchdog is left | none |
 | **Microcontroller hands over a wrong limit** | The FPGA's fixed bound | up to 330 doses, about 24 mL in a minute; 260 quarter turns a press |
 | FPGA invents requests | Accepted pulses against the raw line: locked, `extra` | at most 1 dose |
 | FPGA clock stops, or its report freezes | Heartbeat, `up`: `logic`, FPGA restarted | none; totals aren't shown as new |
-| Limiter transistor open | Phase current at arming, a warning; too much current in a movement: `current` | none; peaks to 11.7 A; the phase fuse opens |
+| Limiter transistor open | Phase current at arming, `phase`, a warning; too much current in a movement: `current` | none; peaks to 11.7 A; the phase fuse opens |
 | Pass transistor shorted | At arming, and by the leg test after a run (at the latest after 16 doses): `short`, can't be run anyway | none |
 | **Same, and the microcontroller has failed too** (two faults) | The FPGA stops 0.5 s after the last frame and sets both legs high: no current | none. Its series resistor takes 24 W, but only while doses turn |
 | **Same, and the legs stay apart as well,** for example because the FPGA hangs too (three faults) | **The phase fuse** at 14.4 V and more: at most 50 s. At 12 V up to 10 minutes; **below it perhaps never** (7.1) | none. Up to 9.4 A at 16.8 V: 88 W in the 1 Ω, **8.8 W in each sense resistor of 1 W.** At 10.5-12 V 34-45 W and 3.4-4.5 W standing. **The box can get hot enough to be damaged; the sense resistors on the board can burn** |
 | Bridge and pass transistor both shorted | `short`; the phase fuse, at most 5 s at 16.8 V | none; up to 184 W until then |
-| **Phase fuse blown** | Phase current at arming: `warn=current`; doses miss | none; **no juice until it is replaced** |
+| **Phase fuse blown** | Phase current at arming: `warn=phase`; doses miss | none; **no juice until it is replaced** |
 | **Leak from the motor rail, 0.1 A or more** (with 14.4 V about 1.4 W and more) | Timed rail fall at each arming | none |
 | **Coil wire leaking to the box while running** | Not seen: the rail test runs with the coils off. Yearly insulation check | none; noise, heat |
-| Sense resistor or its wiring, one phase | Rail current against the phases, at arming: `warn=current` | none |
-| Broken coil wire | Phase current at arming: `warn=current`; missing doses | doses `unknown`; no juice |
+| Sense resistor or its wiring, one phase | Rail current against the phases, at arming: `warn=phase` | none |
+| Broken coil wire | Phase current at arming: `warn=phase`; missing doses | doses `unknown`; no juice |
 | Supply switch shorted | At the next arming: `current`, after the test that the permission still stops the motor. May be run anyway | none by itself |
 | **Motor permission stuck high** | The same test: `short`, can't be run anyway | none by itself |
 | **Main switch or power button fails closed** | A person: the pump doesn't go off | none by itself. **But the power button can't stop the pump then: take the packs off their plates** |
@@ -1052,7 +1063,7 @@ Extra juice beyond what was asked [C].
 | Sender repeats | Volume limit | up to 20 mL in a minute, then locked |
 | **Sender asks steadily for less than 20 mL a minute** | **Not seen.** The owner wants no longer limit in the pump; the sync box's own stop covers only its own button (section 11, point 10) | without end, until a person stops it |
 | PRIME wire shorted, **also by touching a speaker wire** | 216 quarter turns (240 after the weighing), then stop. Speaker and buttons have separate plugs, 80 mm apart on the board, and separate cables along different walls | about 14-16 mL, once, **if the short stays** |
-| **Same, but the wire makes and breaks** (one fault) | It counts as a new press after each 1 s of release (4.2); after two fills in 10 minutes the next contact makes both buttons wait for CLEAR, `fill` | **about 28 mL, 31 after the weighing,** at up to 60 mL a minute. If it never asks for more than two fills in 10 minutes: up to about 2.8 mL a minute, not caught |
+| **Same, but the wire makes and breaks** (one fault) | It counts as a new press after each 1 s of release (4.2); after two fills in 10 minutes, four in an hour or six in 4 hours the next contact makes both buttons wait for CLEAR, `fill` | **about 28 mL, 31 after the weighing,** at up to 60 mL a minute. Never more than 56 (63) in an hour or 85 (94) in 4 hours. **A patient wire isn't caught: about 21 mL an hour (23.5)** |
 | Same, and the FPGA's count fails (two faults) | The microcontroller's count and its time of "run", 10 quarter turns later | about 15 mL, once; about 16 after the weighing |
 | **Same, and the microcontroller fails too** (three faults) | **Nobody** | without end, until switched off or the bottle is empty; it was 30 mL with the 25 s timer |
 | Wrong tube | Not seen by the pump. Only one type in stock, size checked at every change [O] | bore 3.2 mm instead of 2.4: 1.6 times the record; bore 1.6 mm: about half |
@@ -1162,7 +1173,7 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
 6. After a lock the animal gets nothing until a person holds CLEAR for 2 s [O] and lets go, or uses Xcon (4.3.1). Switching off doesn't help. **Nobody near:** Xcon alerts, and a named person looks at animal and juicer within 30 minutes [O]. **Only four things lock now:** minute limit, extra movement, stuck reward line, deliberate stop.
 7. **Decided last:** after a missing dose, or one cut off by the supply, the pump alerts and tries again by itself, at growing intervals, without end. The dose is `unknown` and never given again. **It counts as given in the animal's daily juice** [O]. **Both answers together: up to about 4 mL an hour can be booked, also toward the daily minimum, that the animal didn't get** (5.2). The alert stands for as long as it goes on. Somebody has to react to it.
 8. After a power cut the pump is ready again in about 5 s [O], and the 20 mL a minute still hold. Only if the minute was nearly used up does it refuse, for at most about 65 s if the request line is quiet for 1 s (5.3).
-9. **If both chips fail, about 65 mL a minute can come until somebody switches off or the bottle is empty** (7.2). Accepted by the owner against the recommendation; with a timer it would have been about 2.5 mL once. A PRIME button stuck *and* the counter broken now gives about 16 mL instead of 30, because the second chip counts too; if that chip has failed as well, it doesn't end by itself. **One fault alone can give juice again and again:** a PRIME wire that makes and breaks, at worst about 60 mL a minute, until two fills, about 30 mL; then PRIME and PURGE wait for CLEAR while rewards go on [O] (4.2).
+9. **If both chips fail, about 65 mL a minute can come until somebody switches off or the bottle is empty** (7.2). Accepted by the owner against the recommendation; with a timer it would have been about 2.5 mL once. A PRIME button stuck *and* the counter broken now gives about 16 mL instead of 30, because the second chip counts too; if that chip has failed as well, it doesn't end by itself. **One fault alone can give juice again and again:** a PRIME wire that makes and breaks, at worst about 60 mL a minute, until two fills, about 30 mL; then PRIME and PURGE wait for CLEAR while rewards go on [O]. **A patient wire isn't caught: about 21 mL an hour (23.5 after the weighing), without end** (4.2).
 10. **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** The owner wants Xcon to add up the total per animal and day and to **warn only**. So the warning, and a person who reacts, are the whole protection against a slow total that is too high; nothing stops by itself. The owner wants no limit on a longer-term total in the pump (2026-12-24). **Example: the sync box.** No breakout board of it has been made yet. All figures here are wl-sync's: simulated, not measured.
     - **In an earlier design, never built,** 206 pairs of failures never stopped: 198 fast ones, with at most 208 doses or 13.6 mL a minute (another kind up to 135 doses, about 9 mL), and 8 slow ones, which appear only with this pump: about 11 doses a minute, up to 44 mL an hour, with nobody pressing. (Two separate sets of runs; that review is closed.) The owner's answers on this point and on `stuck` were given with these figures.
     - **The first board will be made with a stop of its own.** wl-sync reports it as reviewed there and approved by the owner in its session; to be confirmed with the owner before anything is ordered. **A third counter lets out at most 8 pulses per press of the button,** about 0.5 mL. None of about 69,000 pairs of failures runs on. Pressing again and again still gives up to 8 each time. The 8 slow pairs end after 3 doses at most, also without our `stuck`.
@@ -1172,7 +1183,7 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
     - **The staff steps stay, because that stop can't end every fault:** not an output gate that fails on, nor a fault after it. The reward line can then stay on, or pulses can go on. **In this order:** switch the pump off at the front (**if it doesn't go off, take the packs off their plates**); **unplug the reward fiber and put the cap on the pump's open port before switching on again;** don't press that box's reward button, also not while the pump is off or dark; take the box out of use until it is repaired. A person or the task software has to notice it. Unplugging alone also stops it, after at most the 16 doses already accepted. In wl-sync's simulation of the earlier design these steps, in this order, ended every run: 1,672 runs, no dose afterwards.
 11. Each arming may move up to 0.003 mL.
 12. **The speaker and the pump make a sound at each reward.** If the animal can hear either, it may learn from it. **The owner accepts the pump's own sound;** it is noted as part of the setup. The listening test in the booth before the first session stays (3.7).
-13. **Run anyway** [O]: for up to 12 hours the pump may run with a failed reading. **With a failed encoder it can't see a missing turn: if the shaft is blocked, the animal gets nothing, while every dose is booked as `unknown` and fills the daily minimum. It can look met for up to 12 hours.** Accepted by the owner: "Count them, but mark them"; Xcon warns before the confirmation and marks the time as unproven. An extra turn ends after about 0.1 mL and locks; doses up to a quarter too large aren't seen (5.1). The 12 hours count only while it has power, so by the clock on the wall they can last much longer, unless Xcon ends them (5.5). It stands for its hours even if the check passes in between.
+13. **Run anyway** [O]: for up to 12 hours the pump may run with a failed reading. **With a failed encoder it can't see a missing turn: if the shaft is blocked, the animal gets nothing, while every dose is booked as `unknown` and fills the daily minimum. It can look met for up to 12 hours.** Accepted by the owner: "Count them, but mark them"; Xcon warns before the confirmation and marks the time as unproven. An extra turn ends after about 0.1 mL and locks; doses up to a quarter too large aren't seen, nor single doses up to two thirds too large, if the motor turns on after each (5.1). The 12 hours count only while it has power, so by the clock on the wall they can last much longer, unless Xcon ends them (5.5). It stands for its hours even if the check passes in between.
 14. **Limits from Xcon** [O]: a wrong value that somebody confirms can give up to about 24 mL a minute (5.6). At the box the standard limits can be put back, also over a lower limit set for a small animal; without Xcon nothing holds the rewards then (5.6).
 15. **The box can get hot, or a part on the board can burn,** if a pass transistor is shorted, the microcontroller has failed and the legs stay apart: three faults, up to 88 W. A fuse in each phase ends it within 50 s at 14.4 V and more, but perhaps never below about 12 V (7.1). With two faults it is 24 W, and only while doses turn.
 16. **Small movements that nobody asked for,** below one dose in 10 minutes, only warn: up to about 0.4 mL an hour.
@@ -1231,21 +1242,21 @@ I advise none for the first juicer, and number 2 from the second on.
 3. **To be confirmed, before anything is ordered:** the answers that wl-sync reports: the stop on the fourth fiber, the lock after 2 s of it, and the sync box's own stop (at most 8 pulses per press). Its dose dial is not read back.
 4. **To be told:** what is worse than was said with the questions:
    - the 12 hours of "run anyway" count only while the pump has power (5.5);
-   - (told and accepted: no juice behind a blocked shaft with "run anyway", while the daily minimum looks met for 12 hours); with a failed encoder, doses up to a quarter too large aren't seen;
-   - one broken PRIME wire gives up to 60 mL a minute, not 47 as told, until the two fills are used up; and one that never asks for more than two fills in 10 minutes isn't caught, up to about 2.8 mL a minute (4.2);
+   - (told and accepted: no juice behind a blocked shaft with "run anyway", while the daily minimum looks met for 12 hours); with a failed encoder, doses up to a quarter too large aren't seen, and single doses up to two thirds too large, if the motor turns on after each (5.1);
+   - one broken PRIME wire gives up to 60 mL a minute, not 47 as told, until the two fills are used up; and with the slow windows a patient wire can still go on at about 21 mL an hour (23.5 after the weighing) without being caught. "At most 95 mL", as told on 2026-12-25, holds only for the regular wires tried; what always holds is 56 mL (63) in any hour and 85 (94) in any 4 hours (4.2);
    - a stuck PRIME with *both* counters failed doesn't end by itself;
    - three faults can burn the board; the new phase fuses don't cover a pack below about 12 V (7.1);
    - an unknown dose also fills the daily minimum, up to about 4 mL an hour;
    - at the box somebody can put the standard limits back (5.6).
 5. **The air sensor is taken out,** with its plug and its word. My recommendation, because the owner chose "Visual inspection only", and a later weight sensor needs a new board anyway. The float for the bottle stays, as a warning only.
-6. **Answered on 2026-12-24:** CLEAR before a third fill of PRIME or PURGE within 10 minutes (4.2); unknown doses with a failed encoder: "Count them, but mark them".
-7. **Still to decide:** a sender for the fourth fiber at the kiosk (4.3.1); slow windows for PRIME and PURGE (4.2).
+6. **Answered on 2026-12-24:** CLEAR before a third fill of PRIME or PURGE within 10 minutes (4.2); unknown doses with a failed encoder: "Count them, but mark them". **Answered on 2026-12-25:** CLEAR also before a fifth fill within an hour and a seventh within 4 hours, "Yes, add both (Recommended)" (4.2); and in wl-xcon's dialog, as it reports, the kiosk's rules after short rewards (5.2).
+7. **Still to decide:** a sender for the fourth fiber at the kiosk (4.3.1).
 
 **Peers**
 Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-byte buffer. wl-sync logs unknown `why` words and passes them on. wl-xarcade's receiver samples every 0.1 ms and separates 18 and 30 ms with about 0.2 ms of error (its calculation), so 30/18 ms stands.
 
 1. wl-xcon: the limits after the weighing with a + b × N (1.1).
-2. **Agreed on paper on 2026-12-24 by wl-xcon and wl-sync:** `UNLOCK`, `HELLO`, the stop, `lock=` and `rx=` (4.3.1); 500 bytes as the ceiling of the line. wl-xcon also agrees to our two alerts, on a silent line and on a pump not ready for 70 s; they are our proposals, not the owner's words. **Agreed on paper by wl-xcon the same day, as it reports:** `RUN`, `SET`, `CONFIRM`; `warn=`, `fail=`, `force=`, `set=`, `new=`; the end of "run anyway" after 12 hours by its clock; locks and failed checks always complete in one line; `SET` and `CONFIRM` refused while pumping. **Agreed since, as wl-xcon reports:** rewards held while `set=` isn't what it last put in force (5.6); "possibly one dose more" with `logic` and `short` and without `current`; time marked as unproven while the encoder is run anyway. **New since then, to be shown to wl-xcon and wl-sync:** the words `short`, `logic`, `button`, `fill`, `watch`; `fail=0` for `short` and `logic`; `fw` at most 28 characters; `encoder` in `warn` with `force=0`; the smallest limits. wl-sync relies on at least 3.4 s of dark after any stop or power cut; that stays.
+2. **Agreed on paper on 2026-12-24 by wl-xcon and wl-sync:** `UNLOCK`, `HELLO`, the stop, `lock=` and `rx=` (4.3.1); 500 bytes as the ceiling of the line. wl-xcon also agrees to our two alerts, on a silent line and on a pump not ready for 70 s; they are our proposals, not the owner's words. **Agreed on paper by wl-xcon the same day, as it reports:** `RUN`, `SET`, `CONFIRM`; `warn=`, `fail=`, `force=`, `set=`, `new=`; the end of "run anyway" after 12 hours by its clock; locks and failed checks always complete in one line; `SET` and `CONFIRM` refused while pumping. **Agreed since, as wl-xcon reports:** rewards held while `set=` isn't what it last put in force (5.6); "possibly one dose more" with `logic` and `short` and without `current`; time marked as unproven while the encoder is run anyway. **New since then, to be shown to wl-xcon and wl-sync:** the words `short`, `logic`, `button`, `fill`, `watch`, and `phase` instead of `current` for the warning; `RUN` names every failed check the line shows; `fail=0` for `short` and `logic`; `fw` at most 28 characters; `encoder` in `warn` with `force=0`; the smallest limits. wl-sync relies on at least 3.4 s of dark after any stop or power cut; that stays.
 3. wl-sync: reran its faults with these figures, nothing worse in kind. It lengthens its button's pulse to 5.9-13.3 ms (simulated in two separate sets of runs, not measured); our limits are in 4.2.
 
 **Bench, or first board**

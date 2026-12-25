@@ -65,7 +65,7 @@ The pump accepts a dose late, by its safety net, if the shaft stops slightly sho
 - **Largest single reward: 10 mL.** Until the weighing 137 doses (about 8.9 mL), then about 153, never above 165. The sender keeps this limit; the pump stores and shows it (`set=`) but doesn't check it.
 - **After a restart there is no wait any more** (the owner, 2026-12-24: "No, start again at once"). The pump is ready about 5 s after the power returns; the dark of at least 3.4 s stays. **The doses of the last minute count as if given at the restart,** so `limit` may be small: go by it. If a request doesn't fit, the pump refuses and goes dark with `why=history`, and is ready again by itself at most about 65 s after the restart, **if the request line is quiet for 1 s; otherwise it stays dark with `why=quiet`,** without a lock. So stop asking when the light stays dark.
 - The minute limit is not a daily or session limit, and the pump has none (the owner, 2026-12-24: "No, the minute limit is enough"). **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** The task software or a person must notice it. What the owner wants from wl-xcon: 8.5.
-- **A PRIME wire that makes and breaks can start it again and again,** at worst about 60 mL a minute; a press counts only after 1 s of release. **After two fills within 10 minutes (about 28 mL, 31 after the weighing) the next press gets nothing, and PRIME and PURGE wait for CLEAR at the box** (the owner: "Yes, CLEAR after two (Recommended)"). **It is no lock:** `lock=0`, `armed=1`, `warn=fill`, and rewards go on. An `UNLOCK` doesn't end it. Two fills without a third press set nothing.
+- **A PRIME wire that makes and breaks can start it again and again,** at worst about 60 mL a minute; a press counts only after 1 s of release. **After two fills within 10 minutes (about 28 mL, 31 after the weighing) the next press gets nothing, and PRIME and PURGE wait for CLEAR at the box** (the owner: "Yes, CLEAR after two (Recommended)"). **The same after four fills within an hour and six within 4 hours** (the owner, 2026-12-25: "Yes, add both (Recommended)"): never more than 56 mL in any hour and 85 in any 4 hours (63 and 94 after the weighing). A patient wire can still go on at about 21 mL an hour (23.5) without being caught. **It is no lock:** `lock=0`, `armed=1`, `warn=fill`, and rewards go on. An `UNLOCK` doesn't end it. Fills alone set nothing; only a press for more than is left does. The buttons then do nothing at all, so they neither darken the light nor cancel a dose.
 - **PRIME or PURGE, per press:** at most 15.7 mL: 216 quarter turns until the weighing (about 14 mL, 13.0 s), then about 240 (14.4 s); never above 260.
 - **The pump can't see** a broken drive tongue in its head, a wrong tube, a burst tube or an empty bottle. The owner chose "Visual inspection only": nothing is weighed at a tube change, so a record can be wrong until somebody looks. The lab stocks only the right pump tube, and staff check its size at every change.
 
@@ -157,15 +157,15 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `cuts` | The supply cut off a dose. Stands as long as `miss` does | Check plugs and packs |
 | `moved` | The shaft moved without a request, less than one dose | Watch it. For 10 minutes |
 | `count` | Fewer turns than booked, or shaft and light disagree | Look at the pump. Until CLEAR |
-| `current` | A phase current or the rail current reads out of its range at the start | Look at the pump soon: phase fuse, motor plug. Until it reads right |
+| **`phase`** (was `current`) | A phase current or the rail current reads out of its range at the start | Look at the pump soon: phase fuse and its holder, motor plug. Until it reads right |
 | `sensor` | The temperature sensor or a current amplifier reads something that can't be true. **It no longer stops the pump** | Repair it soon |
 | `button` | PRIME or PURGE has stayed pressed and is ignored | Press it out, or repair it |
-| `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
+| `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes, four within an hour or six within 4 hours. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
 | `watch` | At the start, the dose logic didn't notice missing reports | Repair it soon: one of two guards is gone |
 | `battery` | Packs low. **It no longer stops the pump** | Change them |
 | `float` | Bottle low, or the float's wire broken. **It no longer stops the pump** | Fill it |
 | `lost` | The memory was empty, or somebody put the standard limits back at the box | Set the limits again. Until CLEAR |
-| `current`, `clock`, `encoder`, `memory`, `supply`, **with `force` not 0** | **This check failed, and the pump runs anyway** | Repair it before the time is up |
+| `current`, `clock`, `encoder`, `memory`, `supply`, **with `force` not 0** | **This check failed, and the pump runs anyway.** `current` in `warn` never means anything else | Repair it before the time is up |
 | `encoder`, with `force=0` | Two doses in a row are missing; the pump is trying again | A person may let it run anyway |
 - **One rule for staff: any `lock` number other than 0 needs a person before there is juice.** Any `fail` number other than 0: the pump tries again by itself, or a person may let it run anyway. **`short` and `logic` have no `fail` number** and can't be run anyway; while one of them stands, `fail` is 0.
 - **An alert belongs to every `warn` word and to every `why` that lasts for more than about 70 s.**
@@ -398,7 +398,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - **A switch that clears a lock** (the owner: "Or a switch in xcon"). **Agreed on paper, not built.** It is a serial message on a fourth fiber, as you proposed, with three changes (8.6). The full text and the reasons: specification, 4.3.1.
   - **Before it unlocks** ("In person or on camera"; this replaces "Look on camera, confirm" of the same day): a person confirms with their name that they looked at the animal and the juicer, there or on camera. This also works on a rig without a camera, if someone has gone to look. The name and the reason for the lock are recorded. The pump can't check any of this.
   - **Which locks:** all of them ("All from Xcon"), also `limit` and `extra`. No exception is left: every lock has a number.
-- **At the kiosk your program tries again too.** Decided by the owner on 2026-12-25 in your dialog, as you report, for the kiosk only: after any short reward an alert, then 60 s and until the pump is ready, then on by itself; after three short rewards in a row, across all animals, no juice until a named person presses "Pump checked"; an alert only, when 5 of the last 20 rewards couldn't be confirmed. **Not decided for the chair rig.** **So that the two waits don't add up:** let yours begin at the miss, and ask again when it is over *and* `armed=1` *and* the board is ready. Then the time from try to try is the longer of the two. A `Nack` or a refusal while the pump waits is no short reward. The chair rig has only the pump's own tries.
+- **At the kiosk your program tries again too.** Decided by the owner on 2026-12-25 in your dialog, as you report, for the kiosk only: after any short reward an alert, then 60 s and until the pump is ready, then on by itself; after three short rewards in a row, across all animals, no juice until a named person presses "Pump checked" (rewards given by hand count toward the three; one fully confirmed reward sets them back to 0); an alert only, when 5 of the last 20 rewards couldn't be confirmed. **Not decided for the chair rig.** **So that the two waits don't add up:** let yours begin at the miss, and ask again when it is over *and* `armed=1` *and* the board is ready. Then the time from try to try is the longer of the two. A `Nack` or a refusal while the pump waits is no short reward. The chair rig has only the pump's own tries.
 - **Refuse a session if your largest reward is larger than the second number in `set=`,** or if a reward doesn't fit into the first.
 
 ### 8.6 The fourth fiber
@@ -424,7 +424,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 3. **A stop also ends PRIME and PURGE.**
 
 **What you keep to**
-- `why` in the message is copied from the locking words of the status line, in the same order; in `RUN` from the failed checks. **Both always stand complete in one line** (4.3). Checksum as there.
+- `why` in the message is copied from the locking words of the status line, in the same order; in `RUN` it is every one of the words `current`, `clock`, `encoder`, `memory`, `supply` that the line shows, those in `why` first, then those in `warn`; checks that are run anyway already are named again. **Both always stand complete in one line** (4.3). Checksum as there.
 - **One message per confirmation, never repeated by the program,** none after a restart. The program never unlocks by itself.
 - At least 20 ms of dark before the message; all of it within 500 ms.
 - **The result is only in the status line.** `lock=0` within 100 ms: accepted; `armed=1` follows after about 5 s. No change within 2 s: refused or lost. Then a person looks and confirms again.
@@ -432,14 +432,14 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - With no status line there is no number, so no unlock. A stop still works.
 
 **Run anyway** (the owner: "Yes, up to 12 hours (Recommended)")
-- Only a named person, once per failure. Copy `fail` and the words of the failed checks from the line.
+- Only a named person, once per failure. Copy `fail` and the words from the line, as above.
 - **It passes over readings only:** `current`, `clock`, `encoder`, `memory`, `supply`. `short` and `logic` are guards against a motor that can't be stopped or doses that can't be counted: `fail=0`, no run anyway.
 - **It stands for its hours, also when the check passes in between.**
 - `force=` shows the minutes left. **It survives a restart of the pump, and the time never starts afresh.** If the memory is what failed, it ends at every restart.
-- **The pump counts only the time it has power.** If it is switched off in between, the 12 hours last longer on the wall clock. **So please end it yourself 12 hours after the person's yes,** with `hours=0`. A program may do that alone: it only makes things stricter.
+- **The pump counts only the time it has power.** If it is switched off in between, the 12 hours last longer on the wall clock. **So please end it yourself 12 hours after the person's yes,** with `hours=0`. A program may do that alone: it only makes things stricter. **While `short` or `logic` stands, `fail` is 0 and this can't work;** the pump gives nothing then. Send it once `fail` is no longer 0, or somebody holds CLEAR at the box.
 - At its end, and at its beginning, `fail` gets a new number. So an old message neither starts nor lengthens it, and to go on a person must say yes again.
 - **`force=...b`: somebody chose it at the box.** The pump can't know who. Please ask for the name.
-- With `encoder` run anyway, every dose is `unknown`: the light only says that the steps were made. **With a blocked shaft the animal gets nothing, and because unknown doses count as given, the daily minimum can look met for 12 hours.** **The owner: "Count them, but mark them".** They count as given, also toward the minimum. So before the person confirms, warn that the minimum can look met without any juice; mark the time as unproven in the record; show `given` and `unknown` apart, and keep the alert standing. An extra turn locks after about 0.1 mL.
+- With `encoder` run anyway, every dose is `unknown`: the light only says that the steps were made. **With a blocked shaft the animal gets nothing, and because unknown doses count as given, the daily minimum can look met for 12 hours.** **The owner: "Count them, but mark them".** They count as given, also toward the minimum. So before the person confirms, warn that the minimum can look met without any juice; mark the time as unproven in the record; show `given` and `unknown` apart, and keep the alert standing. An extra turn locks after about 0.1 mL. Not seen: doses up to a quarter too large, and single doses up to two thirds too large, if the motor turns on for up to 50 ms after each (a second fault).
 - It never lets pass the minute limit or a lock.
 
 **New limits** (the owner: "Yes, from Xcon (Recommended)")
@@ -500,7 +500,7 @@ These four are real differences in what each project counts or records. The revi
 **Open**
 - **Light times, pacing and calibration of `q200` and `q250s50`.** Until they are agreed, both stay unused.
 - The limits after the weighing (wl-xcon).
-- The fourth fiber (8.6): `UNLOCK`, the stop and `HELLO` agreed on paper, planned as fitted. `RUN`, `SET`, `CONFIRM` and the new fields: agreed on paper by wl-xcon, and so are the words that mean "possibly one dose more" (6). **Still to be shown to both peers:** the words `short`, `logic`, `button`, `fill`, `watch` themselves, and what else is new at the top of section 11. **The owner still decides about a sender at the kiosk.** The owner's yes to the stop is still to be confirmed. The times 50 ms and 2 s are to be checked against wl-xcon's arrival tests.
+- The fourth fiber (8.6): `UNLOCK`, the stop and `HELLO` agreed on paper, planned as fitted. `RUN`, `SET`, `CONFIRM` and the new fields: agreed on paper by wl-xcon, and so are the words that mean "possibly one dose more" (6). **Still to be shown to both peers:** the words `short`, `logic`, `button`, `fill`, `watch`, `phase` themselves, and what else is new at the top of section 11. **The owner still decides about a sender at the kiosk.** The owner's yes to the stop is still to be confirmed. The times 50 ms and 2 s are to be checked against wl-xcon's arrival tests.
 - The sync box's own stop, at most 8 pulses per press: reviewed at wl-sync and approved by the owner there, as wl-sync reports; still to be confirmed with the owner; not built. The staff steps of 8.3 stay in any case. Its dose dial is not read back; software compares each press with the number staff enter.
 - A maximum delay and a running count for the sync box's staff doses at the chair rig (between wl-xcon and wl-sync).
 - The early end of a lost result (Stop, then Hello) hasn't been simulated; only the 90 s wait has.
@@ -512,6 +512,9 @@ These four are real differences in what each project counts or records. The revi
 |---|---|
 | **2026-12-25:** the sync box's own stop, at most 8 pulses per press; its dial is not read back; the 206 pairs belong to an earlier design, never built (8.3) | all |
 | **2026-12-25:** rewards held while `set=` isn't what wl-xcon last put in force, agreed; the kiosk's rules after short rewards (8.5, 8.6) | wl-xcon |
+| **2026-12-25:** the warning for a phase or rail current at the start is `phase`, no longer `current`. `current` in `warn` only means "run anyway" (4.3) | wl-xcon, wl-sync |
+| **2026-12-25:** `RUN` names every failed check that the line shows, in `why` and in `warn` (8.6) | wl-xcon |
+| **2026-12-25:** `fill` also after four fills within an hour and six within 4 hours, the owner's answer; a press then no longer darkens the light (3, 4.3) | wl-xcon, wl-sync |
 | **2026-12-25:** `fill` comes only when a third press really comes within the 10 minutes, not as soon as two fills are used up (3, 4.3) | wl-xcon, wl-sync |
 | **Correction in section 6:** `Nack(REPEATED)` doesn't mean "no pulse was sent", and also not "the doses are being given". Found by wl-xarcade's review and ours | wl-xcon, wl-xarcade |
 | **After the third review:** `current` and `clock` split; new `short` and `logic`, which can't be run anyway (`fail=0`); new warnings `button`, `fill` and `watch`; `sensor` only warns; `encoder` also after two missing doses in a row (4.3, 5, 8.6) | all |

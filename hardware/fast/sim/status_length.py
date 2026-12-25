@@ -14,7 +14,7 @@ LOCKS = "limit extra stop stuck".split()
 NEVER = "short logic".split()                             # can't be run anyway: `fail` is 0
 FAILS = "current clock encoder memory supply".split()     # a person can let it run anyway
 OTHER = "retry gate hot history quiet".split()            # `wait` stands only alone
-WARN = "miss cuts moved count current encoder sensor battery float lost button fill watch".split()
+WARN = "miss cuts moved count phase encoder sensor battery float lost button fill watch".split()
 FW, RX = 28, "9999,9999"                                  # longest `fw`: both builds together
 
 
@@ -28,6 +28,11 @@ def line(why, warn, forced=(), pending=False, fw=FW):
              lock=FULL if any(w in LOCKS for w in why) else 0, fail=FULL if failed else 0,
              force="720x" if forced else 0, rx=RX)
     return "XREWARD " + " ".join(f"{k}={v}" for k, v in f.items()) + " *HH\r\n"
+
+
+def shared(warn):
+    """Warnings that would read like a check that is run anyway. `encoder` means the same in both."""
+    return [w for w in warn if w in FAILS and w != "encoder"]
 
 
 def subsets(words):
@@ -74,13 +79,14 @@ def main():
     print(f"locks, failed checks and one warning, complete: at most {must} bytes; while a new setting waits {pend}")
     print(f"filled up with further words: at most {most}; ceiling {CEILING}; {most * 10 / 115.2:.0f} ms")
     ok = must <= CEILING and most <= CEILING
-    everything = len(line(LOCKS + NEVER + FAILS + OTHER, [w for w in WARN if w not in FAILS]))
+    everything = len(line(LOCKS + NEVER + FAILS + OTHER, [w for w in WARN if w != "encoder"]))
     old = max(len(line(why, [max((w for w in WARN if w not in why and w not in forced), key=len)], forced, p, 32))
               for why, forced, p in states())
     six = (LOCKS + NEVER + FAILS)[:6]
     faults = {
         f"every word at once: {everything}": everything > CEILING,
         f"`fw` of 32 characters: {old}": old > CEILING,
+        "`current` as a warning too, as before: two meanings": shared(WARN) == [] and shared(WARN + ["current"]) != [],
         "the old rule of six words cuts off a failed check": not set(FAILS) <= set(six),
     }
     for name, found in faults.items():

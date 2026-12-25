@@ -45,8 +45,9 @@ def prime_total(contact, limit=True, latch=True):
     return total, t, most
 
 
-def windows(contact, slow=(), turns=TURNS, clears=(), rule="press"):
-    """The owner's rule and, NOT IN THE DESIGN, slow windows: `slow` = ((fills, s), ...).
+def windows(contact, slow=(), turns=TURNS, clears=(), rule="press", log=None):
+    """The owner's rule: two fills in 10 minutes, and the slow windows `slow` = ((fills, s), ...).
+    In the design (the owner, 2026-12-25): 4 in 1 h and 6 in 4 h.
     contact: (start, closed), in seconds with power. CLEAR at the times `clears` empties
     every count [assumed]. PRIME begins to wait
       rule "press":  when a press asks for more than is left (the design);
@@ -73,6 +74,8 @@ def windows(contact, slow=(), turns=TURNS, clears=(), rule="press"):
         if q:
             given.append((at, q))
             live.append((at, q))
+            if log is not None:
+                log.append((at, q))
         if not waits and {"press": short, "used": q >= left - 1e-6, "whole": short and q < 1e-6}[rule]:
             waits, first = True, at if first is None else first
     hour = max((sum(q for a, q in given if at <= a < at + 3600) for at, _ in given), default=0)
@@ -110,6 +113,9 @@ SESSIONS = {
     "three animals, 30 min each, fill and purge each time": [0, 28, 30, 58, 60, 88],
     "rinse after the session: purge, fill, purge, fill, purge": [0, 2, 4, 6, 8],
     "one hour: fill, topped up after 15 and 30 min, purge": [0, 15, 30, 45],
+    "four animals, 30 min each, fill and purge each time": [0, 28, 30, 58, 60, 88, 90, 118],
+    "four animals, an hour each, fill and purge each time": [0, 58, 60, 118, 120, 178, 180, 238],
+    "2.4 mm line, every fill and purge takes two presses; one tube change": [0, 1, 90, 91, 93, 94, 180, 181],
     "not normal: five whole fills, 12 min apart": [0, 12, 24, 36, 48],
 }
 
@@ -133,7 +139,7 @@ FORMS = {"10 minutes alone": (), "and 4 fills in 1 h": (HOUR4,), "and 6 fills in
 
 
 def slow_window(check):
-    print("the owner's rule, and slow windows with it (these are NOT in the design)")
+    print("the owner's rule with and without the slow windows; the design has both")
     wire = [(300.9 * k, 12.9) for k in range(400)]
     out = {}
     for name, slow in FORMS.items():
@@ -166,6 +172,25 @@ def slow_window(check):
         for s in range(60) for m in (5, 60, 300, 900)))
     check("a tube change doesn't block the final purge", alone[4][1] == alone[4][3] == 0)
     check("it did before", session(SESSIONS["45 min with a tube change"], (), "used") == 1)
+    both_ = FORMS["and both"]
+    for turns in (TURNS, 240):
+        most = {600: 0, 3600: 0, 14400: 0}
+        for s in range(1000):
+            for m in (30, 400, 1500):
+                given = []
+                windows(list(random_wire(random.Random(s), m)), both_, turns, log=given)
+                for width in most:
+                    most[width] = max(most[width], ML * max(
+                        (sum(q for a, q in given if at <= a < at + width) for at, _ in given), default=0))
+        print("    3,000 random wires, " + ", ".join(f"{v:.1f} mL in any {w // 60} min" for w, v in most.items()))
+        check("both: never more than 2, 4 and 6 fills", all(
+            most[w] <= n * turns * ML + 0.01 for w, n in ((600, 2), (3600, 4), (14400, 6))))
+    patient = [(14400.0 * d + 601.0 * k + (1800 if k > 3 else 0), 12.96) for d in range(6) for k in range(6)]
+    ml, hour, first, _ = windows(patient + [(patient[-1][0] + 60.0 * k, 12.96) for k in (1, 2)], both_)
+    print(f"    a patient wire, six fills every 4 hours for a day: {windows(patient, both_)[0]:.0f} mL, "
+          f"{'not caught' if windows(patient, both_)[2] is None else 'caught'}; caught only when it asks for more, {ml:.0f} mL")
+    check("a patient wire isn't caught", windows(patient, both_)[2] is None and ml > 500 and first is not None)
+    check("four animals need one CLEAR more, three don't", [both[4][n] - alone[4][n] for n in (5, 8, 9)] == [0, 1, 1])
     row = [(200.0 * k, 12.0) for k in range(400)]
     check("12 s every 200 s: caught when a press that is cut short counts as refused", windows(row)[2] is not None)
     check("without that it is never caught, found", windows(row, rule="whole")[2] is None)
