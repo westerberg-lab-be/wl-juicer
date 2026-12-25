@@ -13,13 +13,28 @@ Task 10 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-
 **Order by the lab's standard:** 5 boards, 1 of them assembled, at PCBWay. So `per_board` is also the quantity for the first order; the assembler's extra pieces for small parts are not in it.
 
 ## Cost, one juicer, without VAT
+**About €1,470, ±€150; comparable with the earlier €1,350: about €1,390.** No firm price: nothing was quoted.
+
+| | | How sure |
+|---|---|---|
+| Parts on the board | about €340 | Read at DigiKey and Farnell, 2026-12-25; the two 0.1 % resistors of that day's change are missing, well under €1 |
+| Off the board, as far as DigiKey and Farnell have it | about €514 | The same, with whole strips of 100 crimp contacts; the box is in it |
+| Pump head and tube | about €343 | **From the documents,** a distributor's price of 2026-12-24, not read again; 5 m of tube |
+| Shaft adapter, block, heat bracket, pack carrier, gasket | about €165 | **From the documents, estimated** |
+| Bare boards (5), wire, screws, insulating sheets, unions | about €110 | **Estimated here** |
+| **Total** | **about €1,470, ±€150** | Nearly all of the ±€150 comes from the estimated lines |
+| Of that for the fourth fiber's port, which the €1,350 leaves out | about €80 | |
+| **Comparable with the €1,350 (±€150) of the specification (13)** | **about €1,390** | €40 more, inside both uncertainties |
+
+**In neither total:**
+
 | | |
 |---|---|
-| Parts on the board | about €340 |
-| Off the board, as far as DigiKey and Farnell have it | about €514, with whole strips of 100 crimp contacts |
-| **Not in it** | Boards and assembly; pump head and tube; every part made to drawing; feedthroughs' and fuse holders' mounting, screws, wire; fiber cables; packs, plates, charger |
+| Two packs, two plates, one charger | about €595, **from the documents,** dealers' prices, not read again |
+| Four fiber cables | about €70, estimated |
+| **Assembly of one board at PCBWay** | **Not known.** 410 parts, 73 of them through hole or by hand; needs a quote, and the owner's word first |
 
-This is no firm price and can't be compared with the €1,350 of the specification (13) line by line. Single prices stay out of this public document.
+With packs, plates, charger and cables about **€2,140, plus the assembly.** Single prices stay out of this public document.
 
 ## Mounting
 - **By hand, after the heat bracket is screwed on:** 2 pass transistors, 4 low-side bridge transistors.
@@ -31,10 +46,11 @@ This is no firm price and can't be compared with the €1,350 of the specificati
 |---|---|---|
 | **Motor NEMA23-22-02PD-AMT112S** | **DigiKey 5,** Farnell 0 (from 10 pieces) | **None.** The longer 31-01PD (11 in stock) has 1.1 Ω, 3.82 mH and 2.8 A instead of 0.5 Ω, 1.2 mH and 4.2 A: another drive design. **One juicer needs 1; a spare would have to be bought with it** |
 | Buffer capacitor | 157,428 | No longer low: Rubycon ZLH instead of Panasonic (35) |
+| Pump head and tube | not at DigiKey or Farnell; stock not read | None looked for: another head has other dimensions and another dose |
 | Box Hammond 1550N | DigiKey 30, Farnell 52 (1823043) | Two sellers of the same box. The black 1550NBK (26 and 10) is painted, so the lid and wall wouldn't make contact without scraping |
 | Volume knob P16NP103MLB15 | 84 | **P16NP103MAB15, 2,035:** same sheet and size, linear instead of logarithmic. Quiet settings then lie closer together |
 | Microcontroller STM32G081RBT6 | **DigiKey 0, Farnell 8,112** (2980913) | The G071 has the same case but no random-number generator, which `conf` needs (specification, 5) |
-| Metal fiber cap DSTCP-RSTADPTN | 5; one juicer needs 2 | DSTCP-RSTADPTS, stainless steel, dearer |
+| **Metal fiber cap DSTCP-RSTADPTN** | **5;** one juicer needs 2 | DSTCP-RSTADPTS, stainless steel, dearer |
 | 10 µF 50 V CL32B106KBJNNNE | 50; one board needs 7 | The same part at Farnell, 47,269 (4539182) |
 | Pass transistor IXTH75N10L2 | 113 | The same part at Farnell, 40 (4757900) |
 
@@ -59,7 +75,8 @@ All other lines have enough for five juicers.
 | Filling | 48 % of 24,030 mm², 1,216 pads, 5.1 per cm² |
 | Hottest parts to the sense resistors | 3.0 mm |
 | Copper of each sense resistor, one outer layer | 10.4 to 11.0 cm² |
-| Free copper on top round each 5 V regulator | 16.5 and 17.5 cm² (10 wanted); 74 mm apart |
+| The two pull-ups at the request line, and at PRIME | 39 and 67 mm apart (10 wanted), checked; `plantpair` puts one pair side by side |
+| Free copper on top round each 5 V regulator | 16.3 and 17.5 cm² (10 wanted); 74 mm apart |
 | Speaker's plug to the buttons' plugs | at least 80 mm, checked |
 | Power button's plug to the other buttons' and the float's | at least 40 mm, checked |
 

@@ -34,6 +34,16 @@ def plug(net):
     import re
     d=tempfile.mkdtemp(prefix='wlx_');subprocess.run(['kicad-cli','sch','export','netlist','-o',d+'/n',os.path.join(os.path.dirname(os.path.abspath(__file__)),'../kicad/fast.kicad_sch')],check=True,capture_output=True)
     t=open(d+'/n').read();t=t[t.index('(name "%s")'%net):];return re.search(r'\(ref "(J\d+)"\)',t[:t.index('(net',5)] if '(net' in t[5:] else t)[1]
+def pairs(nets=('REQ','BTN_PRIME')):
+    """The two 2 kohm pull-ups of each line that must never float (ports.md), from KiCad's netlist: [(R701,R702),...]."""
+    import re
+    d=tempfile.mkdtemp(prefix='wlx_');subprocess.run(['kicad-cli','sch','export','netlist','-o',d+'/n',os.path.join(os.path.dirname(os.path.abspath(__file__)),'../kicad/fast.kicad_sch')],check=True,capture_output=True)
+    t=open(d+'/n').read();val=dict(re.findall(r'\(comp\s*\(ref "(R\d+)"\)\s*\(value "([^"]*)"',t));out=[]
+    for net in nets:
+        s=re.split(r'\(net\s',t[re.search(r'\(name "/?%s"\)'%net,t).start():])[0];r=sorted(x for x in re.findall(r'\(ref "(R\d+)"\)',s) if val.get(x)=='2k')
+        if len(r)!=2:raise SystemExit(f'{net}: {r}, wanted two pull-ups of 2 kohm')
+        out.append(tuple(r))
+    return out
 def load(n):
     l,f=n.split('/');b=pcbnew.FootprintLoad(WL if l=='WL' else {'WF':WF,'wl-juicer':WL}.get(l,FP+l+'.pretty'),f)
     if b is None:raise SystemExit('missing '+n)
@@ -51,12 +61,17 @@ def drc(path):
     for v in json.load(open(j))['violations']:found.setdefault(v['type'],[]).append(' / '.join(i['description'] for i in v['items'])[:110])
     print("KiCad's own check:",{k:len(v) for k,v in found.items()} or 'no message')
     return [('KiCad',k,len(v),v[:2]) for k,v in found.items() if not k.startswith(('silk','lib_','text_'))]
+APART=10.   # mm between the two pull-ups of a pair, centre to centre: one bad spot on the board or in soldering must not take both
 def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
     bd=pcbnew.BOARD();n=0;pl=[];miss=[];A={}
     P=[(0,0),(175,0),(175,138),(75.5,138),(75.5,130),(60.5,130),(60.5,138),(0,138)]
     for i in range(8):
         s=pcbnew.PCB_SHAPE(bd);s.SetShape(pcbnew.SHAPE_T_SEGMENT);s.SetStart(V(F(P[i][0]),F(P[i][1])));s.SetEnd(V(F(P[(i+1)%8][0]),F(P[(i+1)%8][1])));s.SetLayer(pcbnew.Edge_Cuts);bd.Add(s)
-    POWER=plug('PWR_BTN');G,fix=real(POWER)
+    POWER=plug('PWR_BTN');G,fix=real(POWER);PAIR=pairs()
+    if 'plantpair' not in sys.argv:   # the second one of each pair goes last, away from the first
+        second={b for _,b in PAIR};late=[i for items,_ in G.values() for i in items if i[4] in second]
+        for g in G:G[g]=([i for i in G[g][0] if i[4] not in second],G[g][1])
+        G['second pull-ups']=(late,[(74,96.3,107.4,108),(108,80,140,107)])
     def put(fpn,x,y,rot,h,g,note='',ref=''):   # x,y = centre of the courtyard
         nonlocal n
         fp=load(fpn);n+=1;fp.SetReference(ref or f'X{n}');fp.SetValue((note or fpn.split('/')[1])[:30]);bd.Add(fp);fp.SetPosition(V(0,0));fp.SetOrientationDegrees(rot);c=court(fp)
@@ -138,6 +153,11 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
             if q[k]<=25 and not any(c[0]<p[0]<c[2] and c[1]<p[1]<c[3] for _,c in thru):own[k]+=.01
     print('copper on one outer layer for each sense resistor, cm2:',[round(v,1) for v in own])
     if min(own)<7:bad.append(('copper for the sense resistors',own))
+    at={f.GetReference():f.GetPosition() for f in bd.GetFootprints()}
+    for a,b in PAIR:
+        if a in at and b in at:
+            d=math.hypot(at[a].x-at[b].x,at[a].y-at[b].y)/1e6;print(f'pull-ups {a} and {b} apart, mm: {d:.1f}')
+            if d<APART:bad.append(('pull-ups of a pair side by side',a,b,round(d,1)))
     want=sum(len(r['refs'].split()) for r in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../kicad/bom.csv'))))+6
     if len(pl)!=want or len({f.GetReference() for f in bd.GetFootprints()})!=want:bad.append(('parts',len(pl),'the netlist has',want))
     if 'plant' in sys.argv:   # one resistor pushed onto its neighbour: KiCad must see it
@@ -152,7 +172,7 @@ def main(gap=.5,row=1.0,out='trial.kicad_pcb'):
     path=os.path.join(tempfile.mkdtemp(prefix='wlx_'),out);bd.Save(path);bad+=drc(path);pads=sum(p[5] for p in pl);cy=sum((c[2]-c[0]+.5)*(min(c[3],138)-max(c[1],0)+.5) for _,_,c,_,_,_ in pl)
     print(f"footprints {len(pl)}, pads {pads}, courtyards with 0.25 mm: {cy:.0f} mm2 = {cy/24030:.0%} of 24030; pads per cm2 {pads/240.3:.1f}")
     print("not placed:",miss);print("clashes:",len(bad),bad[:8]);print({g:round(a) for g,a in A.items()})
-    if 'plant' in sys.argv:return
+    if any(a.startswith('plant') for a in sys.argv[1:]):return
     json.dump([(g,c,h,m,f) for g,f,c,h,m,_ in pl],open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'trial.json'),'w'))
 if __name__=='__main__':
     HF='WF/Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm';
