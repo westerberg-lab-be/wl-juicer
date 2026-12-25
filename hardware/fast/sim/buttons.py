@@ -23,7 +23,8 @@ def prime(contact, end, released=1.0):
 
 
 def prime_total(contact, limit=True, latch=True):
-    """The owner's rule: two fills within 10 minutes, then CLEAR first. Returns the mL in all,
+    """The owner's rule: two fills within 10 minutes, then CLEAR first. Only a third press that
+    really comes and asks for more than is left makes PRIME wait. Returns the mL in all,
     the time, and the most mL in any 10 minutes (by the start of each press)."""
     t, seen_open, waits, last = 0.0, 1.0, False, []
     total = most = 0.0
@@ -33,60 +34,70 @@ def prime_total(contact, limit=True, latch=True):
         if waits and not latch and left > 0:
             waits = False
         if seen_open >= 1.0 and not waits:
-            n = min(closed / TURN, TURNS, left if limit else TURNS)
+            want = min(closed / TURN, TURNS)
+            n = min(want, left) if limit else want
             total += n * ML
             last.append((t, n))
             most = max(most, sum(n for _, n in last) * ML)
-            waits = limit and n >= left - 1e-6
+            waits = limit and n < want - 1e-6
         seen_open = opened
         t += closed + opened
     return total, t, most
 
 
-def two_windows(contact, slow=None, turns=TURNS, clears=()):
-    """The owner's rule and, NOT IN THE DESIGN, a second, slow window: `slow` = (fills, s).
-    contact: (start, closed). CLEAR at the times `clears` empties both counts [assumed].
+def windows(contact, slow=(), turns=TURNS, clears=(), rule="press"):
+    """The owner's rule and, NOT IN THE DESIGN, slow windows: `slow` = ((fills, s), ...).
+    contact: (start, closed), in seconds with power. CLEAR at the times `clears` empties
+    every count [assumed]. PRIME begins to wait
+      rule "press":  when a press asks for more than is left (the design);
+      rule "used":   as soon as two fills are used up (until 2026-12-25);
+      rule "whole":  only when a press gets nothing at all.
     Returns the mL in all, the most mL in any hour, when PRIME begins to wait, and the
     presses that gave less than they asked for."""
-    rules = [(2, 600)] + ([slow] if slow else [])
-    clears, given, waits, first, cut = sorted(clears), [], False, None, 0
+    rules = [(2, 600), *slow]
+    keep = max(s for _, s in rules)
+    clears, given, live, waits, first, cut = sorted(clears), [], [], False, None, 0
     since, end = -1e9, -1e9
     for at, closed in contact:
         while clears and clears[0] <= at:
             since, waits = clears.pop(0), False
-        if at - end < 1.0:
-            end = at + closed
+        fresh, end = at - end >= 1.0, at + closed
+        if not fresh:
             continue
-        end = at + closed
-        lefts = [n * turns - sum(q for a, q in given if a > max(at - s, since)) for n, s in rules]
+        live = [(a, q) for a, q in live if a > max(at - keep, since)]
+        left = min(n * turns - sum(q for a, q in live if a > at - s) for n, s in rules)
         want = min(closed / TURN, turns)
-        q = 0 if waits else min(want, *lefts)
-        cut += q < want - 1e-6
+        q = 0 if waits else min(want, left)
+        short = q < want - 1e-6
+        cut += short
         if q:
             given.append((at, q))
-        if not waits and q >= min(lefts) - 1e-6:
+            live.append((at, q))
+        if not waits and {"press": short, "used": q >= left - 1e-6, "whole": short and q < 1e-6}[rule]:
             waits, first = True, at if first is None else first
     hour = max((sum(q for a, q in given if at <= a < at + 3600) for at, _ in given), default=0)
     return sum(q for _, q in given) * ML, hour * ML, first, cut
 
 
-def worst_wire(slow, turns=TURNS, hours=48):
-    """The most mL an hour that a regular wire can go on giving without ever being caught:
-    contacts of any length, in groups, one group each period."""
-    best = 0, None
+def worst_wire(slow, turns=TURNS, hours=24, rule="press"):
+    """Regular wires: contacts of any length, in groups, one group each period. Returns the
+    most mL an hour from one that is never caught, and the most mL in all from one that is."""
+    on = caught = 0
     full = turns * TURN
-    for closed in (full / 4, full / 2 - 0.06, full / 2, full - 0.06, full):
-        for group in (1, 2, 3, 4, 7, 8):
-            for gap in (1.0, 120.0, 301.0, 601.0):
-                for period in (301, 601, 901, 1201, 1801, 3601, 7201, 14401):
+    for closed in (full / 4, full / 2, full - 0.06, full):
+        for group in (1, 2, 3, 4, 6):
+            for gap in (1.0, 301.0, 601.0):
+                for period in (200, 301, 601, 901, 1201, 2401, 3601, 7201, 14401):
                     if group * (closed + gap) > period:
                         continue
                     c = [(k * period + g * (closed + gap), closed)
                          for k in range(int(hours * 3600 / period)) for g in range(group)]
-                    ml, _, first, _ = two_windows(c, slow, turns)
-                    if first is None and ml / hours > best[0]:
-                        best = ml / hours, (round(closed, 1), group, gap, period)
-    return best
+                    ml, _, first, _ = windows(c, slow, turns, rule=rule)
+                    if first is None:
+                        on = max(on, ml / hours)
+                    else:
+                        caught = max(caught, ml)
+    return on, caught
 
 
 # What staff do with PRIME and PURGE: minutes. Every press a whole fill, the most it can be.
@@ -103,42 +114,61 @@ SESSIONS = {
 }
 
 
-def session(minutes, slow):
-    """How often CLEAR is needed. Staff clear as soon as a press gives nothing or too little."""
+def session(minutes, slow, rule="press", days=1, off=False):
+    """How often CLEAR is needed. Staff clear as soon as a press gives nothing or too little.
+    off: the pump is switched off 1 minute after the last press of the day and on again 1 minute
+    before the first of the next. It can't know the time in between, so that counts as none."""
+    day = minutes[-1] + 2 if off else 1440
+    presses = [(60.0 * (m + d * day), TURNS * TURN) for d in range(days) for m in minutes]
     clears = []
-    while True:
-        presses = [(60.0 * m, TURNS * TURN) for m in minutes]
-        for n in range(1, len(presses) + 1):
-            if two_windows(presses[:n], slow, clears=clears)[3]:
-                clears.append(presses[n - 1][0] - 5)
-                break
-        else:
-            return len(clears)
+    for n in range(1, len(presses) + 1):
+        if windows(presses[:n], slow, clears=clears, rule=rule)[3]:
+            clears.append(presses[n - 1][0] - 1)
+    return len(clears)
+
+
+HOUR4, LONG6 = (4, 3600), (6, 14400)
+FORMS = {"10 minutes alone": (), "and 4 fills in 1 h": (HOUR4,), "and 6 fills in 4 h": (LONG6,),
+         "and both": (HOUR4, LONG6)}
 
 
 def slow_window(check):
-    print("a second, slow window (NOT in the design, a question for the owner)")
+    print("the owner's rule, and slow windows with it (these are NOT in the design)")
+    wire = [(300.9 * k, 12.9) for k in range(400)]
     out = {}
-    for slow in (None, (3, 3600), (4, 3600), (6, 3600), (6, 14400)):
-        (a, how), (b, _) = worst_wire(slow), worst_wire(slow, 240)
-        name = f"{slow[0]} fills in {slow[1] // 3600} h" if slow else "as designed, 2 in 10 min only"
+    for name, slow in FORMS.items():
+        (on, caught), (on2, caught2) = worst_wire(slow), worst_wire(slow, 240)
+        ml, _, first, _ = windows(wire, slow)
         need = [session(m, slow) for m in SESSIONS.values()]
-        out[slow] = a, need
-        print(f"  {name}: at most {a:.0f} mL an hour go on ({b:.0f} after the weighing), {a / 60:.2f} a minute; "
-              f"CLEARs per session {need}; worst wire {how}")
+        week = [session(m, slow, days=5, off=True) for m in SESSIONS.values()]
+        out[name] = on, on2, caught, caught2, need, week, ml, first
+        ends = f"ends after {ml:.0f} mL, {first / 60:.0f} min" if first is not None else "goes on"
+        print(f"  {name}: a caught wire gives at most {caught:.0f} mL ({caught2:.0f} after the weighing); one that isn't "
+              f"caught {on:.0f} mL an hour ({on2:.0f}); 12.9 s every 5 min {ends}")
+        print(f"    CLEARs in each session {need}; in five days, pump off in between {week}")
     for n, name in enumerate(SESSIONS):
         print(f"    session {n + 1}: {name}")
-    ml, _, first, _ = two_windows([(300.9 * k, 12.9) for k in range(500)], (4, 3600))
-    print(f"  the wire that isn't caught today, with 4 fills in an hour: {ml:.0f} mL, then PRIME waits, after {first / 60:.0f} min")
-    old, new = out[None], out[(4, 3600)]
-    check("today about 170 mL an hour", 165 < old[0] < 171)
-    check("with four fills in an hour never more than four fills in any hour", all(
-        two_windows(c, (4, 3600))[1] <= 4 * TURNS * ML + 0.01 for c in (
-            list(random_wire(random.Random(s), m)) for s in range(60) for m in (60, 300, 900))))
-    check("and about 56 mL an hour can still go on", 55 < new[0] < 57)
-    check("with four in an hour no normal session needs one CLEAR more", new[1][:-1] == old[1][:-1])
-    check("five whole fills 12 minutes apart do need one", new[1][-1] == old[1][-1] + 1)
-    check("with three in an hour a session topped up twice needs one", out[(3, 3600)][1][7] == old[1][7] + 1)
+    print(f"    as before 2026-12-25, one day: {[session(m, (), 'used') for m in SESSIONS.values()]}")
+    alone, hour4, long6, both = out.values()
+    cap = 12 * TURNS * ML
+    fast = [[(k * (closed + opened), closed) for k in range(400)] for closed in (13.0, 14.4, 20.0) for opened in (1, 5, 60, 270)]
+    check("the 10 minutes alone: a wire with three whole contacts in 10 minutes ends after 28 mL, 31 after the weighing", all(
+        windows(c)[2] is not None and windows(c)[0] < 28.3 and windows(c, turns=240)[0] < 31.4 for c in fast))
+    old, old2 = worst_wire((), rule="used"), worst_wire((), 240, rule="used")
+    print(f"    the rule before 2026-12-25: caught at most {old[1]:.0f} mL ({old2[1]:.0f}), not caught {old[0]:.0f} mL an hour ({old2[0]:.0f})")
+    pairs = [(601.0 * k + g * 14.0, 12.96) for k in range(100) for g in (0, 1)]
+    print(f"    two whole contacts every 10 min: before {windows(pairs, rule='used')[0]:.0f} mL in all, now {windows(pairs)[1]:.0f} mL an hour, not caught")
+    check("and at most 169 mL an hour, 188 after the weighing, from one that isn't", 165 < alone[0] <= cap and alone[1] <= 188.1)
+    check("random wires too: never more than twelve fills in an hour", all(
+        windows(list(random_wire(random.Random(s), m)))[1] <= cap + 0.01 for s in range(60) for m in (5, 60, 300, 900)))
+    check("4 in 1 h: never more than four fills in any hour", all(
+        windows(list(random_wire(random.Random(s), m)), (HOUR4,))[1] <= 4 * TURNS * ML + 0.01
+        for s in range(60) for m in (5, 60, 300, 900)))
+    check("a tube change doesn't block the final purge", alone[4][1] == alone[4][3] == 0)
+    check("it did before", session(SESSIONS["45 min with a tube change"], (), "used") == 1)
+    row = [(200.0 * k, 12.0) for k in range(400)]
+    check("12 s every 200 s: caught when a press that is cut short counts as refused", windows(row)[2] is not None)
+    check("without that it is never caught, found", windows(row, rule="whole")[2] is None)
     return out
 
 
@@ -211,7 +241,7 @@ def main():
     check("no rule of two fills, found", prime_total(bad, limit=False)[0] > 10 * two)
     check("PRIME comes back by itself after 10 minutes, found", prime_total(bad, latch=False)[0] > 5 * two)
     rare = [(1201.0 * k, TURNS * TURN) for k in range(100)]
-    check("a slow window that isn't there, found", two_windows(rare)[0] > 1000 and two_windows(rare, (3, 3600))[0] < 50)
+    check("a slow window that isn't there, found", windows(rare)[0] > 1000 and windows(rare, ((2, 3600),))[0] < 50)
     check("10 s between the presses, found", clear(waits, window=10)[1] > 0)
     check("no 1 s of release, found", worst_old > 3 * prime(flicker(random.Random(6), 0.3, 0.1), 1e9) and worst_old > 40)
     check("any pressed PRIME blocks CLEAR, found", clear([(0, 3)], prime_low=True, any_level=True)[0] == 0)

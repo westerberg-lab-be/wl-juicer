@@ -410,12 +410,23 @@ Decided by the owner, 2026-12-24: it sounds while juice is pumped, and is for st
   4. **What turns in `MANUAL` goes only into `staff`, never into the four totals,** and makes no light.
   5. A button counts only when *pressed* in `READY`, `RUN`, `REST` or `DARK`, **and only after it has read released for 1 s without a break** [K]. So a held PRIME doesn't start again by itself after a retry, and a wire that flickers gives nothing.
      - **What is left:** a wire that closes for long and opens for 1 s or more each time. At worst, 13 s closed and 1 s open, that is **about 60 mL a minute, again and again,** without the rule below [S: `hardware/fast/sim/buttons.py`; the review said 47, with 5 s between two presses, and the owner was asked with 47]. Without the 1 s any flicker gave up to about 59.
-     - **After two fills within 10 minutes PRIME and PURGE wait for CLEAR** [O: "Yes, CLEAR after two (Recommended)", 2026-12-24]. **It is no lock: rewards go on** (`warn=fill`). A press does nothing then and disturbs no reward. How it works [K]:
-       - The microcontroller adds up the quarter turns of both buttons over the last 10 minutes. The length it hands the FPGA for the next press is never more than what is left of two fills, and 0 when they are used up. Shorter presses count with what they gave.
-       - **Once used up it stays so until CLEAR,** also over a restart (FRAM). Only the button at the box ends it: an unlock from Xcon doesn't.
-       - So the wire above ends after **about 28 mL, 31 after the weighing** [S, C]; the owner was told about 30. **Not caught:** a wire that gives less than two fills in every 10 minutes, for example just under 13 s of contact every 5 minutes: up to about 2.8 mL a minute, 170 mL an hour [S].
-       - **A question for the owner, not in the design:** a second, slow window, for example CLEAR also after four fills within an hour. Then about 56 mL an hour (62 after the weighing) could still go on, 0.9 a minute; the wire above would end after 56 mL, about 20 minutes. No normal session tried needs one CLEAR more: fill, purge, a tube change, a rinse, three animals one after the other. Five whole fills 12 minutes apart would [S: `hardware/fast/sim/buttons.py`].
-       - **Already with the rule as it stands:** a tube change of a whole purge and a whole fill uses up the two. The next PRIME or PURGE, even hours later, needs CLEAR first.
+     - **After two fills within 10 minutes a third press needs CLEAR first** [O: "Yes, CLEAR after two (Recommended)", 2026-12-24]. **It is no lock: rewards go on** (`warn=fill`). How it works [K]:
+       - The microcontroller adds up the quarter turns of both buttons over the last 10 minutes. The length it hands the FPGA for the next press is never more than what is left of two fills. Shorter presses count with what they gave.
+       - **Two fills alone set nothing.** Without a third press the count ages out by itself. So a tube change (a purge and a fill) doesn't hold up the purge at the end.
+       - **Only a press that asks for more than is left sets `fill`.** It gets the rest, or nothing if nothing is left; then `fill` and the alert stand, and PRIME and PURGE do nothing. That can only be a third press or a later one. A press that is let go before it reaches the end of the rest sets nothing. *Why a press that is cut short counts too:* otherwise a wire with 12 s of contact every 200 s would never be caught.
+       - **`fill` stays until CLEAR,** also over a restart (FRAM). Only the button at the box ends it: an unlock from Xcon doesn't. CLEAR also empties the count.
+       - **The count survives a restart** (FRAM). The whole length handed over is written before the press begins and corrected at its end, so a power cut can only make the count too large. **Only time with power counts** (as in 5.5), so after a pause without power the last fills look younger than they are, and CLEAR may be needed once more than necessary. If the memory can't be read, two fills count as just given.
+       - **The wire above ends after about 28 mL, 31 after the weighing** [S, C]; the owner was told about 30. **Not caught:** a wire that never asks for more than two fills in 10 minutes, for example just under 13 s of contact every 5 minutes, or two whole contacts every 10 minutes: at most about 2.8 mL a minute, 169 mL an hour (188 after the weighing) [S]. That is the same rate as with the earlier form of this rule, which waited as soon as two fills were used up; but that form also caught the second of these wires. An irregular wire can give more than 28 mL before it is caught, never faster than this.
+       - **A question for the owner, not in the design:** slow windows besides the 10 minutes, under the same rule [S: `hardware/fast/sim/buttons.py`]:
+
+         | Besides the 10 minutes | 12.9 s of contact every 5 minutes | Can go on, uncaught (after the weighing) | More CLEARs in a normal session |
+         |---|---|---|---|
+         | nothing | goes on | 169 mL an hour (188) | - |
+         | 4 fills in 1 h | ends after 56 mL, 20 minutes | 56 mL an hour (63) | none |
+         | 6 fills in 4 h | ends after 85 mL, 30 minutes | 21 mL an hour (23) | none |
+         | both | ends after 56 mL, 20 minutes | 21 mL an hour (23) | none |
+
+         Eight kinds of session were tried, with tube changes, a rinse, top-ups and several animals. **But if the pump is switched off right after each session,** the slow windows don't see the night: short sessions of about four fills then need about one CLEAR a day more. The 10 minutes alone hardly notice it.
   6. **A button that stays pressed doesn't make the pump useless.** 30 s after its movement has ended, or 30 s after a start with it pressed, it is ignored: `warn=button`, and the pump gets ready. It counts again once it has read released for 1 s. While PRIME is ignored, PURGE works, and the other way round.
      - The PURGE that stays in is no exception: after its one press it stops, and 30 s later the pump gets ready although it is still in. `button` says so. Staff press it out before the next use.
 
@@ -578,7 +589,7 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 | Heat bracket, **reading believable** (below) | 75 °C; back at 65 °C | `hot`: pause, ends by itself |
 | Temperature that isn't believable, or an open or shorted sensor; an amplifier off zero at rest | below | **Warn `sensor`** [K] |
 | PRIME or PURGE still pressed 30 s after its movement or after a start | - | Warn `button`; ignored until released for 1 s (4.2) |
-| PRIME and PURGE together | two fills in 10 minutes [O] | Warn `fill`; both wait for CLEAR, rewards go on (4.2) |
+| PRIME and PURGE together | a press for more than two fills in 10 minutes [O] | Warn `fill`; both wait for CLEAR, rewards go on (4.2) |
 | The FPGA didn't notice the missing frames at the start | 0.6 s (4.3) | Warn `watch` |
 | Pack under load | 12.0 V | Warn `battery`. If the voltage breaks down, doses miss or the supply cuts out, and 5.2 applies |
 | Bottle, if a float is fitted | - | Warn `float` |
@@ -672,7 +683,7 @@ If the microcontroller itself stops, its hardware watchdog restarts it; both per
 | Waiting after a miss or a failed check | Tries again at once, from the first step |
 | Failed reading (`fail` isn't 0) and no lock, **three times in a row; each press begins within 2 s of the last release** | **Run anyway for 12 hours** (5.5). One tone after the first, two after the second, a long one after the third |
 | Running anyway | Ends it |
-| `warn=fill` stands (two fills used) | PRIME and PURGE work again. **The first CLEAR does only this,** and clears a lock if there is one; ending "run anyway", or starting it, needs further presses |
+| `warn=fill` stands (a third press came) | PRIME and PURGE work again. **The first CLEAR does only this,** and clears a lock if there is one; ending "run anyway", or starting it, needs further presses |
 
 - **It counts only like this,** afresh after each start (the one exception is CLEAR held at switch-on for the standard limits, 5.6; that clears no lock): 9 V, 5 V and 3.3 V are inside their windows (not asked for if `supply` is what failed); the button is seen **released**; then it is pressed for 2 to 10 s without a break, **and let go** (steadily for 20 ms). **It counts at the release.** After more than 10 s: nothing.
 - **It doesn't count if PRIME, PURGE or the latching PURGE *changes* during it,** or up to 0.1 s before and after. Otherwise a short between two button wires would let PRIME clear a lock. A button that simply stays pressed doesn't matter: it blocks nothing.
@@ -790,7 +801,7 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 | `current` | A phase current or the rail current reads out of its range at the start | Look at the pump soon: phase fuse, motor plug. Until it reads right |
 | `sensor` | The temperature sensor or a current amplifier reads something that can't be true. **It no longer stops the pump** | Repair it soon |
 | `button` | PRIME or PURGE has stayed pressed and is ignored | Press it out, or repair it |
-| `fill` | PRIME and PURGE have given two fills within 10 minutes. They wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
+| `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
 | `watch` | At the start, the dose logic didn't notice missing reports | Repair it soon: one of two guards is gone |
 | `battery` | Packs low. **It no longer stops the pump** | Change them |
 | `float` | Bottle low, or the float's wire broken. **It no longer stops the pump** | Fill it |
@@ -963,7 +974,7 @@ Everything else is software: the checks of 5.1, the new tries of 5.2, and each c
 | **The fourth fiber stuck at light** (a false stop) | Unplug it and put the cap on, then CLEAR. The port without a fiber reads "no stop" |
 | The fourth receiver itself stuck at light: `stop` comes back although the fiber is unplugged and the cap is on | **Pull its link inside the box:** the input then reads "no stop". Xcon can't reach this pump then; `rx` stays still. **No button does this,** because the pump can't tell a broken receiver from a stop that is still being sent |
 | PRIME's or PURGE's button stuck | By itself after 30 s: ignored, `warn=button` (4.2) |
-| PRIME and PURGE wait after two fills (`fill`); rewards go on | CLEAR; if its button is broken, PURGE held at switch-on |
+| PRIME and PURGE wait after a third press within 10 minutes (`fill`); rewards go on | CLEAR; if its button is broken, PURGE held at switch-on |
 | Limits set so low that the pump is useless | Xcon; or CLEAR held at switch-on: standard limits (5.6) |
 | Every dose misses | The pump goes on trying. Look at tube, head and motor |
 | **Reward receiver broken.** Stuck at light: `quiet`. Stuck dark: the pump looks ready, and no dose comes; the sender's count shows it | **Repair, or the slow pump** |
@@ -1041,7 +1052,7 @@ Extra juice beyond what was asked [C].
 | Sender repeats | Volume limit | up to 20 mL in a minute, then locked |
 | **Sender asks steadily for less than 20 mL a minute** | **Not seen.** The owner wants no longer limit in the pump; the sync box's own stop covers only its own button (section 11, point 10) | without end, until a person stops it |
 | PRIME wire shorted, **also by touching a speaker wire** | 216 quarter turns (240 after the weighing), then stop. Speaker and buttons have separate plugs, 80 mm apart on the board, and separate cables along different walls | about 14-16 mL, once, **if the short stays** |
-| **Same, but the wire makes and breaks** (one fault) | It counts as a new press after each 1 s of release (4.2); after two fills in 10 minutes both buttons wait for CLEAR, `fill` | **about 28 mL, 31 after the weighing,** at up to 60 mL a minute. If it stays below two fills in 10 minutes: up to about 2.8 mL a minute, not caught |
+| **Same, but the wire makes and breaks** (one fault) | It counts as a new press after each 1 s of release (4.2); after two fills in 10 minutes the next contact makes both buttons wait for CLEAR, `fill` | **about 28 mL, 31 after the weighing,** at up to 60 mL a minute. If it never asks for more than two fills in 10 minutes: up to about 2.8 mL a minute, not caught |
 | Same, and the FPGA's count fails (two faults) | The microcontroller's count and its time of "run", 10 quarter turns later | about 15 mL, once; about 16 after the weighing |
 | **Same, and the microcontroller fails too** (three faults) | **Nobody** | without end, until switched off or the bottle is empty; it was 30 mL with the 25 s timer |
 | Wrong tube | Not seen by the pump. Only one type in stock, size checked at every change [O] | bore 3.2 mm instead of 2.4: 1.6 times the record; bore 1.6 mm: about half |
@@ -1221,15 +1232,14 @@ I advise none for the first juicer, and number 2 from the second on.
 4. **To be told:** what is worse than was said with the questions:
    - the 12 hours of "run anyway" count only while the pump has power (5.5);
    - (told and accepted: no juice behind a blocked shaft with "run anyway", while the daily minimum looks met for 12 hours); with a failed encoder, doses up to a quarter too large aren't seen;
-   - one broken PRIME wire gives up to 60 mL a minute, not 47 as told, until the two fills are used up; and one that stays below two fills in 10 minutes isn't caught, up to about 2.8 mL a minute (4.2);
-   - after two whole fills within 10 minutes PRIME and PURGE wait until CLEAR, also hours later, for example after a tube change (4.2);
+   - one broken PRIME wire gives up to 60 mL a minute, not 47 as told, until the two fills are used up; and one that never asks for more than two fills in 10 minutes isn't caught, up to about 2.8 mL a minute (4.2);
    - a stuck PRIME with *both* counters failed doesn't end by itself;
    - three faults can burn the board; the new phase fuses don't cover a pack below about 12 V (7.1);
    - an unknown dose also fills the daily minimum, up to about 4 mL an hour;
    - at the box somebody can put the standard limits back (5.6).
 5. **The air sensor is taken out,** with its plug and its word. My recommendation, because the owner chose "Visual inspection only", and a later weight sensor needs a new board anyway. The float for the bottle stays, as a warning only.
-6. **Answered on 2026-12-24:** CLEAR after two fills of PRIME or PURGE (4.2); unknown doses with a failed encoder: "Count them, but mark them".
-7. **Still to decide:** a sender for the fourth fiber at the kiosk (4.3.1); a second, slow window for PRIME and PURGE (4.2).
+6. **Answered on 2026-12-24:** CLEAR before a third fill of PRIME or PURGE within 10 minutes (4.2); unknown doses with a failed encoder: "Count them, but mark them".
+7. **Still to decide:** a sender for the fourth fiber at the kiosk (4.3.1); slow windows for PRIME and PURGE (4.2).
 
 **Peers**
 Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-byte buffer. wl-sync logs unknown `why` words and passes them on. wl-xarcade's receiver samples every 0.1 ms and separates 18 and 30 ms with about 0.2 ms of error (its calculation), so 30/18 ms stands.

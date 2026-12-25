@@ -65,7 +65,7 @@ The pump accepts a dose late, by its safety net, if the shaft stops slightly sho
 - **Largest single reward: 10 mL.** Until the weighing 137 doses (about 8.9 mL), then about 153, never above 165. The sender keeps this limit; the pump stores and shows it (`set=`) but doesn't check it.
 - **After a restart there is no wait any more** (the owner, 2026-12-24: "No, start again at once"). The pump is ready about 5 s after the power returns; the dark of at least 3.4 s stays. **The doses of the last minute count as if given at the restart,** so `limit` may be small: go by it. If a request doesn't fit, the pump refuses and goes dark with `why=history`, and is ready again by itself at most about 65 s after the restart, **if the request line is quiet for 1 s; otherwise it stays dark with `why=quiet`,** without a lock. So stop asking when the light stays dark.
 - The minute limit is not a daily or session limit, and the pump has none (the owner, 2026-12-24: "No, the minute limit is enough"). **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** The task software or a person must notice it. What the owner wants from wl-xcon: 8.5.
-- **A PRIME wire that makes and breaks can start it again and again,** at worst about 60 mL a minute; a press counts only after 1 s of release. **After two fills within 10 minutes (about 28 mL, 31 after the weighing) PRIME and PURGE wait for CLEAR at the box** (the owner: "Yes, CLEAR after two (Recommended)"). **It is no lock:** `lock=0`, `armed=1`, `warn=fill`, and rewards go on. An `UNLOCK` doesn't end it.
+- **A PRIME wire that makes and breaks can start it again and again,** at worst about 60 mL a minute; a press counts only after 1 s of release. **After two fills within 10 minutes (about 28 mL, 31 after the weighing) the next press gets nothing, and PRIME and PURGE wait for CLEAR at the box** (the owner: "Yes, CLEAR after two (Recommended)"). **It is no lock:** `lock=0`, `armed=1`, `warn=fill`, and rewards go on. An `UNLOCK` doesn't end it. Two fills without a third press set nothing.
 - **PRIME or PURGE, per press:** at most 15.7 mL: 216 quarter turns until the weighing (about 14 mL, 13.0 s), then about 240 (14.4 s); never above 260.
 - **The pump can't see** a broken drive tongue in its head, a wrong tube, a burst tube or an empty bottle. The owner chose "Visual inspection only": nothing is weighed at a tube change, so a record can be wrong until somebody looks. The lab stocks only the right pump tube, and staff check its size at every change.
 
@@ -160,7 +160,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `current` | A phase current or the rail current reads out of its range at the start | Look at the pump soon: phase fuse, motor plug. Until it reads right |
 | `sensor` | The temperature sensor or a current amplifier reads something that can't be true. **It no longer stops the pump** | Repair it soon |
 | `button` | PRIME or PURGE has stayed pressed and is ignored | Press it out, or repair it |
-| `fill` | PRIME and PURGE have given two fills within 10 minutes. They wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
+| `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
 | `watch` | At the start, the dose logic didn't notice missing reports | Repair it soon: one of two guards is gone |
 | `battery` | Packs low. **It no longer stops the pump** | Change them |
 | `float` | Bottle low, or the float's wire broken. **It no longer stops the pump** | Fill it |
@@ -512,6 +512,7 @@ These four are real differences in what each project counts or records. The revi
 |---|---|
 | **2026-12-25:** the sync box's own stop, at most 8 pulses per press; its dial is not read back; the 206 pairs belong to an earlier design, never built (8.3) | all |
 | **2026-12-25:** rewards held while `set=` isn't what wl-xcon last put in force, agreed; the kiosk's rules after short rewards (8.5, 8.6) | wl-xcon |
+| **2026-12-25:** `fill` comes only when a third press really comes within the 10 minutes, not as soon as two fills are used up (3, 4.3) | wl-xcon, wl-sync |
 | **Correction in section 6:** `Nack(REPEATED)` doesn't mean "no pulse was sent", and also not "the doses are being given". Found by wl-xarcade's review and ours | wl-xcon, wl-xarcade |
 | **After the third review:** `current` and `clock` split; new `short` and `logic`, which can't be run anyway (`fail=0`); new warnings `button`, `fill` and `watch`; `sensor` only warns; `encoder` also after two missing doses in a row (4.3, 5, 8.6) | all |
 | Locks and failed checks always complete in one line; no fixed number of words any more; a warning is over when no line has named it for 15 s; longest line 500; `fw` at most 28 characters, `rx` up to 9999 (4) | wl-xcon, wl-sync |
