@@ -45,7 +45,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
 | 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
 
-`power.py plant` plants 20 faults, at least one per closing test. Each makes its test fail.
+`power.py plant` plants 22 faults, at least one per closing test. Each makes its test fail.
 
 **Rail fall: the limit of 600 ms is right, 500 would be too short.** 1 kΩ and 470 µF give 325 ms, whatever the voltage. On top: capacitor +20 % when new and up to +25 % over its life [V], +5 % when warm [A], four ceramics on sheets 3a and 3b +1.4 %, bleeder +2 %, converter 2.4 %, the chip's internal clock 1.75 %. All at once 552 ms. What the limit has to find, a shorted supply switch or an open bleeder, takes seconds or never falls: 600 finds it as surely as 400.
 
@@ -92,6 +92,26 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | Short of 1 to 10 mΩ | 58 K (110 allowed) | the sag |
 | 50 mΩ | 45 K | the sag |
 | 0.3 to 1 Ω | 26 K | the rail's fall, or the sag |
+
+**A soft short that comes while `current` is run anyway** [S, `power.py sag`; noise, drift and the packs' recovery assumed]. 1 to 3 Ω take 88 to 264 W from full packs. The current reading is out, but the 2200 µF sags with the packs, so its reading is compared **with itself over time;** then the divider's 1 % doesn't count.
+
+- **Reading:** mean over the last 20 ms before a movement begins, or every 0.25 s at rest; at least 40 ms after a movement. The median of the last 32. **So it works between doses too,** and needs no longer pause.
+- **Reference:** follows the median, down by 1 mV/s at most, up by 10 mV/s at most.
+- **Alarm:** the median is below the reference by more than 1.2 times the sag of the pump's own doses, and by 50 mV at least. The pump then arms anew and times the fall. **The first step of that takes the permission away, which already ends the heat.** If the fall is healthy: new reference, and no new alarm for 60 s.
+
+| | Sag, short of 3 Ω | 1 Ω | Sag in a dose | Alarm after, at the latest |
+|---|---|---|---|---|
+| One full pack | 0.43 V | 1.26 V | 0.12 V | 3.8 s |
+| Two stiff full packs, 40 mΩ each | 0.13 V | 0.40 V | 0.04 V | 3.8 s |
+| Two stiff ones, 10.5 V | 0.09 V | 0.25 V | 0.06 V | 4.5 s |
+| One weak pack, 165 mΩ, 10.5 V | 0.56 V | 1.52 V | 0.43 V | 4.0 s |
+
+600 shorts each, with rare doses, with many (228 a minute) and in turns. No false alarm in 1200 simulated hours for each row; each would cost 5 s in the dark.
+
+- **Assumed [A], to be measured on the first pump:** 15 mV rms of noise in one 20 ms mean; a drift of ±50 mV in an hour; a pack that recovers from a load by a third of its resistance in 1 s and by two thirds in 60 s; 25 W from the rail in a dose.
+- **What it bears:** noise up to 30 mV rms. **At 35 W in a dose the weak pack's 3 Ω was found late, at 45 W no longer, nor with two stiff packs at 10.5 V;** the short then takes only about 35 W, less than a dose does (tried with a median of 8).
+- **What it doesn't find:** a short that takes less than about 1.2 times a dose's power; one that grows by less than 1 mV/s at the 2200 µF; one during PURGE, until it ends. Those wait for the next arming.
+- **A fire still can't be excluded:** 264 W for 4 s are about 1 kJ in one small part.
 
 **Two capacitors in series at each switch** because one 100 nF that fails short from drain to gate turned the transistor into a heater: about 2.7 V across it, 8 W at 3 A and 17 to 18 W at 6 A, and the switch no longer went off (found by the independent review). Now one short only halves the slope.
 

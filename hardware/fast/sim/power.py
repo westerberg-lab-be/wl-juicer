@@ -398,6 +398,62 @@ def case_feel(parts, scale={}, volts=(10.5, 12, 13.5, 15, 16.8), shorts=(None, .
     print(f"  note longest pulse needed: {worst['long'] * 1e3:.2f} ms")
 
 
+DOSE = 25          # W out of the motor rail while a dose turns [A]; measure it
+LOOK, FLOOR, ABOVE = .25, .05, 1.2   # s between two readings; V; the sag that counts: this many times the usual sag in a dose, at least FLOOR
+FOLLOW = 1e-3, 10e-3     # V/s the reference follows down and up
+NOISE, WANDER, RUNDOWN = .015, .05, 1e-4   # [A] V rms of one reading (mean over 20 ms); V amplitude of a slow drift, period 1 h; V/s of the pack
+
+
+def watch(sag, dip, ohm, volts, short=None, busy=.95, hours=2, n=200, seed=1, median=32, floor=FLOOR):
+    """The 2200 uF compared with itself, in time, for n sessions. Reading: mean over the last 20 ms before a movement, at least 40 ms after the last one.
+    Returns alarms per hour without a short, or the delays in s from the short to the alarm. `ohm`: of the pack; it recovers from a load by 1/3 of that in 1 s and by 2/3 in 60 s [A]."""
+    g, steps, on = np.random.default_rng(seed), int(hours * 3600 / LOOK), 600
+    i_dose, r = DOSE / volts, np.array([[1 / 3], [2 / 3]]) * ohm
+    keep, slow, phase = np.exp(-LOOK / np.array([[1.0], [60.0]])), np.zeros((2, n)), g.uniform(0, 2 * np.pi, n)
+    last, ref, hold, alarms, delay = np.zeros((median, n)), np.zeros(n), np.zeros(n), np.zeros(n), np.full(n, np.nan)
+    limit = np.maximum(floor, ABOVE * dip * g.uniform(.9, 1.1, n))
+    for j in range(steps):
+        t = j * LOOK
+        shorted = short and t >= on
+        turning = g.random(n) < (busy if busy is not None else .95 * ((t // 300) % 2))   # None: 5 minutes of doses, 5 of rest
+        amps = turning * i_dose * .062 / LOOK + (sag / ohm if shorted else 0)
+        slow = slow * keep + amps * r * (1 - keep)
+        last[j % median] = -slow.sum(0) - RUNDOWN * t + WANDER * np.sin(2 * np.pi * t / 3600 + phase) - (sag if shorted else 0) + g.normal(0, NOISE, n)
+        if j < median:
+            continue
+        now = np.median(last, 0)
+        if j == median:
+            ref = now.copy()
+        ref = np.clip(now, ref - FOLLOW[0] * LOOK, ref + FOLLOW[1] * LOOK)
+        hit = (ref - now > limit) & (t >= hold)
+        if shorted:
+            delay = np.where(hit & np.isnan(delay), t - on, delay)
+            if t > on + 120 or not np.isnan(delay).any():
+                return np.where(np.isnan(delay), np.inf, delay)
+        alarms += hit
+        ref, hold = np.where(hit, now, ref), np.where(hit, t + 60, hold)
+    return alarms.mean() / hours
+
+
+def case_sag(parts, scale={}, packs=(("full pack", 16.8, "75m", False), ("two stiff full packs", 16.8, "40m", True), ("two stiff packs", 13.5, "40m", True), ("two stiff packs", 10.5, "40m", True), ("weak pack", 10.5, "165m", False)), ohms=(1, 3), **how):
+    """`current` is run anyway and a soft short comes in operation: seen at the 2200 uF, compared with itself. The sags from the circuit, noise and drift assumed."""
+    print("Soft short while the pump works, without the current reading: the 2200 uF compared with itself")
+    for what, v, r, two in packs:
+        sags = []
+        for x in ohms:
+            t, s = run(parts, (pack("a", v) + "\n" + (pack("b", v) + "\n" if two else "")).replace("75m", r) + "\n" + BUTTON.format("1") + "\n" + PERM.format("1")
+                       + f"\nBdose vmot 0 I=(time>.45 && time<.512 ? {DOSE} : 0)/max(V(vmot),8)\nBshort vmot 0 I=(time>.6 ? V(vmot)/{x} : 0)", .7, "100u", ["V(vbus_sense)", "V(vmot)"], scale)
+            y = s["V(vbus_sense)"] * 5.7
+            rest, dose, end = (y[(t > a) & (t < b)].mean() for a, b in ((.4, .449), (.49, .511), (.65, .7)))
+            sags.append((x, rest - end, rest - dose, s["V(vmot)"][t > .65].mean() ** 2 / x))
+        ohm = float(r[:-1]) / 1e3 / (2 if two else 1)
+        for x, sag, dip, watt in sags:
+            late = max(watch(sag, dip, ohm, v, True, busy, 1, **how).max() for busy in (.01, None, .95))
+            check(f"{what}, {v} V, {x} ohm, {watt:.0f} W: sag {sag:.3f} V, a dose {dip:.3f} V; the slowest of 600 alarms after", late, "at most 10 s", late <= 10, "s")
+        false = max(watch(0, sags[0][2], ohm, v, None, busy, **how) for busy in (.01, None, .95))
+        check(f"{what}, {v} V, healthy: false alarms, 5 s dark each", false, "at most 0.1 an hour", false <= .1, "/h")
+
+
 def case_packs(parts, scale={}):
     print("Pack A pulled at 0.12 s, B takes over; A back at 0.16 s")
     for va, vb, load in ((16.8, 12.6, 8), (14.4, 14.4, 8), (12.6, 16.8, 8), (16.8, 10.5, .5)):
@@ -530,7 +586,7 @@ def case_alloff(parts, scale={}):
             print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
 
 
-CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "softshort": case_softshort, "feel": case_feel, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "softshort": case_softshort, "feel": case_feel, "sag": case_sag, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
          "missing": case_missing, "alloff": case_alloff}
 
 
@@ -561,6 +617,9 @@ def plants(parts):
     yield "10 nF instead of 100 in the filter of IMOT", lambda: case_softshort(parts, {next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"}): .1}, ohms=())
     yield "growing permissions: the sag of the 2200 uF not looked at", lambda: case_feel(parts, volts=(16.8,), shorts=(.001,), only=("fast", True), dip=99)
     yield "growing permissions: the first one 1.6 ms long", lambda: case_feel(parts, volts=(16.8,), shorts=(.001,), only=("fast", True), first=1.6e-3)
+    stiff = (("two stiff full packs", 16.8, "40m", True),)
+    yield "sag in operation: only 0.5 V counts", lambda: case_sag(parts, packs=stiff, ohms=(3,), floor=.5)
+    yield "sag in operation: a single reading decides", lambda: case_sag(parts, packs=stiff, ohms=(3,), median=1)
     yield "transistor of pack B missing", lambda: case_packs(cut(find("SQM120P04-04L", "pack_b", "vpacks"), "2"))
     yield "no 2 x 1 uF at the main gate", lambda: case_plug({r: v for r, v in parts.items() if not (v[0] == "C0805_1u_50V" and "gate_main" in v[2].values())})
     yield "no clamp at pack A", lambda: case_reverse(without(find("SMCJ20A", "pack_a", "0")))
