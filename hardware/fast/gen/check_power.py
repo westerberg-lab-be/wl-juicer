@@ -123,6 +123,10 @@ def voltages(parts):
     return out
 
 
+# Their divider stands on sheet 6, where check_chips.py checks it. Sheet 2 has the supply itself instead.
+DIVIDED_ON_6 = {"V5P_SENSE": "+5V_PORTS"}
+
+
 def faults(parts, rows):
     out = []
     signals = {}
@@ -135,7 +139,7 @@ def faults(parts, rows):
             nets.setdefault(n, set()).add(sheet(ref))
     for s in (1, 2):
         for name in sorted(n for n, on in signals.items() if s in on):
-            if s not in nets.get(name, ()):
+            if s not in nets.get(DIVIDED_ON_6.get(name, name), ()):
                 out.append(f"signal {name} is missing on sheet {s}")
     for name, on in sorted(nets.items()):
         allowed = signals.get(name) or SUPPLIES.get(name) or next(({s} for s, ns in INSIDE.items() if name in ns), None)
@@ -208,6 +212,7 @@ def selftest(parts, rows):
         ("SENSE of the shunt amplifier swapped", with_pins(find("INA180A2"), p3="VMOT", p4="VMOT_SW"), "INA180A2"),
         ("5 V regulator behind the supply switch", with_pins(u5, p2="VMOT"), "TPS7A4501"),
         ("fiber ports on the chips' 5 V", {r: [k, v, {a: "+5V" if n == "+5V_PORTS" else n for a, n in p.items()}] for r, (k, v, p) in parts.items()}, "4>+5V_PORTS"),
+        ("the ports' 5 V, which sheet 6 reads, not there", {r: [k, v, {a: "+5V" if n == "+5V_PORTS" else n for a, n in p.items()}] for r, (k, v, p) in parts.items()}, "V5P_SENSE is missing"),
         ("small divider at pack A", with_value(find("R0805_10k", "PACK_A"), "47k"), "VPACK_A"),
         ("VBUS divider with 12k below", with_value(next(r for r, (k, v, p) in parts.items() if k == "R0805_10k" and set(p.values()) == {"VBUS_SENSE", "GND"}), "12k"), "more than 3.0"),
         ("BAT54 of the supply switch missing", without(find("BAT54", "GATE_SW")), "D BAT54 1>SW_GATE"),
