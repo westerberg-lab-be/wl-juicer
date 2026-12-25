@@ -156,7 +156,6 @@ PARTS = {
     "B4P-VH": ("Connector_Generic:Conn_01x04", "J", conn(4), "wl-fast:JST_VH_B4P-VH_1x04_Drill1.75mm", "JST", "B4P-VH", "455-B4P-VH-ND", "Plug VH, 4-way, 10 A (motor)"),
     **{f"PRPC{n:03d}SAAN-RC": (f"Connector_Generic:Conn_01x{n:02d}", "J", conn(n), f"Connector_PinHeader_2.54mm:PinHeader_1x{n:02d}_P2.54mm_Vertical", "Sullins",
                                f"PRPC{n:03d}SAAN-RC", f"35-PRPC{n:03d}SAAN-RC-ND", f"Pin header, 1 x {n}, 2.54 mm, 3 A") for n in (2, 5, 8)},
-    "B3F-1002": ("box:4 3", "SW", conn(4), "wl-fast:SW_Omron_B3F-1002", "Omron", "B3F-1002", "SW401-ND", "Push button, 6 x 6 mm; joins 3-4 with 1-2"),
     # third round, 2026-12-25
     "3557-2": ("box:1 2", "F", seq("A:passive A:passive B:passive B:passive"), "wl-fast:Fuseholder_Keystone_3557-2_Drill1.7mm", "Keystone", "3557-2", "36-3557-2-ND",
                "Holder for an ATOF blade fuse, 30 A; pins 1 and 2 are one clip, 3 and 4 the other. Fuse: Littelfuse 0287005.PXCN, 5 A, F4197-ND"),
@@ -342,11 +341,6 @@ def footprints():
             ("Encoder_5W_Keyed", "Encoder_5W_Keyed_Drill0.8mm", 5, .8, slow, "wl-juicer")):
         out[new] = edit_stock(lib, name, new, f"{name} with {d:g} mm holes: JST's smallest hole stays after the board maker's tolerance of 0.08 mm",
                               {str(i): {"drill": d} for i in range(1, pins + 1)}, where)
-    n = "SW_Omron_B3F-1002"
-    t = edit_stock("Button_Switch_THT", "SW_PUSH_6mm_H4.3mm", n, "KiCad SW_PUSH_6mm_H4.3mm with Omron's own four terminal numbers, B3F sheet page 4, top view", {})
-    for new in "4321":      # the stock pads stand in the order upper left, upper right, lower left, lower right
-        t = re.sub(r'\(pad "[12]" ', f'(pad "@{new}" ', t, count=1)
-    out[n] = t.replace('(pad "@', '(pad "')
     n = "Fuseholder_Keystone_3557-2_Drill1.7mm"
     e = [F.fp_text_ref(6.75, -3.2), F.fp_text_val(6.75, 6.6, n)]
     e += [F.fp_pad(p, x, y, 2.7, 1.7, "rect" if p == "1" else "circle") for p, x, y in (("1", 0, 0), ("2", 0, 3.4), ("3", 13.5, 0), ("4", 13.5, 3.4))]

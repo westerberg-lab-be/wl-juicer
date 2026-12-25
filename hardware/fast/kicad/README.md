@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 57 parts have a symbol, a footprint and pins read from the maker's sheet. The parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts that came later (list below). Parts dropped with the rewrite of 2026-12-24 are out of all tables.
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. The parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts that came later (list below). Parts dropped with the rewrite of 2026-12-24 are out of all tables.
 
 | File | What |
 |---|---|
@@ -12,15 +12,15 @@ Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 **Checks, all from any folder:**
 | Script | Shows |
 |---|---|
-| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 22 faults and shows that each is found |
+| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 21 faults and shows that each is found |
 | `../gen/kicad_check.py` | KiCad's own electrical and board check with every part placed once |
 
 ## New since the first blind reading: for the second reader
-Read once so far: **39 parts, 239 rows** of `pin-table.csv`. All rows of any part not named here were in the first blind reading.
+Read once so far: **38 parts, 235 rows** of `pin-table.csv`. All rows of any part not named here were in the first blind reading.
 - **Chips:** LCMXO2-1200HC, TPS7A4501, TPS7A4533, SN74HCT08, SN74AHCT14
 - **Transistor, diodes:** IRLZ44N, MMSZ5242B, MMSZ5248B, SMCJ20A, SM05, LTST-C170KGKT
 - **Capacitors, resistors:** C_2200u_35V, C_470u_35V, C1210_2u2_100V, C1210_10u_50V, C0805_10u_25V, C0805_1u_50V, C0603_100n_50V, WSL2512_5m, R2512_33R, R2512_1k, R1210_47R, R0805_10k
-- **Plugs, switches:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B8B-PHDSS, B4P-VH, PRPC002SAAN-RC, PRPC005SAAN-RC, PRPC008SAAN-RC, B3F-1002, TestPoint_5000
+- **Plugs, test post:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B8B-PHDSS, B4P-VH, PRPC002SAAN-RC, PRPC005SAAN-RC, PRPC008SAAN-RC, TestPoint_5000
 - **Fuse, holder, temperature sensor:** 3557-2, 0287005.PXCN, NTCALUG01T103F (the last two have no symbol of their own: `on_board` = no)
 
 Read blind, but changed since: **BAT54** (order number now NSVBAT54LT1G, same sheet) and **IRF4905** (newer sheet, Rev. 2.2, same pins).
@@ -38,7 +38,6 @@ KiCad's own is used unchanged where it fits the sheet (`parts.csv`). These diffe
 | WSL2512, 0.40 Ω and 5 mΩ | Pads as printed, longer for 5 mΩ; KiCad's general 2512 is smaller |
 | TPS7A4533, SOT-223-6 | Lead pads 0.65 mm wide as printed, KiCad's 0.6 mm |
 | LTST-C170KGKT | Pads 1.2 × 1.2 mm as printed |
-| B3F-1002 | Omron's four terminal numbers; KiCad numbers only two |
 | OSTTC022162 | KiCad has none |
 | **3557-2, fuse holder** | KiCad has none. Hole 1.7 mm: Keystone prints 1.6 mm for legs that are 1.57 mm wide, and 0.08 mm of tolerance would leave 1.52 mm |
 | **Fiber ports, HFBR** | **Hole 1.15 mm.** Broadcom asks for at least 1.02 mm finished, PCBWay holds ±0.08 mm: 1.07 mm at least |

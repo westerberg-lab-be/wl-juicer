@@ -102,7 +102,7 @@ HOLES = {
     "B5B-XH-A": (row(5, 2.5), .98), "B5B-PH-K-S": (row(5, 2.0), .78), "B4P-VH": (row(4, 3.96), 1.73),   # JST's smallest hole + 0.08 mm
     **{f"PRPC{n:03d}SAAN-RC": (row(n, 2.54), 1.0) for n in (2, 5, 8)},
     "3557-2": ({1: (0, 0), 2: (0, 3.4), 3: (13.5, 0), 4: (13.5, 3.4)}, 1.68),     # K75 page 47: hole 1.6 mm + 0.08 mm
-    "B3F-1002": ({4: (0, 0), 3: (6.5, 0), 2: (0, 4.5), 1: (6.5, 4.5)}, 1.0), "TestPoint_5000": ({1: (0, 0)}, 1.0),
+    "TestPoint_5000": ({1: (0, 0)}, 1.0),
 }
 # A single row looks the same from both ends. So also the body's edges above and below the pins, with pin 1 left and the last pin right (mm)
 SIDE = {"B5B-PH-K-S": (-1.7, 2.8), "OSTTC022162": (-4.2, 3.3), "B4P-VH": (None, 4.8)}     # ePH pages 1 and 3; OSTTCXX2162; eVH page 4
@@ -323,8 +323,6 @@ def plant():
          "B5B-PH-K-S: the body lies"),
         ("the temperature sensor's two rows swapped (PHD)", pre + "JST_PHD_B8B-PHDSS_2x04_Drill0.8mm.kicad_mod",
          lambda t: re.sub(r'pad "(\d)"', lambda m: f'pad "{int(m[1]) + 1 if int(m[1]) % 2 else int(m[1]) - 1}"', t), "B8B-PHDSS: pin"),
-        ("a button mirrored (B3F)", pre + "SW_Omron_B3F-1002.kicad_mod", lambda t: t.replace('pad "4"', "@").replace('pad "3"', 'pad "4"').replace("@", 'pad "3"'),
-         "B3F-1002: pin"),
         ("a pin wrong in the table (TPS7A4901)", tab, sub(r"(TPS7A4901DGNR[^\n]*,)1,OUT,", r"\g<1>1,FB,"), "TPS7A4901: symbol pin 1"),
         ("a mirrored footprint (SQM120P04)", pre + "TO-263-2_Vishay_73397.kicad_mod", lambda t: t.replace('pad "1"', "@").replace('pad "3"', 'pad "1"')
          .replace("@", 'pad "3"'), "SQM120P04-04L: pad"),

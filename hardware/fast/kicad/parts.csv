@@ -53,6 +53,5 @@ B4P-VH,JST,B4P-VH,455-B4P-VH-ND,KiCad Connector_Generic:Conn_01x04,wl-fast:JST_V
 PRPC002SAAN-RC,Sullins,PRPC002SAAN-RC,35-PRPC002SAAN-RC-ND,KiCad Connector_Generic:Conn_01x02,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,"KiCad, unchanged"
 PRPC005SAAN-RC,Sullins,PRPC005SAAN-RC,35-PRPC005SAAN-RC-ND,KiCad Connector_Generic:Conn_01x05,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,"KiCad, unchanged"
 PRPC008SAAN-RC,Sullins,PRPC008SAAN-RC,35-PRPC008SAAN-RC-ND,KiCad Connector_Generic:Conn_01x08,Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical,"KiCad, unchanged"
-B3F-1002,Omron,B3F-1002,SW401-ND,own box,wl-fast:SW_Omron_B3F-1002,own
 3557-2,Keystone,3557-2,36-3557-2-ND,own box,wl-fast:Fuseholder_Keystone_3557-2_Drill1.7mm,own
 TestPoint_5000,Keystone,5000,36-5000-ND,KiCad Connector:TestPoint,TestPoint:TestPoint_Keystone_5000-5004_Miniature,"KiCad, unchanged"
