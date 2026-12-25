@@ -412,6 +412,9 @@ the chassis, not a sourcing gap.
 
 ### 5.4 Spout: PEEK or PP, not stainless
 
+> **Note, 2026-12-25: no longer valid.** The owner chose a stainless steel spout on 2026-12-25, as wl-xspectator's
+> session reports, which designs it. The text below is the earlier choice and stays for the record.
+
 **Finding: the specific IDEX/Upchurch PEEK tubing size closest to a plausible spout bore is
 marked obsolete by the manufacturer itself, with "no direct substitute" stated on its own
 product page.**
