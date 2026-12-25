@@ -6440,7 +6440,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "WSL2512R4000FEA"
+	(symbol "WSR5R1000FEA"
 		(pin_numbers
 			(hide yes)
 		)
@@ -6463,7 +6463,7 @@
 				)
 			)
 		)
-		(property "Value" "0.40"
+		(property "Value" "0.10"
 			(at 0 0 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6473,7 +6473,7 @@
 				)
 			)
 		)
-		(property "Footprint" "wl-fast:R_2512_WSL_7-500mOhm"
+		(property "Footprint" "wl-fast:R_4527_WSR"
 			(at -1.778 0 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6484,7 +6484,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.vishay.com/docs/30100/wsl.pdf"
+		(property "Datasheet" "https://www.vishay.com/docs/31059/wsrhighpower.pdf"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6495,7 +6495,7 @@
 				)
 			)
 		)
-		(property "Description" "Sense resistor, 0.40 ohm, 1 %, 1 W, 2512"
+		(property "Description" "Sense resistor, 0.10 ohm, 1 %, 5 W, 4527"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6506,7 +6506,7 @@
 				)
 			)
 		)
-		(property "ki_keywords" "WSL2512R4000FEA"
+		(property "ki_keywords" "WSR5R1000FEA"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6517,7 +6517,7 @@
 				)
 			)
 		)
-		(property "ki_fp_filters" "R_2512_WSL_7-500mOhm"
+		(property "ki_fp_filters" "R_4527_WSR"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6539,7 +6539,7 @@
 				)
 			)
 		)
-		(property "MPN" "WSL2512R4000FEA"
+		(property "MPN" "WSR5R1000FEA"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6561,7 +6561,7 @@
 				)
 			)
 		)
-		(property "Supplier PN" "WSLG-.40CT-ND"
+		(property "Supplier PN" "WSRC-.1CT-ND"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6572,7 +6572,7 @@
 				)
 			)
 		)
-		(symbol "WSL2512R4000FEA_0_1"
+		(symbol "WSR5R1000FEA_0_1"
 			(rectangle
 				(start -1.016 -2.54)
 				(end 1.016 2.54)
@@ -6585,7 +6585,7 @@
 				)
 			)
 		)
-		(symbol "WSL2512R4000FEA_1_1"
+		(symbol "WSR5R1000FEA_1_1"
 			(pin passive line
 				(at 0 3.81 270)
 				(length 1.27)
@@ -14014,7 +14014,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H104KA57-01A-EN_PDF_CERAMICCAPACITORSMD"
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H224KA64-01A-EN_PDF_CERAMICCAPACITORSMD"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

@@ -103,7 +103,7 @@ def run(parts, name="c", **kw):
     # a high LEG puts its coil end to the low side (the TC4427A doesn't invert, the bridge does): leg 1 low = coil end 1 at the rail
     legs = [k["leg1"] or f"PULSE(3.3 0 0 1u 1u {{{h}-1u}} {{2*{h}}})", k["leg2"] or f"PULSE(0 3.3 0 1u 1u {{{h}-1u}} {{2*{h}}})"]
     body = circuit(parts, k)
-    sense = sum(1 / number(v) for r, (_, v, p) in parts.items() if r[0] == "R" and set(p.values()) == {"sense_a", "0"})
+    sense = 1 / sum(number(v) for r, (_, v, p) in parts.items() if r[0] == "R" and "half_a" in p.values())
     lows = "+".join(f"(v({p['2']})-v({p['3']}))*@r.x{ref.lower()}.rs[i]" for ref, p in k["low"])
     save = " ".join(f"@r.x{ref.lower()}.rs[i]" for ref, p in k["low"])
     deck = f"""* phase drive, sheet 3
@@ -225,7 +225,7 @@ def corners(parts, levels=("start", "run"), cs=CORNERS, phases=PHASES, tqs=(5, 6
         check("   amplifier input at the lowest", f"{span(rows, 'ampn')[0]:.2f}", "-0.5 V", span(rows, "ampn")[0] > -.5, "V")
         check("   reading at the microcontroller", f"{span(rows, 'amp')[1]:.2f}", "3.0 V", span(rows, "amp")[1] < 3, "V")
         ir = span(rows, "irms")[1]
-        print(f"  note heat, largest: low-side pair {span(rows, 'plav')[1]:.1f} W, whole bridge with its diodes {span(rows, 'pbav')[1]:.1f} W; 1 ohm {ir ** 2:.1f} W; each sense resistor {(ir / 2) ** 2 * .4:.2f} W of 0.85; fuse {ir ** 2 * .026:.2f} W; "
+        print(f"  note heat, largest: low-side pair {span(rows, 'plav')[1]:.1f} W, whole bridge with its diodes {span(rows, 'pbav')[1]:.1f} W; 1 ohm {ir ** 2:.1f} W; each sense resistor {ir ** 2 * .1:.2f} W of 5; fuse {ir ** 2 * .026:.2f} W; "
               f"33 ohm {span(rows, 'damp')[1] ** 2 / 33:.2f} W of 1; 1k low side {span(rows, 'rl')[1] ** 2 / 1e3:.2f} W of 0.5; 1k high side {span(rows, 'rh')[1] ** 2 / 1e3:.3f} W of 0.125; "
               f"1k at the pass gate {span(rows, 'rpu')[1] ** 2 / 1e3:.3f} W of 0.5")
 
@@ -282,7 +282,7 @@ def legs(parts, volts=(10.5, 12, 14.4, 16.8)):
         a, b = run(parts, V=V, **seq), run(parts, V=V, short=".02", **seq)
         check(f"{V} V, healthy at 4-5 ms", f"{a['s45']:.3f}", "below 0.2 A", a["s45"] < .2, "A")
         i = b["s45"]
-        check("   shorted", f"{i:.1f}", f"above 2 A; read as {b['mcu'] / .32727:.1f} A; fuse {i / 5 * 100:.0f} %, 1 ohm {i * i:.0f} W, each sense resistor {(i / 2) ** 2 * .4:.1f} W", i > 2, "A")
+        check("   shorted", f"{i:.1f}", f"above 2 A; read as {b['mcu'] / .32727:.1f} A; fuse {i / 5 * 100:.0f} %, 1 ohm {i * i:.0f} W, each sense resistor {i * i * .1:.1f} W", i > 2, "A")
         check("   shorted, once both legs are high", f"{b['s2']:.3f}", "no current", b["s2"] < .05, "A")
 
 
@@ -326,7 +326,7 @@ def plants(parts):
     without = lambda ref: {r: v for r, v in parts.items() if r != ref}  # noqa: E731
     value = lambda ref, v: parts | {ref: [parts[ref][0], v, parts[ref][2]]}  # noqa: E731
     one = dict(cs=CORNERS[:1], phases=PHASES[2:3], tqs=(5,))
-    yield "one sense resistor of 0.40 ohm missing", "start / run", lambda: standing(without(find("WSL2512R4000FEA", "sense_a")), temps=(25,))
+    yield "one sense resistor of 0.20 ohm", "start / run", lambda: standing(value(find("WSR5R1000FEA", "sense_a"), "0.2"), temps=(25,))
     yield "offset resistor of 3.3k", "start / run", lambda: standing(value(find("R0805_10k", "offset_a"), "3.3k"), temps=(25,))
     yield "no clamps at the low-side gates", "bridge gates", lambda: corners({r: v for r, v in parts.items() if not (v[0] == "MMSZ5242B" and "rtn_a" in v[2].values())}, levels=("start",), **one)
     yield "no diode at the amplifier", "amplifier input", lambda: corners(without(find("BAT54", "amp_in_a")), levels=("start",), **one)

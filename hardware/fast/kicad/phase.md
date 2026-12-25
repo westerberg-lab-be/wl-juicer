@@ -11,6 +11,7 @@ Sheets: `3a-phase-a.kicad_sch`, `3b-phase-b.kicad_sch`. One generator, `../gen/g
 | Offset resistor for the run | **1.8 kΩ, 1 %, behind a BAT54** | The specification's 2.15 kΩ leaves out the diode's drop. Gives 2.46 A at 25 °C, against 2.53 A in 3.4 [S]. Trim at build: a smaller resistor lowers the current |
 | Low-side gate and pass gate pull-up, 1 kΩ | 1210, 0.5 W | Up to 0.27 W and 0.09 W |
 | 10 kΩ at each driver input | | 0.28 mA into a driver without supply; the rail then stands at 0.46 V [S] |
+| Sense resistors | 2 × 0.10 Ω in series, WSR5R1000FEA | 0.20 Ω as before, so the limiter is unchanged; five times the rating. **For the layout:** base resistor and amplifier tap the upper pad of the first, the MMBT3904's emitter the lower pad of the second |
 | Hold transistor and its driver | BSS138, both | With 9 V rising the pass gate reaches 1.15 V [S]; no 2N7002 here |
 | Reading | gain 3, then 10 kΩ / 12 kΩ and 100 nF | **0.327 V per ampere, up to about 8 A,** at most 2.86 V; time constant 0.55 ms |
 | 1 kΩ and BAT54 at the amplifier's input | | The sense node swings below ground; the input sees −0.06 V [S] |
@@ -51,10 +52,10 @@ Open for 1 ms, or bouncing for 5 ms; also with the load pushing the motor.
 | Bridge gates | 12.1 V | 16 V |
 | Pass gate | 15.5 V | 20 V |
 | Coil | 6.1 A, the same as in ordinary braking | |
-| **Sense resistors** | **7.5 A, but above 6.0 A for less than 1 µs in all** | plan: 6.0 A |
+| **Sense resistors** | 7.5 A, above 6.0 A for less than 1 µs in all | at most 5 µs above 6.0 A |
 | What the microcontroller sees | 3.3 A | 6.0 A |
 
-While the contact is open the limiter reads no current and turns the pass gate fully on. On closing it needs a fraction of a microsecond to take it back. **So the plan's "below 6.0 A" isn't met to the letter;** the firmware can't see it, and no part comes near a limit.
+While the contact is open the limiter reads no current and turns the pass gate fully on. On closing it needs a fraction of a microsecond to take it back. The 6.0 A are the level at which the firmware stops the pump; it can't see this, and no part comes near a limit.
 
 ### Pass transistor shorted, legs apart
 | Pack | Current [S] | 7.1 [C] | Of the fuse's 5 A | 1 Ω | Each sense resistor |
@@ -64,17 +65,19 @@ While the contact is open the limiter reads no current and turns the pass gate f
 | 14.4 V | 7.8 A | 8.1 | 156 % | 61 W | 6.1 W |
 | 16.8 V | 9.1 A | 9.4 | 182 % | 83 W | 8.3 W |
 
-**What the sense resistors bear: not 50 s. Calculated, not measured.** The sheet gives 0.85 W at 0.4 Ω, falling to zero from 70 to 170 °C, so about 118 K/W; and a weight of 64 mg, so about 0.03 J/K [A: 0.42 J/gK], or 0.08 with some of the board [A]. From 60 °C:
+**What the sense resistors bear.** They are now WSR5R1000FEA: 0.10 Ω, 5 W, two in series. The sheet promises 15 W for 5 s, and 5 W without end if the board holds their terminals at 120 °C or below [V].
 
-| Heat | 170 °C, the sheet's limit | 217 °C, solder melts | It would end at |
-|---|---|---|---|
-| 8.8 W | after 0.4 to 1.1 s | after 0.5 to 1.6 s | about 1100 °C |
-| 4.2 W, 12 V | 0.8 to 2.4 s | 1.2 to 3.6 s | about 550 °C |
-| 3.2 W, 10.5 V | 1.1 to 3.3 s | 1.7 to 5.1 s | about 440 °C |
+| Pack | Each | Against the sheet |
+|---|---|---|
+| 10.5 and 12 V | 3.2 and 4.2 W | Below the rating: they last as long as the board carries the heat away |
+| 14.4 V | 6.1 W | Above 5 W, far below 15 W. The energy of 15 W for 5 s is reached after 12 s [C] |
+| 16.8 V | 8.3 W; 8.8 W by 7.1 | The same energy after about 9 s [C] |
 
-- **They most likely fail before the 5 A fuse opens, at every pack voltage.** If the `short` guard or the FPGA's 0.5 s ends the fault, they stay whole or nearly so.
-- When one opens, the other takes four times its heat and follows. Then the sense node rises to the motor rail: the MMBT3904 and its 100 Ω burn, up to 11 mA reach the TLV9001's input through 1 kΩ (sheet: 10 mA). **The microcontroller's pin stays at 2.9 V at most,** behind amplifier and divider [C].
-- It takes the three faults of section 8. The board then needs repair, and it can char: keep other parts away from the sense resistors.
+- **The faults that a chip ends within 0.5 s don't hurt them.** Without that, at 14.4 V and more, the fuse may take up to 50 s; whether they last that long isn't promised.
+- If one opens, the current stops there. The sense node then rises to the motor rail: the MMBT3904 and its 100 Ω burn, up to 11 mA reach the TLV9001's input through 1 kΩ (sheet: 10 mA). **The microcontroller's pin stays at 2.9 V at most,** behind amplifier and divider [C].
+- It takes the three faults of section 8.
+
+**Before:** two WSL2512, 0.40 Ω, 1 W, in parallel, each with the same heat. In a box at 60 °C with `START_5V` lost they came to about 173 °C, against 170 °C; and at 8.8 W they would have passed 170 °C in about a second [C].
 
 ## Heat
 Largest means in the 56 corners [S], unless marked.
@@ -85,7 +88,7 @@ Largest means in the 56 corners [S], unless marked.
 | IRLZ44N, two of a phase together | 3.1 W; 10 W braking, for a ramp | on the bracket |
 | IRF4905, two together | about 0.4 W; 1.4 W braking | on the board, 62 K/W |
 | 1 Ω | 6.6 W; 12.6 W at the start setting | 50 W on a large plate |
-| Each sense resistor | 0.66 W; **1.26 W at the start setting,** 25 ms at a time | 0.85 W |
+| Each sense resistor | 0.66 W; 1.26 W at the start setting | 5 W, 3 W for the same case without heat spreader |
 | Fuse | 0.17 W; 0.33 W | |
 | 33 Ω | 0.35 W | 1 W |
 | 1 kΩ at a low-side gate | 0.08 W; 0.27 W at most [C] | 0.5 W |
@@ -93,7 +96,7 @@ Largest means in the 56 corners [S], unless marked.
 | 1 kΩ at the pass gate | 0.03 W; 0.09 W whenever the motor is off [C] | 0.5 W |
 | 47 Ω, driver, amplifier, small transistors | below 0.05 W each [C] | |
 
-**If `START_5V` is lost, the start current holds for as long as the motor turns.** The 1.26 W belong to a limiter at 5 °C. In a box at 60 °C the limiter gives about 3.1 A, 0.96 W in each sense resistor: about 173 °C if it went on without end, against 170 °C [C]. So it stays the safe state the signal list calls it.
+**If `START_5V` is lost, the start current holds for as long as the motor turns.** In a box at 60 °C the limiter then gives about 3.1 A, 0.96 W in each sense resistor: **about 125 °C, against 275 °C** [C, with the 68 K/W of the smaller WSR3 in the same case, on the 6.8 cm² of traces its sheet asks for]. So one fault costs nothing.
 
 ## Voltage on every part
 Rail at 24.5 V, the clamp's top; the resistors are in `../gen/check_phase.py --table`.

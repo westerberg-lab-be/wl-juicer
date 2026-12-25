@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. **Every part has been read twice, independently, and both readings agree on every pin (2026-12-25).** Parts dropped with the rewrite of 2026-12-24 are out of all tables.
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. **Every part has been read twice, independently, and both readings agree on every pin (2026-12-25), except the WSR5R1000FEA, read once so far.** Parts dropped with the rewrite of 2026-12-24 are out of all tables.
 
 | File | What |
 |---|---|
@@ -38,7 +38,8 @@ KiCad's own is used unchanged where it fits the sheet (`parts.csv`). These diffe
 | IRF4905, IRLZ44N, TO-220 | Hole 1.3 mm. Lead up to 1.18 mm across, KiCad's hole 1.1 mm |
 | SQM120P04-04L, TO-263 | Lead pads 1.26 mm wide. Vishay asks for at least 1.257 mm, KiCad has 1.1 mm |
 | TPS7A4901, HVSSOP-8 | Pads 0.45 mm wide as printed. KiCad's 0.5 mm leave a gap of only 0.15 mm. TI prints two drawings, DGN0008D and DGN0008G: their lands are the same, 1.57 × 1.89 mm in the middle |
-| WSL2512, 0.40 Ω and 5 mΩ | Pads as printed, longer for 5 mΩ; KiCad's general 2512 is smaller |
+| WSL2512, 5 mΩ | Pads as printed; KiCad's general 2512 is smaller |
+| WSR5, 0.10 Ω, 4527 | KiCad has none |
 | TPS7A4533, SOT-223-6 | Lead pads 0.65 mm wide as printed, KiCad's 0.6 mm |
 | LTST-C170KGKT | Pads 1.2 × 1.2 mm as printed |
 | OSTTC022162 | KiCad has none |
@@ -91,7 +92,7 @@ Limits from the sheets, for the rules in 3.1.1 of the specification.
 | Cap for the link of the fourth receiver | Sullins SPC02SYAN, S9001-ND, 1,164,569 | On PRPC002SAAN-RC, 2.54 mm |
 
 ## Sense resistors that fail safely: none found
-Wanted: 2512, 0.40 Ω, opening without flame at about 8.8 W. The nearest is Stackpole FRC2512 (sheet of 2026-11-24): made to fuse, but it promises that only from 15 W, within 30 s; it starts at 0.47 Ω, drifts by up to 800 ppm/K, and its sheet says nothing about flame. None in stock. The sheet of the WSL2512 gives no figure for such an overload either.
+Wanted: 2512, 0.40 Ω, opening without flame at about 8.8 W. The nearest is Stackpole FRC2512 (sheet of 2026-11-24): made to fuse, but it promises that only from 15 W, within 30 s; it starts at 0.47 Ω, drifts by up to 800 ppm/K, and its sheet says nothing about flame. None in stock. **Since 2026-12-25: two WSR5R1000FEA in series,** 5 W, whose sheet promises 15 W for 5 s (`phase.md`). They were read once; the second, independent reading is still to come.
 
 ## Stock, read 2026-12-24
 | Wanted | Order | Why |

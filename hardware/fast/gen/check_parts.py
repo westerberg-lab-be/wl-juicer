@@ -80,7 +80,7 @@ LANDS = {
     "TC4427A": SO8, "INA180A2": SOT235, "TLV9001": SOT235, "SN74AHCT14": SO14, "SN74HCT08": SO14,
     "FM25CL64B": SO8,   # the sheet prints only the body, to JEDEC MS-012: land of the same body from TI
     "ECS-2520MV-250": ECS, "ECS-2520MV-080": ECS, "STM32G081RBT6": quad(64, .5, 5.75, 1.2, .3),
-    "WSL2512R4000FEA": {1: (-2.855, 0, 1.65, 3.68), 2: (2.855, 0, 1.65, 3.68)}, "SN74LVC541A": dual(20, .65, 3.5, 1.85, .45),
+    "WSR5R1000FEA": two(5.21, 3.94, 5.84), "SN74LVC541A": dual(20, .65, 3.5, 1.85, .45),
     # second round
     "LCMXO2-1200HC": quad(100, .5, 7.625, .75, .27),    # the sheet prints no land: the largest foot, 16 mm over the leads (FPGA-DS-02053, page 68)
     "TPS7A4501": {**{i: (-10.6, 1.7 * (i - 3), 3.4, 1.0) for i in range(1, 6)}, 6: (0, 0, 8.6, 10.7)},     # 4208208-3/C
@@ -312,7 +312,7 @@ def plant():
          .replace("@", 'pad "3"'), "TPS7A4533: pad"),
         ("the fuse holder's holes as printed, without tolerance", pre + "Fuseholder_Keystone_3557-2_Drill1.7mm.kicad_mod", sub(r"\(drill 1\.7\)", "(drill 1.6)", 0),
          "3557-2: holes"),
-        ("a pad left out (WSL)", pre + "R_2512_WSL_7-500mOhm.kicad_mod", sub('pad "2"', 'pad ""'), "WSL2512R4000FEA: footprint has 1"),
+        ("a pad left out (WSR)", pre + "R_4527_WSR.kicad_mod", sub('pad "2"', 'pad ""'), "WSR5R1000FEA: footprint has 1"),
         ("holes too small (TO-247)", pre + "TO-247-3_Vertical_Drill1.8mm.kicad_mod", sub(r"\(drill 1\.8\)", "(drill 1.5)", 0), "IXTH75N10L2: holes"),
         ("the slow design's fiber holes (HFBR)", pre + "Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm.kicad_mod", sub(r"\(drill 1\.15\)", "(drill 1.02)", 0),
          "HFBR-1414TZ: holes"),
