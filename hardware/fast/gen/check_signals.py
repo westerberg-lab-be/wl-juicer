@@ -27,6 +27,7 @@ READS = {
     "pack under load (5.1)": ["VPACK_A", "VPACK_B"],
     "clearing a lock (5.2)": ["BTN_CLEAR", "BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "V9_SENSE", "V5_SENSE"],
     "supplies, power cut (5.1, 7)": ["VBUS_SENSE", "V9_SENSE", "V5_SENSE", "V3F_SENSE"],
+    "the fiber ports' supply (5.1)": ["V5P_SENSE"],
     "hot, empty (5.1)": ["TEMP", "FLOAT"],
 }
 OWN_PINS = {"memory, SPI": 4, "clock": 1, "programming plug": 2}  # not signals between sheets
@@ -106,6 +107,7 @@ PLANTS = [  # signal, column, wrong value, words the finding must contain
     ("PERM_MOTOR", "default", "none", "(F1, F3)"),
     ("LIGHT", "to_sheet", "4", "(5.1)"),
     ("LEG_A1", "to_sheet", "3", "count of the commanded steps"),
+    ("V5P_SENSE", "signal", "SPARE", "the fiber ports' supply"),
     ("PWR_BTN", "signal", "BUTTON", "isn't in the list"),
     ("RUN_A", "level", "3.3 V into 5 V logic", "(F4)"),
 ]

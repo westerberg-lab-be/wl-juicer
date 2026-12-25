@@ -72,11 +72,11 @@ pin,name,signal,direction,bank,bank_supply,outside,blank,why
 71,PR3A,-,spare,1,3.3 V,test pad,weak pull-down,free; pull-down stays on
 72,GND,-,supply,-,-,ground,-,-
 73,VCCIO1,-,supply,1,3.3 V,3.3 V of this chip,-,-
-74,PR2B,BTN_PRIME,in,1,3.3 V,2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,reads only; its pull-down can't pull the line low against 2 kohm,short way to the button plugs
-75,PR2A,BTN_PURGE,in,1,3.3 V,2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,as BTN_PRIME,as BTN_PRIME
+74,PR2B,BTN_PRIME,in,1,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 10 kohm in series,reads only; its pull-down can't pull the line low against 1 kohm,short way to the button plugs
+75,PR2A,BTN_PURGE,in,1,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 10 kohm in series,as BTN_PRIME,as BTN_PRIME
 76,PT17D/DONE,-,kept,0,3.3 V,"10 kohm pull-up to the FPGA's 3.3 V, test pad",start-up or programming pin,"kept free; an ordinary port once the chip runs, so the heartbeat shows the start, not this pad"
 77,PT17C/INITN,-,kept,0,3.3 V,10 kohm pull-up to the FPGA's 3.3 V,start-up or programming pin,kept free
-78,PT16C,BTN_PURGE_LATCH,in,0,3.3 V,2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,as BTN_PRIME,as BTN_PRIME
+78,PT16C,BTN_PURGE_LATCH,in,0,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 10 kohm in series,as BTN_PRIME,as BTN_PRIME
 79,GND,-,supply,-,-,ground,-,-
 80,VCCIO0,-,supply,0,3.3 V,3.3 V of this chip,-,-
 81,PT15D/PROGRAMN,FPGA_RESTART,in,0,3.3 V,10 kohm pull-up to the FPGA's 3.3 V; drain of the BSS138,pull-up inside: runs,"the one pin that loads the flash again; SDM_PORT = PROGRAMN in the settings, else it is an ordinary port"
@@ -96,6 +96,6 @@ pin,name,signal,direction,bank,bank_supply,outside,blank,why
 95,PT10C/TDO,-,kept,0,3.3 V,programming plug; 4.7 kohm pull-up to the FPGA's 3.3 V,start-up or programming pin,kept free
 96,PT10B,-,spare,0,3.3 V,test pad,weak pull-down,free; pull-down stays on
 97,PT10A,-,spare,0,3.3 V,test pad,weak pull-down,free; pull-down stays on
-98,PT9B,FOURTH,in,0,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,reads only; its pull-down can't make a stop against 1 kohm,as REQ
-99,PT9A,REQ,in,0,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,reads only; its pull-down can't make a request against 1 kohm,short way to the receivers
+98,PT9B,FOURTH,in,0,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 10 kohm in series,reads only; its pull-down can't make a stop against 1 kohm,as REQ
+99,PT9A,REQ,in,0,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 10 kohm in series,reads only; its pull-down can't make a request against 1 kohm,short way to the receivers
 100,VCC,-,supply,-,-,3.3 V of this chip,-,-

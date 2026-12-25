@@ -10,7 +10,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **The result, on paper: no single missing supply turns the motor.** Without 9 V the pass gates have nothing to rise to. Without 5 V the AND gates are off. Without its own 3.3 V a chip can't agree. Without the ports' 5 V no request arrives.
 
-**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark and the pump doesn't notice, so the message comes from the reader. If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
+**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark. The microcontroller notices (`V5P_SENSE`), but it can say so only once the ports work again; until then the alert comes from the reader. If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
 
 **Rewritten on 2026-12-24** after the owner's principle: no cut-offs, latch, timers, test voltage, straps, bench link or air sensor. `check_signals.py` reports a line that comes back.
 
@@ -23,14 +23,14 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 | | Used | Free |
 |---|---|---|
-| Microcontroller, 60 ports | 43 and the reset pin | 16: PC11, PC14, PC15, PF1, PA4, PB13 to PB15, PA8, PC9, PD0, PD2, PB6 to PB8, PC10. **Good for an output that must be safe: only PB8 and PF1.** PC9 stays free: it is beside `PERM_MOTOR` |
+| Microcontroller, 60 ports | 44 and the reset pin | 15: PC11, PC14, PC15, PF1, PB13 to PB15, PA8, PC9, PD0, PD2, PB6 to PB8, PC10. **Good for an output that must be safe: only PB8 and PF1.** PC9 stays free: it is beside `PERM_MOTOR` |
 | FPGA, 80 ports | 24, the restart, 14 kept for programming and start-up | 41, in all four banks |
 
 **Rules for the microcontroller,** from its sheet (read twice, independently):
 - **Encoder mode at TIM2 and TIM3.** TIM1 has it too [RM0444]; it isn't needed.
 - **Both "run" pins have an interrupt line of their own, 1 and 2,** because these start the copy of the step count (specification, 5.1).
 - **Beside a permission's pin stand only spare pins, ground, or outputs that are low in reset.** At the FPGA only spare pins and ground: 39, 41 and 43 stay free.
-- No analog input at PA4 or PA5: 0.3 V at most without supply.
+- No analog input at PA4 or PA5, which bear 0.3 V at most without supply. **One exception: the fiber ports' 5 V, `V5P_SENSE`, at PA4,** the only converter pin left. Its divider of 47 and 2.2 kΩ gives 0.24 V at most; `check_pins.py` calculates it.
 - **No line from outside the board at PA6, PB0, PB3 or PC0:** they bear no current below ground.
 - **No output at PA8, PB15, PD0 or PD2:** a pull-down may be on after reset. None at PC13 to PC15: they can't source.
 - **The built-in boot loader runs in a blank chip and drives 18 of the pins.** There stand only analog inputs behind dividers, CLEAR, the float and the tone. A new board may click once.
@@ -40,10 +40,11 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V. **Not without the chip's own supply:** then 4.0 V. Left, a double fault.
 - **Each permission has 10 kΩ to ground at the pin and again at the receiving end.**
 - **68 kΩ of its own at `RUN_A`, `RUN_B` and `LIGHT`,** at this chip's pins: it reads the FPGA's yeses and can't give them.
+- **At the FPGA 10 kΩ, not 1, ahead of the three buttons, `REQ` and `FOURTH`:** a broken FPGA can then pull these lines only to 2.47 V at this chip, which still reads as high. So it can't fake a press or a request. `BTN_PRIME` has the least room: its pin PD3 may leak 4.5 µA.
 - `BTN_PURGE` at PC13: the tamper input and the RTC output stay off.
 - **`VPACK_A` and `VPACK_B` put up to 2.6 V on the unpowered chip,** whenever a pack is on and the pump is off. PA2 and PA3 bear it: 4.0 V are allowed there without supply, also for a converter pin, and no current flows in.
 
-**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 33 kΩ with a BAT54, both close to the pin, with the large hysteresis on. **No pull inside, `PULLMODE=NONE`, at these three and at every other input:** behind 33 kΩ the pull-down would keep the permission low for ever. The clamps must be on in the settings: without them a pin may leak too much for 33 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
+**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 33 kΩ with a BAT54, both close to the pin, with the large hysteresis on. **No pull inside, `PULLMODE=NONE`, at these three (checked by `check_pins.py`) and at every other input (written into `pins/fpga.lpf` by `check_chips.py`):** behind 33 kΩ the pull-down would keep the permission low for ever. The clamps must be on in the settings: without them a pin may leak too much for 33 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
 
 **One 3.3 V at 5.3 V:** at the FPGA at most 3.66 V on the permissions, at 0 °C, where the diode drops most, and with a sound regulator (3.4 V at most). Only with a second fault, its 3.3 V at 3.5 V, 3.72 V at 25 °C and 3.76 V at 0 °C. At most 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. The other way round, the FPGA can raise `PERM_READY` to 0.49 V, with 5.3 V at that chip to 0.74 V, and `PERM_MOTOR` to 0.36 and 0.55 V, because the resistors at the supply switch's transistor pull there too; below 0.8 V is low. **The microcontroller can raise "run" and the light to 0.46 V, with 5.3 V at that chip to 0.69 V:** it reads them behind 68 kΩ each. At 60 °C leakage lifts a missing permission to at most 0.73 V at the FPGA. `check_pins.py` calculates all this from the resistors in the plans.
 

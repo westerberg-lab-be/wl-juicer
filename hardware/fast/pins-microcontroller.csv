@@ -1,7 +1,7 @@
 pin,name,signal,direction,function,outside,blank,why
 1,PC11,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"
 2,PC12,REQ,in,LPTIM1_IN1 (AF0),1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series and 680 pF of its own,reads only,"counts pulses in hardware; the filter outside, because this timer's own is too short"
-3,PC13,BTN_PURGE,in,GPIO,2 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,an input at PC13 is harmless; tamper and RTC output stay off; away from PERM_MOTOR
+3,PC13,BTN_PURGE,in,GPIO,1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,an input at PC13 is harmless; tamper and RTC output stay off; away from PERM_MOTOR
 4,PC14-OSC32_IN,-,spare,"analog, no pull",open,-,as PC13
 5,PC15-OSC32_OUT,-,spare,"analog, no pull",open,-,as PC13
 6,VBAT,-,supply,-,3.3 V of this chip,-,-
@@ -19,7 +19,7 @@ pin,name,signal,direction,function,outside,blank,why
 18,PA1,ENC_B,in,TIM2_CH2 (AF2),buffer drives it,reads only,with ENC_A
 19,PA2,VPACK_B,in,ADC,divider,"the boot loader may drive it, against the divider",as VPACK_A
 20,PA3,VPACK_A,in,ADC,divider,"the boot loader may drive it, against the divider",not PA6 or PB0: the line comes from outside the board
-21,PA4,-,spare,"analog, no pull",open,-,the second analog output; no analog input: bears 0.3 V without supply
+21,PA4,V5P_SENSE,in,ADC,"divider, 47 kohm in series and 2.2 kohm to ground, 100 nF","the boot loader may drive it, against 47 kohm","the only free converter pin; bears 0.3 V without supply, so the divider gives 0.24 V at most"
 22,PA5,TONE,out,DAC_OUT2,"volume knob to ground, through 10 kohm",the boot loader may drive it: a click at most,only PA4 and PA5 have an analog output
 23,PA6,V3F_SENSE,in,ADC,divider,"the boot loader may drive it, against the divider","converter pin; on the board, never below ground"
 24,PA7,V9_SENSE,in,ADC,divider,"the boot loader may drive it, against the divider",converter pin
@@ -51,8 +51,8 @@ pin,name,signal,direction,function,outside,blank,why
 50,PD0,-,spare,"analog, no pull",open,-,may have a pull-down after reset
 51,PD1,HEARTBEAT,in,TIM17_CH1 (AF2),1 kohm in series,reads only,capture: missing and too fast or slow
 52,PD2,-,spare,"analog, no pull",open,-,may have a pull-down after reset
-53,PD3,BTN_PRIME,in,GPIO,2 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,"not PA6, PB0, PB3, PC0: the line comes from outside the board"
-54,PD4,BTN_PURGE_LATCH,in,GPIO,2 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,as BTN_PRIME
+53,PD3,BTN_PRIME,in,GPIO,1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,"not PA6, PB0, PB3, PC0: the line comes from outside the board"
+54,PD4,BTN_PURGE_LATCH,in,GPIO,1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,as BTN_PRIME
 55,PD5,STATUS_TX,out,USART2_TX (AF0),10 kohm to ground,not driven: dark,115200 baud; not a pin the boot loader drives
 56,PD6,PERM_READY,out,GPIO,"10 kohm to ground at this pin, besides the one at the gate","not driven: low, dark",as PERM_MOTOR
 57,PB3,MEM_SCK,out,SPI1_SCK (AF0),-,not driven; memory deselected,one SPI unit for all three

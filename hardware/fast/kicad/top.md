@@ -35,7 +35,7 @@ Task 8 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 - **No net is driven from two places,** also not through resistors, except the gate of each pass transistor. There limiter and hold transistor both pull down, on purpose.
 
 ## Section 8 of the specification
-`faults.csv` names nets and parts for each of its 91 rows. The script checks that they exist and that no row is missing. **It can't check that the choice is right:** that is for the review.
+`faults.csv` names nets and parts for each of its 92 rows. The script checks that they exist and that no row is missing. **It can't check that the choice is right:** that is for the review.
 
 - Six rows lie outside the board: tongue or rotor, clamp screw, wrong tube, tube burst, false light, pulse seen twice.
 - **No row asks for a part that isn't drawn.**

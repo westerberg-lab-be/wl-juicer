@@ -37,8 +37,9 @@ One 3.3 V regulator fails,V3F_SENSE VREF,TPS7A4533@+3V3_FPGA TPS7A4533@+3V3_MCU,
 One 3.3 V shorted to ground,+5V +3V3_FPGA +3V3_MCU,TPS7A4501@+5V,
 A pack shorted on the board,PACK_A PACK_B GATE_A GATE_B,LTC4414@PACK_A LTC4414@PACK_B SMCJ20A@PACK_A SMCJ20A@PACK_B,
 The only pack taken off,VBUS NRST,C_2200u_35V@VBUS,
-The ports' 5 V missing,+5V_PORTS V5P_SENSE,TPS7A4501@+5V_PORTS,the drawing has a reading of it; this row of the specification doesn't say so yet
+The ports' 5 V missing,+5V_PORTS V5P_SENSE,TPS7A4501@+5V_PORTS,the reading stands on sheet 6
 "Same, coming and going",+5V_PORTS V5P_SENSE,HFBR-1414TZ@LIGHT_A HFBR-2412TZ@REQ_RX,
+The FPGA's request input open or dead,REQ_F REQ_M ACCEPTED,LCMXO2-1200HC@REQ_F R0805_10k@REQ_F STM32G081RBT6@REQ_M,the microcontroller hears the requests at its own pin and compares
 The chips' 5 V missing,LIGHT_GATE STATUS_GATE,R0805_10k@LIGHT_GATE R0805_10k@STATUS_GATE AO3400A@LIGHT_GATE,
 A power switch half on,SLOPE_SW SLOPE_MAIN VBUS_SENSE VMOT_SENSE VPACK_A,C0603_100n_50V@SLOPE_SW C0603_100n_50V@SLOPE_MAIN,
 One of these two capacitors shorted,SLOPE_SW SLOPE_MAIN,C0603_100n_50V@SLOPE_SW C0603_100n_50V@SLOPE_MAIN,not seen

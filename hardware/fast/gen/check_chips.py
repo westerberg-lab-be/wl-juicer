@@ -51,10 +51,8 @@ def expected():
     return e + ["Q BSS138 1>RESTART_GATE 2>GND 3>FPGA_RESTART"]
 
 
-# Drawn ahead of the pin plans; their author enters it. As soon as a plan says it, the line here must go.
-AHEAD = {("STM32G081RBT6", "21"): {"signal": "V5P_SENSE", "direction": "in", "function": "ADC", "outside": "divider"}} | {
-    ("LCMXO2-1200HC", n): {"outside": f"{k} kohm pull-up to the FPGA's 3.3 V; 10 kohm in series"} for n, k in (("74", 1), ("75", 1), ("78", 1), ("98", 1), ("99", 1))} | {
-    ("STM32G081RBT6", n): {"outside": "1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series"} for n in ("3", "53", "54")}
+# Drawn otherwise than in the pin plans; their author enters it. As soon as a plan says it, the line here must go.
+AHEAD = {}
 
 
 def plans(ahead=True):
@@ -270,7 +268,7 @@ if __name__ == "__main__":
             (FAST / "pins" / n).write_text(t)
     bad = faults(parts, all_parts) + file_faults(parts)
     print("\n".join(bad) if bad else f"sheets 5 and 6: {len(parts)} parts as listed, 164 pins as in the plans, JTAG as in Lattice's guide, pin files up to date")
-    print(f"drawn ahead of the pin plans, for their author to enter: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD)}")
+    print(f"not as in the pin plans: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD) or 'nothing'}")
     print("lines both chips read, V at the microcontroller with a broken FPGA / at the FPGA with a broken microcontroller / highest low at the FPGA / delay: "
           + "; ".join(f"{s} {a:.2f} / {b:.2f} / {c:.2f} / {d:.0f} ns" for s, (a, b, c, d) in shared(all_parts).items()))
     if "--selftest" in sys.argv:

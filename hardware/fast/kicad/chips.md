@@ -23,11 +23,11 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 | Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | See [`ports.md`](ports.md) | 7 to 10 |
 
 ## The five lines that both chips read
-Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All five have 1 kΩ to the FPGA's 3.3 V:** the buttons too, because `PRIME` stands at PD3, which may leak 4.5 µA [V]. With 2 kΩ it had 2.47 V where 2.38 V are needed.
+Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All five have 1 kΩ to the FPGA's 3.3 V:** the buttons too, because `PRIME` stands at PD3, which may leak 4.5 µA [V]. With 2 kΩ it had 2.47 V where 2.45 V are needed; now 0.26 V are to spare.
 
 | | At the pin | Wanted |
 |---|---|---|
-| Microcontroller, while a broken FPGA pulls its pin to 0 V | 2.79 V; `PRIME` 2.72 V | 2.38 V, high at 3.4 V supply [V] |
+| Microcontroller, while a broken FPGA pulls its pin to 0 V | 2.79 V; `PRIME` 2.71 V, resistors at their worst (`check_pins.py`) | 2.45 V, high at 3.5 V supply, the edge of the firmware's window [V] |
 | FPGA, while a broken microcontroller does the same | 2.86 V | 2.0 V [V] |
 | FPGA with the line low, 0.5 V | 0.60 V | 0.8 V [V] |
 
@@ -85,7 +85,7 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All f
 The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
 
 ## The fiber ports' 5 V is read at PA4
-`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again.** For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
+`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again, `ports`.** It never stops the pump for a reading that stays wrong; only when the supply was gone and is back does the pump arm anew (specification, 3.1). For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
 
 - **Why PA4:** it is the only free pin with a converter input. All others with one are taken [V, DS12231 table 12].
 - **Why such a small divider:** PA4 is of the kind TT_a. It takes no current from above its supply and bears 0.3 V while the chip has none [V]. The ports' 5 V can be there without the chip's 3.3 V. 47 and 2.2 kΩ give 0.22 V, at most 0.24 V at 5.25 V [C].
