@@ -314,7 +314,7 @@ LCMXO2-1200HC,LCMXO2-1200HC-4TG100C,Lattice,TQFP-100,yes,98,PT9B,Port of bank 0,
 LCMXO2-1200HC,LCMXO2-1200HC-4TG100C,Lattice,TQFP-100,yes,99,PT9A,Port of bank 0,bidirectional,39442,column TQFP100
 LCMXO2-1200HC,LCMXO2-1200HC-4TG100C,Lattice,TQFP-100,yes,100,VCC,"Core supply, 2.5-3.3 V",power_in,39442,column TQFP100
 IRLZ44N,IRLZ44NPBF,Infineon,TO-220AB,yes,1,G,Gate,input,IRLZ44N-2.1,"1, 8"
-IRLZ44N,IRLZ44NPBF,Infineon,TO-220AB,yes,2,D,"Drain, also the tab",passive,IRLZ44N-2.1,"1, 8"
+IRLZ44N,IRLZ44NPBF,Infineon,TO-220AB,yes,2,D,"Drain, also the tab: insulate it from the heat bracket",passive,IRLZ44N-2.1,"1, 8"
 IRLZ44N,IRLZ44NPBF,Infineon,TO-220AB,yes,3,S,Source,passive,IRLZ44N-2.1,"1, 8"
 TPS7A4501,TPS7A4501KTTR,Texas Instruments,KTT (TO-263-5),yes,1,~{SHDN},Off when low; tie to IN if unused,input,SLVS720F,3
 TPS7A4501,TPS7A4501KTTR,Texas Instruments,KTT (TO-263-5),yes,2,IN,Input,power_in,SLVS720F,3
@@ -432,5 +432,5 @@ B8B-PHDSS,B8B-PHDSS,JST,"PHD, top entry, two rows, 8-way",yes,8,8,Circuit 8,pass
 3557-2,3557-2,Keystone,"Holder for ATOF blade fuses, through-hole",yes,4,B,"Clip B, joined to 3",passive,K75p47,1
 0287005.PXCN,0287005.PXCN,Littelfuse,"ATOF blade fuse, 5 A",no,1,1,"Blade 1, either way round. The sheet prints no numbers",passive,287-ATOF,2
 0287005.PXCN,0287005.PXCN,Littelfuse,"ATOF blade fuse, 5 A",no,2,2,Blade 2,passive,287-ATOF,2
-NTCALUG01T103F,NTCALUG01T103F,Vishay,"Ring lug for M3, two leads, AWG 26",no,1,1,"Lead 1, either way round, insulated from the lug. The sheet prints no numbers",passive,29164,2
-NTCALUG01T103F,NTCALUG01T103F,Vishay,"Ring lug for M3, two leads, AWG 26",no,2,2,Lead 2,passive,29164,2
+NTCALUG01T103FA,NTCALUG01T103FA,Vishay,"Ring lug for M3, two leads, AWG 26",no,1,1,"Lead 1, either way round. The lug is insulated from both leads. The sheet prints no numbers",passive,29164,2
+NTCALUG01T103FA,NTCALUG01T103FA,Vishay,"Ring lug for M3, two leads, AWG 26",no,2,2,Lead 2,passive,29164,2

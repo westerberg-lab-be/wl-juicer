@@ -158,7 +158,7 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | **Rail amplifier** | INA180A2, gain 50 | 5 mΩ × 50 = 0.25 V per ampere [V, C] |
 | **Rail current resistor** | WSL25125L000FEA18, 5 mΩ, 2 W | 0.4 W at 9 A [V, C] |
 | **Clamps** | Rail SMCJ20A; lines SM05T1G; gates 12 V MMSZ5242BT1G and 18 V SZMMSZ5248BT1G | SMCJ20A: conducts from 22.2-24.5 V, at most 32.4 V at 46 A: below the 35 V of the capacitors and the 40 V of the switches [V] |
-| **Temperature sensor, chosen** | Vishay NTCALUG01T103F, 10 kΩ ±1 %, B 3984 K | -55 to +150 °C, lug for M3, 2.7 kV between leads and lug, two leads of 150 mm, AWG 26 [V] |
+| **Temperature sensor, chosen** | Vishay NTCALUG01T103FA, 10 kΩ ±1 %, B 3984 K | -55 to +150 °C, lug for M3, 2.7 kV between leads and lug, two leads of 150 mm, AWG 26 [V] |
 | **Fuse holder** | Keystone 3557-2 | Four holes, 13.5 × 3.4 mm. The sheet prints 1.6 mm for legs 1.57 mm wide; ours are 1.7 mm, so that PCBWay's tolerance leaves 1.62 mm [V, C] |
 | **Connectors** | Motor: JST VH, 4-pin, 10 A. Packs and series resistors: On Shore OSTTC022162, 15 A. Encoder: JST PH, 5-pin. **Temperature sensor: JST PHD, two rows of 4,** two pins used. All other plugs: JST XH, 3 A | Replace Molex and Phoenix, whose sites refuse their drawings. XH is too weak for the motor's 3.5 A. The temperature sensor's plug is of a kind used nowhere else on the board, so it can't be exchanged |
 | CLEAR button | APEM ISR3SAD200, as PRIME | Hole 13.6 mm, at least 20 mm apart [V] |

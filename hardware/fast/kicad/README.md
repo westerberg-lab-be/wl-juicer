@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. The parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts that came later (list below). Parts dropped with the rewrite of 2026-12-24 are out of all tables.
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. **Every part has been read twice, independently, and both readings agree on every pin (2026-12-25).** Parts dropped with the rewrite of 2026-12-24 are out of all tables.
 
 | File | What |
 |---|---|
@@ -15,15 +15,18 @@ Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 | `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 21 faults and shows that each is found |
 | `../gen/kicad_check.py` | KiCad's own electrical and board check with every part placed once |
 
-## New since the first blind reading: for the second reader
-Read once so far: **38 parts, 235 rows** of `pin-table.csv`. All rows of any part not named here were in the first blind reading.
-- **Chips:** LCMXO2-1200HC, TPS7A4501, TPS7A4533, SN74HCT08, SN74AHCT14
-- **Transistor, diodes:** IRLZ44N, MMSZ5242B, MMSZ5248B, SMCJ20A, SM05, LTST-C170KGKT
-- **Capacitors, resistors:** C_2200u_35V, C_470u_35V, C1210_2u2_100V, C1210_10u_50V, C0805_10u_25V, C0805_1u_50V, C0603_100n_50V, WSL2512_5m, R2512_33R, R2512_1k, R1210_47R, R0805_10k
-- **Plugs, test post:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B8B-PHDSS, B4P-VH, PRPC002SAAN-RC, PRPC005SAAN-RC, PRPC008SAAN-RC, TestPoint_5000
-- **Fuse, holder, temperature sensor:** 3557-2, 0287005.PXCN, NTCALUG01T103F (the last two have no symbol of their own: `on_board` = no)
+## The two readings
+The second reader made each pin table from the sheets without seeing this one; the two were compared by script.
+| Read | Parts | Result |
+|---|---|---|
+| 2026-12-24 | 30, some of them dropped since | Same on every pin |
+| 2026-12-25 | The 38 that came later | Same on every pin. Also the hole patterns of the JST plugs, the screw terminal and the fuse holder: pin 1, side and pitch |
 
-Read blind, but changed since: **BAT54** (order number now NSVBAT54LT1G, same sheet) and **IRF4905** (newer sheet, Rev. 2.2, same pins).
+Differences only in spelling, in our own numbers where the maker prints none, and in tabs listed as rows of their own. Changed after its reading, pins the same in the sheet: BAT54 (order number NSVBAT54LT1G), IRF4905 (newer sheet, Rev. 2.2), temperature sensor (NTCALUG01T103FA instead of ...F, same sheet and table).
+
+**JTAG pins of the FPGA:** TMS, TCK, TDI and TDO stand in the table as bidirectional, although as JTAG pins each has one direction (TDO out, the others in). That is on purpose: they are also ordinary ports of bank 0, and the symbol needs a type that fits both uses. KiCad's check therefore won't notice a JTAG line wired the wrong way round; check the programming plug by hand.
+
+**Tabs and lugs:** the IRLZ44N's tab is its drain, as with the IXTH75N10L2, so both need insulation on the heat bracket. The temperature sensor's lug is insulated from both leads.
 
 **Where the maker prints no pin numbers, they are ours,** and the row says so: the tab of the TPS7A4501, two-lead diodes and capacitors, screw terminal, pin headers, fuse and its holder, temperature sensor.
 
@@ -84,7 +87,7 @@ Limits from the sheets, for the rules in 3.1.1 of the specification.
 | Part | Order | Note |
 |---|---|---|
 | Phase fuse, 2 and spares | Littelfuse 0287005.PXCN, F4197-ND, 77,664 | Sits in the 3557-2 holder (36-3557-2-ND, 233,826). Littelfuse's site refused the download; the copy read is the one the author of the specification had |
-| Temperature sensor | Vishay NTCALUG01T103F, BC3225-ND, 10,224 | 10 kΩ ±1 %, up to 150 °C, lug for an M3 screw, leads 150 mm. The same with 500 mm leads and ±2 %: NTCALUG01T103G501A, 1,985 |
+| Temperature sensor | Vishay NTCALUG01T103FA, 56-NTCALUG01T103FA-ND, 4,265 | The version Vishay prefers, without a RoHS exemption. NTCALUG01T103F has the same data and only another finish on the wire ends. 10 kΩ ±1 %, up to 150 °C, lug for an M3 screw, leads 150 mm. The same with 500 mm leads and ±2 %: NTCALUG01T103G501A, 1,985 |
 | Cap for the link of the fourth receiver | Sullins SPC02SYAN, S9001-ND, 1,164,569 | On PRPC002SAAN-RC, 2.54 mm |
 
 ## Sense resistors that fail safely: none found
