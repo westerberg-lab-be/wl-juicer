@@ -67,7 +67,7 @@ The table in full, 36 lines: `check_agree.py --table`. **No line in which only o
 | FPGA | `PERM_MOTOR`, `PERM_READY`: its inputs 42, 40 | 33 kΩ each against two times 10 kΩ |
 | Both | No others reach a gate or the supply switch | |
 
-**Lines that both chips only read** (three buttons, request, fourth fiber) carry no yes. Still, one broken chip shouldn't fake them for the other. The microcontroller can't: 22 kΩ. **The FPGA half can:** its 1 kΩ against a pull-up of 1 to 2 kΩ gives about 1.1 to 1.7 V, neither high nor low. Reported to the author of the pin plan; 10 kΩ there would leave at least 2.7 V.
+**Lines that both chips only read** (three buttons, request, fourth fiber) carry no yes. Still, one broken chip shouldn't fake them for the other. The microcontroller can't: 22 kΩ. **Nor can the FPGA, since 2026-12-25: 10 kΩ instead of 1.** With 1 kΩ it left 1.1 to 1.7 V at the microcontroller, neither high nor low. Now at least 2.55 V; the figures are in [`chips.md`](chips.md).
 
 ## Bridges and a shorted transistor
 With the microcontroller driving low, nothing below turns anything on but what the table says. **While it is in reset or blank, two single faults give the permission.** For movement the FPGA must run by itself as well.

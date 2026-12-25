@@ -18,11 +18,14 @@ from check_agree import line
 from check_power import FAST, number, read
 
 F, M, NC = "+3V3_FPGA", "+3V3_MCU", "NC"
-SERIES = "HEARTBEAT READY FRAME ACCEPTED RUN_A RUN_B I_START LIGHT BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH".split()
+SERIES = "HEARTBEAT READY FRAME ACCEPTED RUN_A RUN_B I_START LIGHT".split()
+READS = {"BTN_PRIME": 2e3, "BTN_PURGE": 2e3, "BTN_PURGE_LATCH": 2e3, "REQ": 1e3, "FOURTH": 1e3}   # read by both chips: pull-up to the FPGA's 3.3 V
 # FPGA-TN-02155 5.1, table and text on the JTAG port: TDI, TMS and TCK are inputs of the FPGA, TDO is its output
 JTAG = {"90": ("TMS", "in"), "91": ("TCK", "in"), "94": ("TDI", "in"), "95": ("TDO", "out")}
 PLUG = {"1": F, "2": "TDO", "3": "TDI", "4": NC, "5": NC, "6": "TMS", "7": "GND", "8": "TCK"}
 PROGRAMMING = {"TMS", "TCK", "TDI", "TDO", "SCL", "SDA", "SN", "CSSPIN", "DONE", "INITN"}
+LEAK_F, LEAK_M = 10e-6, 1e-6   # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]; the microcontroller's [A, more than its sheet's 150 nA]
+VIH_M = .7 * 3.4               # V: the microcontroller's high, with its own 3.3 V at the top
 LATER = {"REQ": "7", "FOURTH": "7", "BTN_PRIME": "8", "BTN_PURGE": "8", "BTN_PURGE_LATCH": "8", "BTN_CLEAR": "8", "FLOAT": "9", "TEMP": "9"}  # pull-ups and divider there
 
 
@@ -33,7 +36,7 @@ def buffer(v, x):
 
 def expected():
     e = [f"C 10u {F} GND"] + [f"C 100n {F} GND"] * 13 + [f"Y ECS-2520MV-250 1>{F} 2>GND 3>CLOCK_F 4>{F}", buffer(F, "F")]
-    e += [f"R 10k {s} GND" for s in ("ENC_A", "ENC_B", "ENC_Z")] * 2 + [f"R 1k {s}_F {s}" for s in SERIES]
+    e += [f"R 10k {s} GND" for s in ("ENC_A", "ENC_B", "ENC_Z")] * 2 + [f"R 1k {s}_F {s}" for s in SERIES] + [f"R 10k {s}_F {s}" for s in READS]
     e += [i for p in ("PERM_MOTOR", "PERM_READY") for i in (f"R 33k {p} {p}_F", f"D BAT54 1>{p}_F 2>NC 3>{F}")] + ["R 1k NUMBER NUMBER_F", "R 2.2k NUMBER_F GND"]
     e += [f"R 4.7k {F} {s}" for s in ("TMS", "TDI", "TDO", "SCL", "SDA")] + ["R 4.7k TCK GND"] + [f"R 10k {F} {s}" for s in ("CSSPIN", "SN", "DONE", "INITN", "FPGA_RESTART")]
     e += ["J PRPC008SAAN-RC " + " ".join(f"{a}>{n}" for a, n in PLUG.items())]
@@ -47,10 +50,10 @@ def expected():
     return e + ["Q BSS138 1>RESTART_GATE 2>GND 3>FPGA_RESTART"]
 
 
-# Where the sheets differ from the pin plans, with what is drawn now. As soon as both are the same, the line here must go.
-# Planned since 2026-12-25, not drawn yet: 10 kohm instead of 1 from these five lines to the FPGA (specification, 3.1.1).
-NOT_YET = {s: {"outside": f"{pull} kohm pull-up to the FPGA's 3.3 V; 1 kohm in series"} for s, pull in (("74", 2), ("75", 2), ("78", 2), ("98", 1), ("99", 1))}
-AHEAD = {("LCMXO2-1200HC", n): old for n, old in NOT_YET.items()}
+# Drawn otherwise than in the pin plans; their author enters it. As soon as a plan says it, the line here must go.
+AHEAD = {}
+
+
 def plans(ahead=True):
     out = {k: {r["pin"]: r for r in csv.DictReader(open(FAST / f"pins-{f}.csv", newline=""))} for k, f in (("LCMXO2-1200HC", "fpga"), ("STM32G081RBT6", "microcontroller"))}
     for (k, n), new in AHEAD.items() if ahead else ():
@@ -137,7 +140,8 @@ def faults(parts, all_parts, drawn):
     out = [f"missing or wrong: {' '.join(i)}" for i in (want - have)] + [f"not expected: {' '.join(i)}" for i in (have - want)]
     out += pin_faults(parts, all_parts, drawn)
     now = plans(ahead=False)
-    out += [f"{k} pin {n}: the plan and the sheet are the same now, take it out of AHEAD" for (k, n), new in AHEAD.items() if all(now[k][n][c] == v for c, v in new.items())]
+    out += [f"{k} pin {n}: the plan has it now, take it out of AHEAD" for (k, n), new in AHEAD.items() if all(now[k][n][c] == v if c != "outside" else wanted(now[k][n][c]) == wanted(v) and v.startswith("divider") == now[k][n][c].startswith("divider") for c, v in new.items())]
+    out += shared_faults(all_parts)
     f, m = chip(parts, "LCMXO2-1200HC"), chip(parts, "STM32G081RBT6")
     out += [f"JTAG: the FPGA's pin {n} is {s}, but on {f[n]}" for n, (s, d) in JTAG.items() if f[n] != s]
     reach = {n for n in m.values() if n not in ("GND", M, NC)}
@@ -175,6 +179,29 @@ def files(parts):
     return {"fpga.lpf": "\n".join(lpf) + "\n", "pins.h": "\n".join(h) + "\n"}
 
 
+def shared(all_parts):
+    """The five lines both chips read. {line: (V at the microcontroller while a broken FPGA pulls its pin low; the same at the FPGA for a broken
+    microcontroller; most at the FPGA's pin while the line is low; ns of delay at the FPGA)}. Worst supplies, resistors, leaks."""
+    out = {}
+    r = lambda a, b, worst: next((number(v) * worst for k, v, p in all_parts.values() if k == "R0805_10k" and set(p.values()) == {a, b}), None)  # noqa: E731
+    for s, pull in READS.items():
+        up, f, m = r(F, s, 1.01) or pull * 1.01, r(s + "_F", s, .99), r(s, s + "_M", .99)
+        if None in (f, m):
+            continue   # the list of parts reports it
+        far = lambda ohms, low: low + (3.1 - low) * ohms / (ohms + up)  # noqa: E731
+        out[s] = far(f, 0) - LEAK_M * m, far(m, 0) - LEAK_F * f, .5 + LEAK_F * f * 1.02, .7 * f * 1.02 * 10e-12 * 1e9
+    return out
+
+
+def shared_faults(all_parts):
+    out = []
+    for s, (at_m, at_f, low, ns) in shared(all_parts).items():
+        out += [f"{s}: a broken FPGA pulls the microcontroller's reading to {at_m:.2f} V, wanted {VIH_M:.2f}"] if at_m < VIH_M else []
+        out += [f"{s}: a broken microcontroller pulls the FPGA's reading to {at_f:.2f} V, wanted 2.0"] if at_f < 2 else []
+        out += [f"{s}: low is {low:.2f} V at the FPGA, wanted below 0.8"] if low > .8 else []
+    return out
+
+
 def file_faults(parts):
     return [f"pins/{n} isn't what the schematic gives; run with --write" for n, t in files(parts).items() if not (FAST / "pins" / n).exists() or (FAST / "pins" / n).read_text() != t]
 
@@ -206,6 +233,8 @@ def selftest(parts, all_parts, drawn):
         ("write protection of the memory on", pins(find("FM25CL64B"), p3="GND"), "FM25CL64B"),
         ("divider of VBUS_SENSE without its lower resistor", {next(r for r, (k, v, p) in all_parts.items() if r[0] == "R" and set(p.values()) == {"VBUS_SENSE", "GND"}): None}, "pin 26 PC5: no divider"),
         ("1 kohm at RUN_A 10", value(find("R0805_10k", "RUN_A", "RUN_A_F"), "10k"), "R 1k RUN_A RUN_A_F"),
+        ("10 kohm between REQ and the FPGA only 1", value(find("R0805_10k", "REQ", "REQ_F"), "1k"), "REQ: a broken FPGA pulls"),
+        ("10 kohm between BTN_PURGE and the FPGA 68", value(find("R0805_10k", "BTN_PURGE", "BTN_PURGE_F"), "68k"), "BTN_PURGE: low is"),
         ("68 kohm at the copy of LIGHT 1", value(find("R0805_10k", "LIGHT", "LIGHT_M"), "1k"), "pin 43 PA11[PA9]: 68k series"),
         ("INITN without its pull-up", {find("R0805_10k", "INITN"): None}, "pin 77 PT17C/INITN"),
     ]
@@ -233,7 +262,9 @@ if __name__ == "__main__":
             (FAST / "pins" / n).write_text(t)
     bad = faults(parts, all_parts, drawn) + file_faults(parts)
     print("\n".join(bad) if bad else f"sheets 5 and 6: {len(parts)} parts as listed, 164 pins as in the plans, JTAG as in Lattice's guide, pin files up to date")
-    print(f"the sheet still differs from the pin plan: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD)}")
+    print(f"not as in the pin plans: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD) or 'nothing'}")
+    print("lines both chips read, V at the microcontroller with a broken FPGA / at the FPGA with a broken microcontroller / highest low at the FPGA / delay: "
+          + "; ".join(f"{s} {a:.2f} / {b:.2f} / {c:.2f} / {d:.0f} ns" for s, (a, b, c, d) in shared(all_parts).items()))
     if "--selftest" in sys.argv:
         bad += selftest(parts, all_parts, drawn)
     sys.exit(bool(bad))

@@ -109,7 +109,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [x] **Check the directions of the programming plug by hand,** line by line against the sheet: TMS, TCK, TDI into the FPGA, TDO out of it. KiCad doesn't notice a swapped JTAG line, because these four pins are also ordinary ports and stand as bidirectional in the symbol.
 - [x] **The restart after every start of the microcontroller** (specification, 4.3): nothing new on the sheet. Check that a restart line that is cut or held low can't turn the motor.
 - [x] Write the script that makes both pin files.
-- [ ] **10 kΩ instead of 1 at the FPGA** ahead of `REQ`, `FOURTH` and the three buttons (3.1.1). The pin plan has it, sheet 5 not yet; `check_chips.py` names the five pins until it does.
+- [x] 10 kΩ, not 1, at the FPGA ahead of `REQ`, `FOURTH` and the three buttons (3.1.1).
 - **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA; pulling PROGRAMN low can only make it load its own flash again.
 
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)

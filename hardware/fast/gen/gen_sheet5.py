@@ -2,7 +2,8 @@
 from sheetlib import NC, K, Sheet
 
 V = "+3V3_FPGA"
-SERIES = ("HEARTBEAT", "READY", "FRAME", "ACCEPTED", "RUN_A", "RUN_B", "I_START", "LIGHT", "BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "REQ", "FOURTH")
+SERIES = ("HEARTBEAT", "READY", "FRAME", "ACCEPTED", "RUN_A", "RUN_B", "I_START", "LIGHT")
+READS = ("BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "REQ", "FOURTH")   # read by both chips
 # pin: net. What isn't here stays open: the pin has its pull-down inside
 PINS = {n: "GND" for n in (6, 22, 33, 44, 56, 72, 79, 92)} | {n: V for n in (5, 11, 23, 26, 46, 50, 55, 73, 80, 93, 100)} | {
     1: "HEARTBEAT_F", 2: "READY_F", 3: "FRAME_F", 7: "ACCEPTED_F", 20: "ENC_B_F", 21: "ENC_A_F", 24: "ENC_Z_F",
@@ -32,9 +33,9 @@ def build():
     s.part("C0603_100n_50V", [V, "GND"])
     for line in ("ENC_A", "ENC_B", "ENC_Z"):
         s.part("R0805_10k", [line, "GND"])
-    s.row("1 kohm in every line to the other chip, to 5 V logic and from outside. Close to the FPGA", height=63.5)
-    for line in SERIES:
-        s.part("R1k", [line + "_F", line])
+    s.row("1 kohm in every line to the other chip and to 5 V logic. 10 kohm in the five that both chips read: this chip can't fake them. Close to the FPGA", height=63.5)
+    for line in SERIES + READS:
+        s.part("R1k" if line in SERIES else "R0805_10k", [line + "_F", line])
     s.column(248.92, 106.68)
     s.row("From the microcontroller. Close to the FPGA's pins 40, 42 and 30. 33 kohm: this chip can't raise a permission itself")
     for line in ("PERM_MOTOR", "PERM_READY"):
