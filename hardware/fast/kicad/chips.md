@@ -51,7 +51,7 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
 
 ## The fiber ports' 5 V is read at PA4
-`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead; it can say so at the box with the speaker. No other new part.
+`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** The pump then isn't ready. It can't tell a reader, because its ports are dead; it keeps the failure in its memory and reports it when the line speaks again, `warn=ports`. No signal from the speaker (specification, 3.1, 5.1).
 
 - **Why PA4:** it is the only free pin with a converter input. All others with one are taken [V, DS12231 table 12].
 - **Why such a small divider:** PA4 is of the kind TT_a. It takes no current from above its supply and bears 0.3 V while the chip has none [V]. The ports' 5 V can be there without the chip's 3.3 V. 47 and 2.2 kΩ give 0.22 V, at most 0.24 V at 5.25 V [C].

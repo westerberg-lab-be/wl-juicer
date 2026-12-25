@@ -121,7 +121,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 
 ### 4.2 When a line comes
 
-- Within 100 ms of a change (design value), once more 350 ms after the last change, at least every 250 ms during a run, otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.** If the light is dark too, the pump is off, has no power, or its fiber ports alone have no supply; it can't tell you which (8.5).
+- Within 100 ms of a change (design value), once more 350 ms after the last change, at least every 250 ms during a run, otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.** If the light is dark too, the pump is off, has no power, or its fiber ports alone have no supply; it can't tell you which (8.5). In the last case it says so once the ports work again: `warn=ports`.
 - **Before each arming** at least two complete lines with the current `cfg`, `fw` and `conf` arrive while the light is still dark: the pump arms only after such a line has left, and the dark lasts at least 3.4 s.
 
 ### 4.3 All words
@@ -140,7 +140,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late | The same |
 | `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked, or the phase drive has a fault | The same |
 | `memory` | New | The memory can't be written | The same |
-| `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order. Or the motor's supply doesn't come up at the start. Not the supply of the fiber ports: then the line is silent | The same |
+| `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order. Or the motor's supply doesn't come up at the start. Or the supply of the fiber ports reads wrong; if it is really gone, the line is silent | The same |
 | `retry` | New | Waiting after a missing dose, one cut off by the supply, or a small movement; `warn` says which | By itself, after 5 to 60 s |
 | **`gate`** | Old, **meaning narrowed** | **Only** PRIME or PURGE is being held | By itself, after release; at the latest 30 s after its movement (`button`) |
 | `hot` | New | Heat bracket too hot | By itself, when cool; at the latest after 10 minutes without a movement |
@@ -163,6 +163,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes, four within an hour or six within 4 hours. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
 | `watch` | At the start, the dose logic didn't notice missing reports; or the second chip's own count of the motor steps doesn't fit or can't be read; or the restart of the dose logic at the start had no effect | Repair it soon: one of two guards is gone |
 | `battery` | Packs low. **It no longer stops the pump** | Change them |
+| **`ports`** | New since 2026-12-25: the supply of the pump's fiber ports failed, or came and went; the line was silent then. It says nothing about a dose, but compare the totals. Stands until 100 doses in a row were confirmed, or until CLEAR | Look at the pump soon; if it comes again, use the slow pump and have it repaired |
 | **`switch`** | New since 2026-12-25: a switch between packs and motor is only half on, and heats. It says nothing about a dose | Switch the pump off after the session and have it repaired. If the box is hot, at once |
 | `float` | Bottle low, or the float's wire broken. **It no longer stops the pump** | Fill it |
 | `lost` | The memory was empty, or somebody put the standard limits back at the box | Set the limits again. Until CLEAR |
@@ -393,13 +394,17 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - **A dose with an unknown result counts as given** in that total, also toward the daily minimum (asked twice, "Count as given" is final). So: `given` + `unknown`, and after a pump restart at most one dose more, if one of yours is in none of the totals. The record still says "unknown". *Not covered by the owner's answer:* an interval that can't be settled for other reasons and may hold many doses; the question named one dose, about 0.065 mL. "Possibly one dose more" (6.2) also stays as it is.
 - **An effect of two answers together:** the pump keeps trying after every missing dose, and each missing dose counts as given, also toward the daily minimum. **If every dose misses, about 4 mL an hour are booked that the animal didn't get; it can look as if it had its juice when it had little.** So: raise the alert at the first `warn=miss` and keep it standing until the word is gone; show `unknown` apart from `given`, always.
 - **Alert:** when the pump locks, wl-xcon alerts a named person, who looks at animal and pump within 30 minutes. A lock is any `lock` number other than 0. Every `warn` word needs an alert too. **Silence of the line needs the same alert:** a pump without power sends nothing (our proposal; you agreed on 2026-12-24).
-  - **Please let its text name the causes when the light is dark too:** "The pump sends nothing and is dark: it is switched off, has no power, or its fiber ports have failed. At the box: is it on, are the packs on? If so, take the animal away from the spout and press PRIME. If the pump turns, its ports have failed: use the slow pump and have it repaired." The pump can't report this itself.
+  - **Please let its text name the causes when the light is dark too:** "The pump sends nothing and is dark: it is switched off, has no power, or its fiber ports have failed. At the box: is it on, are the packs on? If so, take the animal away from the spout and press PRIME. If the pump turns, its ports have failed: use the slow pump and have it repaired. If nothing turns, that proves nothing: it may be locked, or waiting for CLEAR." The pump can report it only afterwards, when its ports work again: `warn=ports`.
 - **The same alert if the pump isn't ready for more than about 70 s, whatever the reason** (our proposal, not the owner's word; you agreed on 2026-12-24). Example: a sender that never pauses for 1 s keeps the pump dark with `why=quiet`. The animal gets nothing, and no staff word appears.
   - **Not after a stop that you sent yourself;** that is a lock and has its own alert.
   - A PRIME or PURGE needs no exception: one press and the start after it take at most about 25 s. A button that stays pressed is ignored after 30 s, with `warn=button`.
-- **An alert for "ready but dark"** (new, not agreed yet; our proposal, not the owner's word). If the light has been dark for 3 s without a break, and every complete line that arrived in this time, at least two, says `armed=1`, the light's path is broken. A healthy pump is never dark for more than 120 ms while `armed=1`. The pump can't notice this itself.
-  - **Send no requests then:** the pump would still take them and give juice, and your count of the light would see none. If you sent some, its totals show what was given.
-  - Text: "The pump is ready, but its light can't be seen. Check the light fiber, its plugs and the receiver. If they are in order, the pump's light has failed: use the slow pump and have it repaired."
+- **An alert for "ready but dark"** (**new, not agreed, the owner is asked;** our proposal). If the light has been dark for 3 s without a break, and every complete line that arrived in this time, at least two, says `armed=1`, the light's path is broken. A healthy pump is never dark for more than 120 ms while `armed=1`. The pump can't notice this itself.
+  - **Raise the alert and go on by the totals.** The pump works, and its limits, locks and the stop don't need the light. `given` comes from the encoder. An alert that stopped the juice would make a working pump useless.
+  - **One reward at a time.** Start it only on a line that is proved new (6), says `armed=1` and `queued=0`, with nothing open. **Start the next only when the last one is settled** (6). Pace the pulses by time, at least 70 ms apart (8.3).
+  - **What is lost:** the exact time of each dose, and one of two confirmations. Record that with each reward given this way.
+  - **Stop and alert** if the line falls silent too, if a reward doesn't settle, or **while the encoder is run anyway:** then nothing confirms a dose.
+  - **Until your programs can do this, they send no requests and alert.** That holds for wl-xcon and for the kiosk. The kiosk's board counts by the light and sends one pulse per confirmation, so its rewards would end short and stop after three; it needs a change by its own project.
+  - Text: "The pump is ready, but its light can't be seen. Check the light fiber, its plugs and the receiver. If they are in order, the pump's light has failed: have it repaired. Rewards go on without the exact time of each dose." Until your programs can go on, end it with: "No rewards until then: use the slow pump."
 - **A switch that clears a lock** (the owner: "Or a switch in xcon"). **Agreed on paper, not built.** It is a serial message on a fourth fiber, as you proposed, with three changes (8.6). The full text and the reasons: specification, 4.3.1.
   - **Before it unlocks** ("In person or on camera"; this replaces "Look on camera, confirm" of the same day): a person confirms with their name that they looked at the animal and the juicer, there or on camera. This also works on a rig without a camera, if someone has gone to look. The name and the reason for the lock are recorded. The pump can't check any of this.
   - **Which locks:** all of them ("All from Xcon"), also `limit` and `extra`. No exception is left: every lock has a number.
@@ -516,7 +521,8 @@ These four are real differences in what each project counts or records. The revi
 
 | Change, 2026-12-24 | Concerns |
 |---|---|
-| **2026-12-25, new, not agreed yet:** an alert for "ready but dark": light dark for 3 s while every line says `armed=1`; no requests then (8.5) | wl-xcon, wl-sync, wl-xarcade |
+| **2026-12-25, new, not agreed, the owner is asked:** an alert for "ready but dark": light dark for 3 s while every line says `armed=1`. **Rewards go on by the totals,** one at a time; until your programs can do that they stop and alert (8.5) | wl-xcon, wl-sync, wl-xarcade |
+| **2026-12-25, new, not agreed yet:** the warning `ports`: the supply of the pump's fiber ports failed or came and went (4.2, 4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `supply` also when the motor's supply doesn't come up at the start. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `current` also when more current flows than the two motor phases show; the text for `encoder` names the phase drive as a possible cause. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** a stop is repeated **until** `why=stop` stands, not once (8.6) | wl-xcon, wl-sync |
