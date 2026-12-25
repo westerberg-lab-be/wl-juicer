@@ -4,11 +4,13 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **How to read it**
 - One row per signal that crosses a sheet. Supplies are not rows; they are the columns.
-- Each column of a supply says what happens when it is at 0 V and the others are up.
+- Each column of a supply says what happens when it is at 0 V and the others are up. **`no_5V_no_3V3` is the chips' 5 V, `no_5V_PORTS` the fiber ports' own.**
 - `default` is the level the line takes when nothing drives it, and what makes it.
 - **Safe** means: no juice, no light that isn't a dose, no lock cleared, no part harmed.
 
-**The result, on paper: no single missing supply turns the motor.** Without 9 V the pass gates have nothing to rise to. Without 5 V the AND gates are off. Without its own 3.3 V a chip can't agree.
+**The result, on paper: no single missing supply turns the motor.** Without 9 V the pass gates have nothing to rise to. Without 5 V the AND gates are off. Without its own 3.3 V a chip can't agree. Without the ports' 5 V no request arrives.
+
+**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark and the pump doesn't notice, so the message comes from the reader. If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
 
 **Rewritten on 2026-12-24** after the owner's principle: no cut-offs, latch, timers, test voltage, straps, bench link or air sensor. `check_signals.py` reports a line that comes back.
 
@@ -42,7 +44,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps:** the number line behind a divider, each permission behind 33 kΩ with a BAT54, both close to the pin, with the large hysteresis on. The clamps must be on in the settings: without them a pin may leak too much for 33 kΩ. Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
 
-**One 3.3 V at 5.3 V:** at the FPGA at most 3.74 V on the permissions, 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. The other way round, the FPGA can raise a permission to 0.49 V, with 5.3 V at that chip to 0.74 V; below 0.8 V is low. At 60 °C leakage lifts a missing permission to at most 0.73 V at the FPGA. `check_pins.py` calculates all this from the resistors in the plans.
+**One 3.3 V at 5.3 V:** at the FPGA at most 3.66 V on the permissions, at 0 °C, where the diode drops most, and with a sound regulator (3.4 V at most). Only with a second fault, its 3.3 V at 3.5 V, 3.72 V at 25 °C and 3.76 V at 0 °C. At most 3.67 V on the number line and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. The other way round, the FPGA can raise a permission to 0.49 V, with 5.3 V at that chip to 0.74 V; below 0.8 V is low. At 60 °C leakage lifts a missing permission to at most 0.73 V at the FPGA. `check_pins.py` calculates all this from the resistors in the plans.
 
 **Read since** (2026-12-25): the FPGA maker's guide FPGA-TN-02155 5.1 for the resistors at the kept pins (specification, 4.3), and RM0444 rev. 6: a new chip ignores the boot pin PA14 (specification, 5.7).
 
@@ -69,4 +71,4 @@ Decided on 2026-12-24. The specification has them in full.
 
 **First check of the 10 kΩ:** 0.33 mA at 3.3 V and 0.5 mA at 5 V, far below what logic gives; about 6 µs with the 0.6 nF gate of a transmitter transistor [A]. A filter resistor ahead of one must stay below 330 Ω, so that it takes less than about 3 % of the level. To be repeated with the real parts (plan, task 5).
 
-**Assumption to measure on the first board:** an unpowered fiber receiver reads dark.
+**Assumption to measure on the first board:** a fiber receiver without supply reads dark, and doesn't read light for 3 ms while its supply rises or falls.

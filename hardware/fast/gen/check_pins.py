@@ -14,7 +14,7 @@ or a timer input. Those are in PORTS, from the maker's sheet (DS12231 Rev 5: Tab
 functions (AF) in the plan come from the second reading and aren't checked here.
 `--selftest` plants faults of each kind.
 """
-import copy, csv, pathlib, re, sys
+import copy, csv, math, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 MCU, FPGA, AND, BUF = "STM32G081RBT6", "LCMXO2-1200HC", "SN74HCT08", "SN74LVC541A"
@@ -75,10 +75,12 @@ MUST = {
 
 # One 3.3 V regulator passes 5 V on: what then reaches the other chip (specification, 7.2)
 HIGH, RAIL = 5.3, (3.1, 3.5)               # V: the most that passes as good 5 V; the window of a good 3.3 V (5.1)
+SOUND, COLD = 3.4, 0                       # V: the most a sound 3.3 V regulator gives [TPS7A45 sheet]; C: the cold end, where a diode drops most
 FPGA_MAX, FPGA_HIGH = 3.75, 2.0            # V: absolute maximum at a pin; high from here (LVCMOS33) [XO2 sheet]
 MCU_ABOVE = 4.0                            # V above its supply at an FT pin, internal pulls off [Table 18]
 DROP, LEAK, PART = 0.05, 10e-6, 0.01       # V lost in an output at 1 mA [C, 0.4 V at 8 mA]; A into a pin with its clamp on; resistors
 SCHOTTKY, CLAMPED = 0.24, 1e-4             # V across a BAT54 at 0.1 mA, the most at 25 C [its sheet]
+DECADE, COLDER = 0.07, 1.77e-3             # V less for a tenth of the current; V more for each K colder [its curves, a typical part]
 # A back through a BAT54 at 60 C. Its sheet gives the curves of a typical part (figure 3, read by eye at 3.3 V: 0.05 uA
 # at 25 C, 5 uA at 85 C, so about 0.8 uA at 60 C) and a maximum only at 25 C, ten times the typical value. Ten times and a little [C].
 BACK = 9e-6
@@ -167,10 +169,12 @@ def behind_divider(series, ground):
     return most, (RAIL[0] - DROP) * part - LEAK * 1e3 * series * part
 
 
-def behind_schottky(series):
+def behind_schottky(series, supply=SOUND, celsius=COLD):
     """A permission at the FPGA: the most with 5 V on the microcontroller and the current then, the least high level,
     and the most low level at 60 C, with the microcontroller in reset: only the resistors to ground hold the line."""
-    most, ohms = RAIL[1] + SCHOTTKY, 1e3 * series
+    ohms, most = 1e3 * series, supply + SCHOTTKY
+    for _ in range(50):                    # the drop follows the current, the current the drop
+        most = supply + SCHOTTKY + DECADE * math.log10((HIGH - most) / (ohms * (1 - PART)) / 1e-4) + COLDER * (25 - celsius)
     low = (LEAK + BACK) * (ohms + 1e3 * TO_GROUND) * (1 + PART)
     return most, (HIGH - most) / (ohms * (1 - PART)), RAIL[0] - DROP - LEAK * ohms * (1 + PART), low
 
@@ -196,7 +200,7 @@ def pushed_back(pull, series):
     return RAIL[1] + (HIGH - RAIL[1]) * pull * (1 + PART) / (pull * (1 + PART) + series * (1 - PART))
 
 
-def crossing(rows, plans):
+def crossing(rows, plans, supply=SOUND):
     """One chip's 3.3 V at 5 V: does any line harm the other chip? Returns findings and figures."""
     out, volts = [], {}
     mcu, fpga = ({r["signal"]: r for r in plans[p] if r["signal"] != "-"} for p in (MCU, FPGA))
@@ -213,8 +217,8 @@ def crossing(rows, plans):
                     if not m:
                         out.append(f"{s}: no resistor and BAT54 ahead of the FPGA")
                         continue
-                    (most, amps, least, low), up = behind_schottky(float(m[1])), [raised(float(m[1]), v) for v in (RAIL[1], HIGH)]
-                    volts[s] = (f"{most:.2f} V, high level at least {least:.2f} V, low level at most {low:.2f} V, "
+                    (most, amps, least, low), up = behind_schottky(float(m[1]), supply), [raised(float(m[1]), v) for v in (RAIL[1], HIGH)]
+                    volts[s] = (f"{most:.2f} V at {COLD} C, high level at least {least:.2f} V, low level at most {low:.2f} V, "
                                 f"raised by the FPGA to {up[0]:.2f} V, to {up[1]:.2f} V if that chip has {HIGH} V")
                     if least < FPGA_HIGH:
                         out.append(f"{s}: {least:.2f} V isn't high for the FPGA")
@@ -225,7 +229,7 @@ def crossing(rows, plans):
                     if up[1] > LOW:
                         out.append(f"{s}: the FPGA alone can raise it to {up[1]:.2f} V")
                     if most > FPGA_MAX:
-                        out.append(f"{s}: {most:.2f} V at the FPGA, {FPGA_MAX} V allowed")
+                        out.append(f"{s}: {most:.2f} V at the FPGA at {COLD} C, {FPGA_MAX} V allowed")
                     continue
                 m = re.search(r"([\d.]+) kohm in series and ([\d.]+) kohm to ground", far)
                 if not m:
@@ -376,6 +380,8 @@ def check(rows, pins, plans):
     found, volts = crossing(rows, plans)
     out += found
     said.append("At the FPGA's pins with 5.3 V on the microcontroller (3.75 V allowed): " + "; ".join(f"{s} {v}" for s, v in volts.items()))
+    edge = [behind_schottky(33, RAIL[1], c)[0] for c in (25, COLD)]
+    said.append(f"Second fault, the FPGA's supply at {RAIL[1]} V, the edge of the firmware's window: {edge[0]:.2f} V on a permission at 25 C, {edge[1]:.2f} V at {COLD} C")
     return out, said
 
 
@@ -489,6 +495,9 @@ def main():
     if "--selftest" in sys.argv:
         todo = plants(rows, pins, plans)
         missed = [what for what, r, p, q, words in todo if not any(words in f for f in check(r, p, q)[0])]
+        todo.append("the FPGA's regulator at 3.5 V: too much for a permission's pin, but only in the cold")
+        if behind_schottky(33, 3.5, 25)[0] > FPGA_MAX or not any("at 0 C" in f for f in crossing(rows, plans, 3.5)[0]):
+            missed.append(todo[-1])
         print(*(f"planted fault not found: {m}" for m in missed), sep="\n", end="\n" if missed else "")
         print(f"{len(todo) - len(missed)} of {len(todo)} planted faults found")
         out += missed

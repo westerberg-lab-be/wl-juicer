@@ -70,6 +70,8 @@ For readers who want the reasons. "9y" is the concept study before this specific
 
 **Changed after the sixth review** (2026-12-25, [K]): each permission reaches the FPGA behind 33 kΩ, not 47, and has 10 kΩ to ground at both ends (3.1.1); the FPGA acts on a missing permission after 10 µs, not after one clock (4.2, 4.4); the lines with pull-ups at the FPGA's 3.3 V aren't believed while its heartbeat is missing (5.1); two rules more for PROGRAMN (4.3).
 
+**Changed after sheets 1 to 3 and the seventh review** (2026-12-25, [K]): the fiber ports have a 5 V of their own, and what follows if it fails (3.1, 7.3); the FPGA is restarted once after every start of the microcontroller, whose brown-out reset is switched on (4.3, 5.7); the warning `switch` (5.1, 5.4); figures of the phase drive from sheet 3 (3.3, 3.4, 7.1); sense resistors of 5 W (2, 7.1, 8); what follows when count and levels can't be read (5.1). Figures: `hardware/fast/kicad/power.md` and `phase.md`. Sheet 3 passed its review (the eighth). **From that review:** more rail current than the phases show is now `current` (5.1); what is left with three faults, and what the layout must do (7.1, 8).
+
 **Changed after the review of that rewrite** (2026-12-24, [K] unless marked): "run anyway" passes over readings only, so the words `current` and `clock` are split and `short` and `logic` are new (5.1, 5.5); the microcontroller checks both "run" lines without the encoder (5.1); PRIME counts only after 1 s of release (4.2); phase current, rail comparison and temperature sensor only warn (5.1); a fuse in each phase (7.1); a count in each frame and a test of that watch (4.3); CLEAR three times only within 2 s of each other (5.2).
 
 **Against the study and the first review**
@@ -171,7 +173,7 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | Bridge, high side, 4 | IRF4905PBF, on the board | 55 V, 0.02 Ω at 10 V, threshold 2-4 V, gate ±20 V, 62 K/W without heat sink [V]: about 0.4 W, 25 K, no heat sink [C] |
 | Series resistor, 2 | Vishay RH0501R000FE02, 1 Ω, 50 W | 5 × rated power for 5 s; 71 × 29 × 15.5 mm; 50 W only on a 305 mm square panel [V]. Here 6 W, 24 W with a fault |
 | **Phase fuse, 2** (new) | **Littelfuse 0287005.PXCN**, ATOF blade fuse, 5 A, 32 V, in series with the 1 Ω. Holder: **Keystone 3557-2**, through-hole | Fuse [V, sheet of 2022]: series 287, which replaced the obsolete 257; cold 17.85 mΩ, melting 26 A²s; times and temperature: 7.1. Holder [V]: for ATOF 287, 30 A, up to 145 °C, 19.8 × 6.8 mm. In stock at DigiKey: 77,674 and 233,826 |
-| **Sense resistors, 2 × 2** | **WSL2512R4000FEA, 0.40 Ω, 1 W, two in parallel per phase** | Metal strip; derate to 80 % at 0.5 Ω [V]. Load 1.25 W per pair while running, 2.5 W for 25 ms [C]. Replaces CSRN2512, whose maker refuses the download |
+| **Sense resistors, 2 × 2** | **Vishay WSR5R1000FEA, 0.10 Ω, 5 W, two in series per phase** (sheet read twice) | 15 W for 5 s; 5 W without end if the board holds their terminals at 120 °C or below [V]. Each takes 0.66 W while running and 1.26 W at the start setting [S]. The limiter sees 0.20 Ω as before. They replace two of 0.40 Ω and 1 W in parallel, which a shorted pass transistor would have taken far beyond their rating |
 | Limiter transistor, 2 | MMBT3904LT1G | Turn-on voltage 0.65-0.85 V at 10 mA, saturated [V]; simulated with onsemi's own model (3.4) |
 | FPGA | LCMXO2-1200HC-4TG100C | 64 kbit block memory, own flash, internal oscillator only 5.5 % accurate, outputs off with a weak pull-down when blank [V, 2013 edition] |
 | Clock of the FPGA | ECS-2520MV-250-BN, 25 MHz | ±50 ppm all in, 1.6-3.6 V, output can be switched off by pin 1: tie it high [V] |
@@ -182,19 +184,19 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | Supply switch | SQM120P04-04L, P-channel, 40 V | 4-6 mΩ, gate ±20 V, 0.40 K/W [V]: 0.3 W at 7 A [C] |
 | Battery switch | LTC4414 (today's part) | 3-36 V; gate clamp 8-9 V [V] |
 | 9 V rail | TPS7A4901 | 3-35 V in, 150 mA [V] |
-| 5 V rail | TPS7A4501KTTR (today's part) | 20 V maximum input [V] |
+| **5 V, two regulators:** `+5V` for the chips, logic, encoder and amplifiers, `+5V_PORTS` for the four fiber ports alone | TPS7A4501KTTR, 2 | 20 V maximum input [V]. One regulator would reach 143 °C; two stay at 99 and 115 °C [C]. Each needs its own copper, 1000 mm² on top and 2500 below |
 | **3.3 V, two: one for each chip** | TPS7A4533, made from 5 V | Input may be up to 20 V [V] |
 | Bridge driver, 2 | TC4427A, one per phase | 4.5-18 V, at most 22 V; switches at 0.8 / 2.4 V, so the FPGA drives it directly [V] |
 | Sounder, knob, op-amp | CPT-1495C-300, P16NP103MLB15, TLV9001 | 3.7 |
 | **Capacitors of the power path** | Rubycon ZLH: 35ZLH2200MEFC16X25 and 35ZLH470MEFC10X16 | 2200 µF, 35 V: 16 × 25 mm, 13 mΩ, 2.54 A ripple at 120 Hz. 470 µF, 35 V: 10 × 16 mm, 28 mΩ [V]. Replaces EEU-FR1V222B: 35 left, and its sheet can't be loaded |
-| **Main switch** | SQM120P04-04L, as the supply switch | **Heat:** at 9 A at most 0.48 W, about 19 K on 6.5 cm² of copper [V, C]. **Gate:** 12 V Zener (MMSZ5242B) and a resistor from gate to source, a resistor in series to the button; the pack's 16.8 V stay below its ±20 V. **Filling 2200 µF** at about 3 A takes 11 ms and warms it by at most about 15 K [C]. **Slow only when switching on:** switched off under 8 A it must be off within 50 ms, or it takes more than its sheet allows for long. Sheet 1 has to show both |
+| **Main switch** | SQM120P04-04L, as the supply switch | **Heat:** at 9 A at most 0.48 W, about 19 K on 6.5 cm² of copper [V, C]. **Gate:** 12 V Zener (MMSZ5242B) and a resistor from gate to source, a resistor in series to the button; the pack's 16.8 V stay below its ±20 V. **Filling 2200 µF:** 2 to 3 A, full after 41 to 99 ms; in the worst corner 4.3 A and 16 K warmer [S]. **Slow only when switching on:** switched off under 8 A it is off in 8 to 14 ms, 23 ms at worst; it must be off within 50 ms, or it takes more than its sheet allows for long [S]. **Two 220 nF in series from drain to gate,** at the supply switch too: a single one that fails short would hold the transistor half on |
 | **3.3 V regulators, 2** | TPS7A4533DCQR | **The output may stand above the input:** with 0 V at the input at most 1 mA flows back at 3.3 V. Stable from 10 µF up. 3.2-3.4 V from 4.3 V in; 1.5 A [V] |
 | **Both must agree** | SN74HCT08DR, one case | High from 2.0 V [V]. Its four gates are all used: both "run", the light, and "start" as the 5 V driver of the offset (3.3) |
 | **Encoder filter** | SN74AHCT14DR, one case | Schmitt gates for A, B, Z; the buffers behind it need fast edges. High at 2.1 V at the latest [V]. It inverts: with two gates in a row, all six are used and nothing is turned over |
 | **Buffers 5 V to 3.3 V, 2** | SN74LVC541A, one for each chip | Takes 5.5 V at its inputs, also without its own supply [V] |
 | **Rail amplifier** | INA180A2, gain 50 | 5 mΩ × 50 = 0.25 V per ampere [V, C] |
 | **Rail current resistor** | WSL25125L000FEA18, 5 mΩ, 2 W | 0.4 W at 9 A [V, C] |
-| **Clamps** | Rail SMCJ20A, **and one at each pack** (new); lines SM05T1G; gates 12 V MMSZ5242BT1G and 18 V SZMMSZ5248BT1G; **BAT54 from the output of the 9 V regulator to its input and in the gate network of each switch** (new) | SMCJ20A: conducts from 22.2-24.5 V, at most 32.4 V at 46 A: below the 35 V of the capacitors and the 40 V of the switches [V]. At a pack wired the wrong way round it blows the fuse; without it the LTC4414 would see -16.8 V, and it takes -14 V. BAT54 at the regulator: its output may stand only 0.3 V above its input [V]. In the switches: off within 8 to 13 ms instead of 100 ms [S] |
+| **Clamps** | Rail SMCJ20A, **and one at each pack** (new); lines SM05T1G; gates 12 V MMSZ5242BT1G and 18 V SZMMSZ5248BT1G; **BAT54 from the output of the 9 V regulator to its input and in the gate network of each switch** (new) | SMCJ20A: conducts from 22.2-24.5 V, at most 32.4 V at 46 A: below the 35 V of the capacitors and the 40 V of the switches [V]. At a pack wired the wrong way round it blows the fuse; without it the LTC4414 would see -16.8 V, and it takes -14 V. BAT54 at the regulator: its output may stand only 0.3 V above its input [V]. In the switches: off within 8 to 14 ms instead of 100 ms [S] |
 | **Temperature sensor, chosen** | Vishay NTCALUG01T103FA, 10 kΩ ±1 %, B 3984 K | On the heat bracket; replaces the switch 67L075; read by the firmware. -55 to +150 °C, lug for M3, 2.7 kV between leads and lug, two leads of 150 mm, AWG 26 [V] |
 | **Fuse holder** | Keystone 3557-2 | Four holes, 13.5 × 3.4 mm. The sheet prints 1.6 mm for legs 1.57 mm wide; ours are 1.7 mm, so that PCBWay's tolerance leaves 1.62 mm [V, C] |
 | **Connectors** | Motor: JST VH, 4-pin, 10 A. Packs and series resistors: On Shore OSTTC022162, 15 A. Encoder: JST PH, 5-pin. **Temperature sensor: JST PHD, two rows of 4,** two pins used. All other plugs: JST XH, 3 A | Replace Molex and Phoenix, whose sites refuse their drawings. XH is too weak for the motor's 3.5 A. The temperature sensor's plug is of a kind used nowhere else on the board, so it can't be exchanged |
@@ -208,10 +210,14 @@ All sheets named here are now read, except those marked [distributor]. The 67L07
 
 ## 3. Circuits
 ### 3.1 Power path
-Pack plates → 10 A fuse at each plate → feedthroughs → LTC4414 pair → **main switch** → 2200 µF → **supply switch** → **rail current resistor (5 mΩ) with its own amplifier to the microcontroller** → 470 µF + clamp (24 V class) + 1 kΩ bleeder → motor bridge. The 9 V and 5 V rails branch off **before** the supply switch. **3.3 V is made from 5 V,** so it never exists without 5 V.
+Pack plates → 10 A fuse at each plate → feedthroughs → LTC4414 pair → **main switch** → 2200 µF → **supply switch** → **rail current resistor (5 mΩ) with its own amplifier to the microcontroller** → 470 µF + clamp (24 V class) + 1 kΩ bleeder → motor bridge. The 9 V rail and both 5 V rails branch off **before** the supply switch. **3.3 V is made from the chips' 5 V,** so it never exists without it.
 - **The power button works the main switch** (new, 2026-12-24) [K]: a P-channel transistor of the type of the supply switch, with a slow gate so that the 2200 µF fills gently. The button carries only its gate current. Everything in the box is behind it. The LTC4414's own control input can't do this: the body diodes of its transistors would go on conducting.
 - **Two readings:** each pack ahead of the main switch, for the status line; and the voltage at the 2200 µF, to tell a power cut from another fault.
 - **Two 3.3 V regulators, one for each chip** [K]. One that fails and passes 5 V on can then destroy only its own chip, not both (7.2). Each chip's input buffer runs on its own chip's 3.3 V. **1 kΩ in series with every line between the two chips, and from a chip to 5 V logic,** against shorts. Against 5 V on one chip it isn't enough: 3.1.1.
+- **Two 5 V regulators** [K]: `+5V` for the chips and all else, `+5V_PORTS` for the four fiber ports. **"5 V" in this text, "5 V good", `V5_SENSE` and the word `supply` always mean the chips' `+5V`.** The ports' 5 V has no reading.
+  - **`+5V_PORTS` missing:** the light and the status line are dark, and the receivers read "no request, no stop" [A: an unpowered receiver reads dark; measured on the first board]. **The pump itself doesn't notice.** No `why`, no `fail` number, so "run anyway" doesn't apply; it couldn't help, because no request arrives. The message has to come from the reader: **a silent line and a dark light together raise the alert** that a pump without power raises. Its text names the three causes, and staff tell them apart at the box (7.3).
+  - **`+5V` missing, `+5V_PORTS` there:** both chips are off. The transmitters still have a supply, so **only the 10 kΩ at their transistors keep light and status dark.** Sheet 7 has to show it: a light that stays on would mean "ready". The same with 16.8 V on the ports' rail.
+  - **`+5V_PORTS` coming and going while the pump is ready:** its light goes dark and comes back without a dose. The totals show that none was given. Whether a receiver reads light for a moment while its supply rises, nobody has measured. From 3 ms on that would be one dose, on the fourth fiber from 50 ms on a pause. To be measured on the first board, with slow and fast edges (12).
 - **Why the main switch stays a transistor:** I looked for a power switch that carries the 8-9 A itself. Sealed ones with 15-20 A at 12-30 V exist [distributors' texts]. None that I found states how it bears closing onto 2200 µF: about 150 A for some 0.2 ms [C, with 0.1 Ω assumed]. That can weld the contacts, and then it fails just like a shorted transistor; it can also make a pack cut out. The transistor fills the capacitor gently.
 - **If the main switch fails closed, the power button does nothing.** Staff then take the packs off their plates (section 8).
 
@@ -221,10 +227,10 @@ Decided 2026-12-24 for the signal list (`hardware/fast/signals.csv`). Parts and 
 - **An analog signal reaches it only through a divider.** The pin stays inside its limits at the highest input, 5.25 V from an amplifier, also with the chip unpowered; the current into the pin stays below the sheet's figure.
 - **A 3.3 V signal enters 5 V logic only where 2.0 V counts as high.**
 - **If one 3.3 V rises to 5 V, no pin of the other chip gets more than it may bear** [K, C; checked by `hardware/fast/gen/check_pins.py` with 5.3 V, the most that still passes as a good 5 V]. A series resistor alone can't do that: it only works against a clamp.
-  - **Microcontroller at 5.3 V, its lines to the FPGA:** the FPGA bears 3.75 V [V]. Its bottom bank has clamps, but a clamp holds the pin at the FPGA's supply and a diode's drop: **about 3.9 to 4.2 V behind 1 kΩ,** too much, and a larger resistor changes little. (The drop, 0.5 to 0.7 V, isn't in the sheet [A].) **So the number line has a divider at the FPGA: 1 kΩ and 2.2 kΩ to ground, 1 %. At most 3.67 V;** a high level still gives at least 2.08 V, and 2.0 V is enough. Delay about 10 ns. **Each permission has 33 kΩ and a BAT54 to the FPGA's 3.3 V:** at most 3.74 V, a high level at least 2.72 V. The three lines stand in the bottom bank with the clamps on as well; those work only while the FPGA has its supply and its settings.
+  - **Microcontroller at 5.3 V, its lines to the FPGA:** the FPGA bears 3.75 V [V]. Its bottom bank has clamps, but a clamp holds the pin at the FPGA's supply and a diode's drop: **about 3.9 to 4.2 V behind 1 kΩ,** too much, and a larger resistor changes little. (The drop, 0.5 to 0.7 V, isn't in the sheet [A].) **So the number line has a divider at the FPGA: 1 kΩ and 2.2 kΩ to ground, 1 %. At most 3.67 V;** a high level still gives at least 2.08 V, and 2.0 V is enough. Delay about 10 ns. **Each permission has 33 kΩ and a BAT54 to the FPGA's 3.3 V:** with a sound regulator there, 3.4 V at most [V], the pin gets at most 3.66 V, even at 0 °C, where the diode drops most [C]. **Only with a second fault,** the FPGA's 3.3 V at 3.5 V, the edge of the firmware's window, is it 3.72 V at 25 °C and 3.76 V at 0 °C. A high level is at least 2.72 V. The three lines stand in the bottom bank with the clamps on as well; those work only while the FPGA has its supply and its settings.
   - **Lines that both chips read (the buttons for PRIME and PURGE, the request, the fourth fiber):** pull-ups to the *FPGA's* 3.3 V, and **22 kΩ ahead of the microcontroller's pin.** Even if the broken microcontroller drives its input with 5.3 V, at most 3.65 V are on the line.
   - **The low level of a permission at 60 °C:** the leakage of the BAT54 and of the pin lifts it. Together at most 19 µA: 10 for the pin [V], 9 for the diode [C: the sheet gives a maximum only at 25 °C; its typical curve, read by eye and interpolated, gives 0.8 µA at 60 °C, and at 25 °C the maximum is ten times the typical value]. **That makes at most 0.73 V; below 0.8 V is low.** The worst case is the microcontroller in reset, when only the resistors to ground hold the line. With 47 kΩ it would be about 1 V there; 39 kΩ and one resistor to ground would give 0.96 V.
-    - *Why not a diode that leaks less:* BAS40 and BAS70 leak much less when hot, about a sixth and a twentieth at 85 °C, but drop more. At 0.1 mA and 25 °C their curves show about 0.26 and 0.30 V, typical, more when cold, and their sheets give no maximum below 1 mA (0.38 and 0.41 V) [V: onsemi]. Above 0.25 V the pin gets more than 3.75 V. The BAT54 has at most 0.24 V at 0.1 mA [V]; here about 50 µA flow.
+    - *Why not a diode that leaks less:* BAS40 and BAS70 leak much less when hot, about a sixth and a twentieth at 85 °C, but drop more. At 0.1 mA and 25 °C their curves show about 0.26 and 0.30 V, typical, more when cold, and their sheets give no maximum below 1 mA (0.38 and 0.41 V) [V: onsemi]. With 3.5 V at the FPGA a drop above 0.25 V is too much, already without the cold. The BAT54 has at most 0.24 V at 0.1 mA and 25 °C [V]; here about 50 µA flow.
   - **The FPGA can't give a permission itself.** If it drives such a pin high by mistake while the microcontroller is in reset or blank, the line reaches at most **0.49 V** behind the 33 kΩ [C]. If at the same time its own supply is at 5.3 V, **0.74 V.** The AND gate takes everything below 0.8 V as low. With 1 kΩ the FPGA alone would hold both yeses. A solder bridge can't do it either: beside a permission's pin stand only spare pins, ground, and outputs that are low in reset.
   - **The supply switch's transistor hangs on the same line and must be surely off at 0.49 V, and at 0.74 V too, at 60 °C.** So no bipolar transistor; it turns on near 0.6 V. The BSS138 begins at 0.85 V at the least [V, at 25 °C]; hot it begins earlier, so sheet 4 has to show it for 0.74 V (task 5).
   - **The 33 kΩ make these two inputs slow, about 2 µs, and open to disturbances.** So both have the large hysteresis (450 mV typical [V]), the resistor and the diode stand close to the FPGA's pin, and **the FPGA acts only when the input has been low for 10 µs without a break** (4.2). The motor doesn't wait for that: the AND gates cut "run" at once.
@@ -233,10 +239,10 @@ Decided 2026-12-24 for the signal list (`hardware/fast/signals.csv`). Parts and 
   - **FPGA at 5.3 V:** the microcontroller's digital pins bear 4.0 V above their own supply, so 7.1 V, as long as their internal pull resistors are off [V]. **They stay off at all lines from the FPGA** (task M1). **Left, a double fault:** the FPGA at 5.3 V while the microcontroller has no supply at all. Then 5.3 V stand at pins that bear 4.0 V, behind 1 kΩ. The microcontroller may break. Without its supply it gives no permission; whether a broken one could, nobody can say.
 - **10 kΩ to ground at the receiving end** (at the two permissions a second one at the microcontroller) of both "run", the start signal, both permissions, the drive lines behind the AND gates, the supply switch's transistor, light and status. The four bridge lines get none: behind their 10 kΩ in series it would halve the level to 1.65 V, between the driver's 0.8 and 2.4 V. They need none.
 ### 3.2 Phase drive (twice)
-Motor rail → high-side bridge pair → coil → low-side bridge pair → **5 A fuse** → 1 Ω → pass transistor → 0.20 Ω → ground.
+Motor rail → high-side bridge pair → coil → low-side bridge pair → **5 A fuse** → 1 Ω → pass transistor → 0.20 Ω (two of 0.10 Ω in series) → ground.
 - **Series resistors:** they stand on the floor plate; two 2-pole screw terminals on the board take their four wires.
-- **Phase fuse:** in its holder on the board, between bridge and terminal. It adds 18 mΩ cold and about 26 mΩ warm [V: 128 mV at 5 A], 2 to 3 % of the 1 Ω: at 2.7 A 0.07 V and 0.2 W [C]. **Not simulated:** the plan repeats the limiter with it (task 4).
-- **Bridge gates:** each leg has one driver output (half a TC4427A, fed from the motor rail) and 1 kΩ to each gate. One signal per leg, so logic can't switch both transistors on; the short overlap while switching goes through the limiter.
+- **Phase fuse:** in its holder on the board, between bridge and terminal. It adds 18 mΩ cold and about 26 mΩ warm [V: 128 mV at 5 A], 2 to 3 % of the 1 Ω: at 2.7 A 0.07 V and 0.2 W [C]. It changes no current by more than 0.1 A [S, sheet 3].
+- **Bridge gates:** each leg has one driver output (half a TC4427A, fed from the motor rail) and 1 kΩ to each gate. One signal per leg, so logic can't switch both transistors on; the short overlap while switching goes through the limiter. **`LEG` high puts that coil end to ground,** low puts it to the motor rail.
 - **A 12 V zener from gate to source on all 8 bridge transistors.** The low-side sources swing to -4.4 V at each reversal [S]; with 16.8 V at the gate that makes about 21 V, and the IRLZ44N may have 16 V.
 - **Damping across the bridge output: 33 Ω, 1 W + 2.2 µF, 100 V. Must be fitted** (3.4). It loses up to 0.5 W [C].
 - **Limiter:** pass gate pulled up to 9 V through 1 kΩ, with 10 Ω at the gate. MMBT3904: collector on that gate node, emitter to ground, base to the top of the sense resistor through 100 Ω.
@@ -256,6 +262,8 @@ Motor rail → high-side bridge pair → coil → low-side bridge pair → **5 A
   | 14.4 V | 0.00 A | 8.1 A | 0.00 A: hidden |
   | 16.8 V | 0.00 A | 9.4 A | 0.01 A: hidden |
 
+  On the netlist of sheet 3 the shorted one gives 5.6 A at 10.5 V to 9.1 A at 16.8 V, the healthy one 0.00 A [S].
+
   The review found 2.1-3.2 A for the short. I don't know what makes the difference; both are far above the limit of 0.2 A. From 6 A the check for too much current may act first (`current`); the leg test then finds it at rest (`short`).
 - **10 kΩ in series with each of the four driver inputs,** close to the driver. Its input may be at most 0.3 V above its own supply [V], and that supply is 0 V whenever the supply switch is open, while the FPGA holds the inputs high.
   - Current then: at most 0.34 mA per input; it lifts the switched-off rail to 0.45 V [S]. The input still passes the 0.3 V by a diode drop, but at a current too small to harm [A: the maker gives no figure].
@@ -263,13 +271,14 @@ Motor rail → high-side bridge pair → coil → low-side bridge pair → **5 A
 - **The four low-side 1 kΩ resistors: 0.5 W, size 1210** (up to 0.26 W by hand calculation [10c]).
 - **Each driver has its own supply:** 47 Ω, 1 µF and an 18 V zener. The rail's 24 V clamp doesn't protect it: 18 V in use, 22 V at most [V].
 - **"Off" needs no logic:** the transistor that holds the pass gate at 0 V gets its gate from the **9 V rail** through 10 kΩ. Only "run" and the permission together pull it down. So the pass gate stays low while 9 V is there and 5 V or 3.3 V isn't yet. **It must be a logic-level type: BSS138LT1G,** threshold 0.85-1.5 V [V]. While 9 V rises, the pass gate then reaches at most 1.2 V; with a type that needs 2.5 V it reaches 2.0 V [S]. The pass transistor may conduct from 2.5 V. No 2N7002 here.
-- Links and footprints: a bridge across the pass transistor (fallback "resistors only"), an unfitted op-amp loop.
+- **Reading for the microcontroller:** gain 3, then a divider and 100 nF: **0.327 V per ampere, up to about 8 A,** at most 2.86 V; time constant 0.55 ms. The motor rail's current: 0.25 V per ampere, 0.136 V behind its divider.
+- Link across the pass transistor (fallback "resistors only"), not fitted. **With it there is no current limit, and "run" no longer stops the current.**
 ### 3.3 Start and run current
 - **Start 3.5 A:** no offset. The transistor turns on at about 0.70 V, so 0.70 / 0.20.
-- **Run 2.5 A:** a 5 V gate feeds the base through 2.15 kΩ and a blocking diode; about 2 mA through 100 Ω adds 0.2 V. (The diode's drop must be allowed for when the resistor is chosen.)
+- **Run 2.5 A:** a 5 V gate feeds the base through a resistor, 1 %, and a BAT54; about 2 mA through 100 Ω adds 0.2 V. **How the resistor follows:** what the gate really gives under its load, less the diode's drop, less the 0.7 V at the base, divided by those 2 mA. The first value left out the diode. The gate feeds both phases and is specified at 4 mA, which sets the smallest value. **The value and the current it gives stand in one place only:** `hardware/fast/kicad/phase.md`.
 - **It fails safely:** offset lost = 3.5 A, offset stuck on = 2.5 A [S].
 - **Move the knobs together:** a 5 A start reaches 5.5-6 A when cold, so the firmware's 6.0 A must then go to 7.5-8 A.
-- **Trim at build:** measure the standing current at both settings, choose the resistor.
+- **Trim at build:** measure the standing current at both settings, choose the resistor. A smaller one lowers the current.
 ### 3.4 Limiter, with the makers' models (Step 10c, ngspice)
 | Part | Model used |
 |---|---|
@@ -294,7 +303,7 @@ Motor rail → high-side bridge pair → coil → low-side bridge pair → **5 A
 - **Braking** (motor pushed by its load): coil up to 6.2 A, but only 4.0 A in the sense resistor, so no false stop. The low-side pair then takes up to 12 W, for the 20 ms of a ramp.
 - **Gate rail** at 7.5 V, source lead of 40 nH, gate resistors of 220 Ω, no series resistor: no relevant change.
 
-**Correction: the damping network is not optional.** The earlier runs used a calculation method that hides ringing. The loop itself, with the coil in place:
+**Correction: the damping network is not optional.** The earlier runs used a calculation method that hides ringing. The loop itself, with the coil in place **and little voltage across the pass transistor:**
 
 | | Crossover | Phase margin |
 |---|---|---|
@@ -304,7 +313,17 @@ Motor rail → high-side bridge pair → coil → low-side bridge pair → **5 A
 | **33 Ω + 2.2 µF (chosen)** | 25 kHz | 88° |
 | 33 Ω + 1 µF, transistor capacitance ×2 | 11 kHz | 90° |
 
-- The margin barely depends on the pass transistor's data, so the missing maker's model matters little here.
+**On the netlist of sheet 3, with 8 V across the pass transistor, the loop is faster and the margin smaller** [S: `hardware/fast/sim/phase.py loop`]:
+
+| | Crossover | Phase margin |
+|---|---|---|
+| **33 Ω + 2.2 µF, start / run** | 81 / 100 kHz | **71° / 77°** |
+| Same, transistor capacitance ×1.4, start / run | 63 / 78 kHz | 64° / 70° |
+| Same, ×2, start / run | 50 / 61 kHz | 56° / 63° |
+| Without damping | | −55° |
+
+
+- **The margin depends on the pass transistor's capacitance,** and the maker's model is missing. The factor 2 is a guess to cover that; at least 45° are asked for with it, 60° up to 1.4. The first board is measured (12).
 - Ringing at 11 kHz would also reach the recordings.
 - **Not covered:** the real layout, the real coil's iron loss, a sine as back-EMF.
 - **The makers' files are licensed:** they are not in this repository. The scripts read them from a folder outside it (`hardware/fast/README.md`).
@@ -488,6 +507,16 @@ In: request, encoder A/B/Z, PRIME, PURGE, both permissions, **the number line** 
   - **The count is made by the pass of the loop that has finished all checks,** and nowhere else. So a hanging program whose serial hardware goes on sending the last frame is noticed after 0.5 s as well; without the count never [S: `hardware/fast/sim/run_watch.py`].
   - **The microcontroller's watchdog is served at the same single place.**
   - **This watch is tested at every start:** in the first dark, before its first normal frame, the microcontroller sends frames **with the same count** for 0.6 s and looks whether the FPGA reports "no new frame". That tests the clock and the look at the count together; frames held back would test only the first [S]. During this test the report isn't `logic`. It costs no time: the dark lasts 3.4 s anyway. **If the test fails: `warn=watch`,** the pump goes on [K]. Left then: the watchdog alone.
+- **After every start of its own the microcontroller restarts the FPGA once** [K]. **Why:** when the only pack is off for about 0.15 s, the 3.3 V sag to about 2 V and not to 0 [S], and the FPGA doesn't get the clean start its sheet asks for. It could then run with spoilt settings.
+  1. In reset the microcontroller gives no permission, so the FPGA is in `STOPPED` 10 µs after the reset began. **A dose that was turning has already ended as `unknown`, and the queue is empty: the restart can't end a dose.**
+  2. It waits up to 20 ms for one valid frame. If one comes, it takes the FPGA's totals and the count of the minute into the FRAM, in one record, with the open dose booked as `unknown`. If none comes, the record in the FRAM counts, as after a power cut (5.3).
+  3. As soon as the FPGA's 3.3 V is in its window, after 100 ms in any case, it pulls the restart once. The FPGA loads its flash in about 2 ms [V, typical].
+  4. The first frame must show `up` begun afresh. If not, the restart line doesn't work: `warn=watch`, the pump goes on.
+  5. Then the test of the watch (above) and the rest of the dark. All of it fits into the 3.4 s.
+  - **It can't repeat a dose either:** the FPGA starts with an empty queue and the minute used up, and wants the request line low for 1 s. A pulse that is under way is lost, not kept.
+  - So `boot` and `fboot` both rise at every start of the microcontroller. If the FPGA alone restarts, only `fboot` does.
+  - **The same once more whenever the FPGA's 3.3 V was out of its window** and is back, but not while `supply` is run anyway: a wrong reading must not restart it again and again.
+  - **It works only if the microcontroller itself resets when its 3.3 V sag.** From the factory it does so only below 1.60 to 1.69 V [V]. So its brown-out reset is switched on, at the highest level (5.7).
 - Programming pins on an inside connector only; none but PROGRAMN is wired to the microcontroller.
 - **PROGRAMN** [V: FPGA-TN-02155 5.1]:
   - **By default it is an ordinary port once the FPGA runs, and then the restart does nothing.** The setting SDM_PORT must be PROGRAMN. JTAG_PORT stays enabled; the SPI and I²C ports are disabled.
@@ -548,7 +577,7 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 
 - **Why 50 ms:** 50 times longer than any letter, and less than one dose. A shorter flicker does nothing. A longer one costs a pause of about 5 s and the rest of that reward, never juice. **Both times are to be checked against wl-xcon's arrival tests.**
 - **Why a deliberate stop locks** (changed against the proposal, and against the earlier text here): the light can end without anybody wanting it, when the sender's computer restarts, its cable is pulled or its USB port sleeps. **Then a pump that gets ready by itself would let the same fault pour again, with nobody having looked.** With the lock the sender needn't hold the light, a dead sender can't undo a stop, and the look and the name come with the unlock. The price: a sender stuck at light locks the pump until somebody comes. It needs somebody anyway. After it the animal gets no juice until a person unlocks.
-- **After a pause below 2 s** the pump gets ready by itself: dark for at least 3.4 s, then the quiet line and the self-test. A pause is treated as a disturbance, not as a decision. So the sender holds a stop for at least 3 s, then checks for `why=stop` with a `lock` number, and sends it again if that is missing.
+- **After a pause below 2 s** the pump gets ready by itself: dark for at least 3.4 s, then the quiet line and the self-test. A pause is treated as a disturbance, not as a decision. So the sender holds a stop for at least 3 s, then checks for `why=stop` with a `lock` number, and sends it again **until** it stands: a repeated one can be lost as well (5.1).
 - **It stops PRIME and PURGE too** (changed: they were to go on). The motor permission falls, which opens the supply switch apart from the FPGA. So it also ends a pump whose dose logic runs away. The button must be pressed again afterwards.
 - **A stop while locked** adds the word `stop`, once, and so gives a new number after 2 s. An unlock on its way then no longer fits.
 - **An unlock during a stop** can't arrive: the light is steady, no letter gets through. While the light is on, nothing unlocks for long: after CLEAR the lock comes back in 2 s. Staff unplug the fiber.
@@ -625,27 +654,43 @@ The rules below are written for `UNLOCK`; checksum, times and the way the result
 | Own reading of a dose against the FPGA's light | 12 ms (10 ms net + 2) | Warn `count` |
 | Shaft total, without `MANUAL`, against 50 steps × `given`, at each idle | 25 steps too few | Warn `count`. An `unknown` dose sets the comparison afresh |
 | Encoder: no change at all while `ALIGN` moves the shaft; **or two missing doses in a row** (not cut off by the supply), because it can also fail only in motion | 2 steps; 2 doses | Reading: try again, `encoder`. **From the second missing dose on "run anyway" is offered.** A blocked shaft, a jam and a weak pack look the same |
-| Current of each phase in `ALIGN` | 2.7-4.3 A | **Warn `phase`** [K]. Shows an open limiter, a wrong sense resistor, an open coil, a blown phase fuse |
-| Rail current in `ALIGN` against the sum of the phases | ±20 % | **Warn `phase`** [K]. Shows a sense fault |
-| **Too much current in a movement** | above 6.0 A in one phase for 0.5 ms, sampled at least every 0.1 ms | Movement ends, the dose is `unknown`. Reading: try again, `current`. Run anyway, the limiter and the phase fuse stay |
+| Current of each phase in `ALIGN` | 2.7-4.3 A | **Warn `phase`** [K]. Shows an open limiter from 12 to 14 V up, an open coil, a blown phase fuse. **It doesn't show a sense resistor that is bridged or open:** the reading stays normal (next rows) |
+| Rail current in `ALIGN`, **more than 20 % below** the sum of the phases | mean over 5 ms, three times in a row | **Warn `phase`** [K]. A sense resistor is open, or a reading is wrong. That phase is dead and doses miss |
+| **Rail current more than 20 % above that sum** (new; "Rail against phases" below) | The same. In a movement: more than 30 % above, mean over 20 ms, three times in a row | Movement ends. Reading: try again, `current`; may be run anyway |
+| **Too much current in a movement** | the reading above 6.0 A in one phase for 0.5 ms, sampled at least every 0.1 ms. The reading lags the current by 0.55 ms (3.2) | Movement ends, the dose is `unknown`. Reading: try again, `current`. Run anyway, the limiter and the phase fuse stay |
 | Current with "run" off, legs still apart, read 4-5 ms after "run" falls (timer and converter started by the edge, not by the loop) | **Each phase: below 0.2 A is zero** (the amplifier's offset looks like about 0.01 A). **Rail: below 0.3 A counts as zero.** Bleeder, drivers and clamp path take up to about 55 mA, and the amplifier's offset (0.5 mV at most on 5 mΩ [V: INA180]) alone looks like 0.1 A | **Guard:** try again, `short`. Finds a shorted pass transistor, which gives amperes. **If the same reading stays while the supply switch is open and the rail at 0 V, no current can flow and the reading is wrong:** warn `sensor`, and that amplifier no longer counts |
 | **Rail fall, timed at every arming** (supply switch opened during the dark) | From full to half through the bleeder. Healthy 118-400 ms (the longest [C]: capacitor +20 %, bleeder +1 %). With a leak of 0.1 A 17-56 ms, of 0.3 A 6-21 ms; with 0.06 A 26-86 ms, so found only sometimes [C, capacitor ±20 %] | Below half in less than 60 ms: reading, `current`. **Not at half after 600 ms: the test in the next row** |
 | **Can the permission still stop the motor?** Only after a rail that didn't fall | "Run" on for 10 ms with the permission off, no step (exception in property 24) | **No current:** only the switch is shorted or the bleeder open. Reading, `current`; it may be run anyway. **Current: the permission doesn't stop the motor. Guard, `short`** |
-| 9 V, 5 V, the FPGA's 3.3 V | 8.0-10, 4.7-5.3, 3.1-3.5 V, for 1 ms. **The 5 V window needs 0.1 % resistors** at the regulator and in the reading, and the converter corrected with the chip's own reference value: a good 5 V lies between 4.80 and 5.13 V [C] | Movement ends. Reading: try again, `supply` |
+| 9 V, the chips' 5 V, the FPGA's 3.3 V. **Not the ports' 5 V** (3.1) | 8.0-10, 4.7-5.3, 3.1-3.5 V, for 1 ms. **The 5 V window needs 0.1 % resistors** at the regulator and in the reading, and the converter corrected with the chip's own reference value: a good 5 V lies between 4.80 and 5.13 V [C] | Movement ends. Reading: try again, `supply` |
 | Heat bracket, **reading believable** (below) | 75 °C; back at 65 °C | `hot`: pause, ends by itself |
 | Temperature that isn't believable, or an open or shorted sensor; an amplifier off zero at rest | below | **Warn `sensor`** [K] |
 | PRIME or PURGE still pressed 30 s after its movement or after a start | - | Warn `button`; ignored until released for 1 s (4.2) |
 | PRIME and PURGE together | a press for more than two fills in 10 minutes, four in an hour or six in 4 hours [O] | Warn `fill`; both wait for CLEAR, rewards go on (4.2) |
 | The FPGA didn't notice the missing frames at the start | 0.6 s (4.3) | Warn `watch` |
 | Pack under load | 12.0 V | Warn `battery`. If the voltage breaks down, doses miss or the supply cuts out, and 5.2 applies |
+| **A power switch that is half on** (new) | Under load, from readings that exist already: more than 1 V between the higher pack and the 2200 µF, or between these and the motor rail, as the mean over 50 ms of a movement. Healthy below 0.1 V at 6 A [S]; the dividers together may be wrong by about 0.5 V [C] | **Warn `switch`** [K], until a movement reads right. The transistor heats: 8 W at 3 A, 17 to 18 W at 6 A. **Whether "run anyway" stays allowed meanwhile is the owner's choice** (14) |
 | Bottle, if a float is fitted | - | Warn `float` |
 | Drift at rest | 2 steps | Report only |
+
+**The motor rail without a permission is no fault by itself, whatever it reads.** When the only pack comes back after about 0.1 s, it jumps to 4.3 V, to 7.5 V in the worst corner and to 10.6 V if a capacitor at the switch has failed as well [S]. The pass gates are off, so nothing turns. The firmware neither locks nor warns for it.
 
 If the microcontroller itself stops, its hardware watchdog restarts it; both permissions are away within 0.1 s.
 
 **The check of the "run" lines** [S: `hardware/fast/sim/run_watch.py`; commanded steps only, in a timer interrupt every 1 ms]
 - It never stops a healthy pump: 395 patterns of requests, 56 to 416 ms apart and at random. Nor a stiff one whose doses are confirmed up to 30 ms after their last step, while the encoder works. If such doses added up, 20 ms each would stop it after 8 single doses, and nobody could run it anyway.
 - **If the FPGA steps with nothing asked,** steadily or in short bursts, it ends within 1 ms and the coasting, about 0.02 mL. Before the rule for coming on, bursts of 50 ms and less went on without end, at 26 to 44 mL a minute. If "run" stays on after a dose, it ends after at most 0.07 mL. If a dose doesn't end, after about 0.1 mL too much. **Each once, then locked.** These figures are for the time limits alone; the step count (below) ends most of it sooner.
+- **Rail against phases** (new, after the review of sheet 3) [K]. The two sense resistors of a phase are in series, and limiter and amplifier read them together. **With one bridged, for example by solder, twice the current flows and a normal one is read:** up to 7.4 A flow in `ALIGN` and 3.7 A are read [S]. The 6.0 A cut then acts only at about 12 A, and that phase of the motor gets two to four times its heat. Only the rail current shows it.
+  - **The limit** [S: `hardware/fast/sim/sense_short.py`; errors from the makers' sheets, C]:
+
+    | Rail over the sum of the phases | Healthy | Every error at its largest | One resistor bridged | Every error against it |
+    |---|---|---|---|---|
+    | `ALIGN`, limit +20 % | 0 to +3 % | +13 % | +41 to +54 % | +30 % |
+    | Movement, limit +30 % | −8 to +3 % | +15 % | +16 to +50 % | +3 % |
+
+  - **50 % would miss it in `ALIGN`:** both phases are held, and the healthy one counts in the sum too.
+  - **In a movement it isn't always seen.** The next `ALIGN` finds it.
+  - **What can't trip it:** the filling of the 2200 µF and the ports' supply, since both branch off before the rail resistor. The first 10 ms of `ALIGN` don't count, so the coils have settled. Filling the motor rail's own 470 µF from empty takes 7 mC, 0.35 A over one mean of 20 ms; three in a row are asked for. Braking lowers the rail current.
+  - **What counts as given:** in `ALIGN` no dose is open. A dose in which it is seen is cut off and `unknown`, so it counts as given like every other (5.3). It is never more than was asked for: the steps and the shaft are counted as always.
 - **`ALIGN` is expected, not read from the FPGA** [K]. The FPGA's state comes only every 10 ms, and the edge is judged after 1 ms: waiting for the frame would give a false `logic` at every start, which nobody can run anyway.
   - At each arming the microcontroller gives the motor permission back after the rail test. From then on, and only until the light comes on, it allows "run" **once, for at most 100 ms.** `ALIGN` must be shorter (F1); the figure may be changed with it.
   - It counts armings, not new permissions `ready`: after PRIME, PURGE or a held request line the FPGA goes through its dark by itself, without a new `ready`.
@@ -665,7 +710,7 @@ If the microcontroller itself stops, its hardware watchdog restarts it; both per
 - **A dose that ends without braking** has the right count, but the motor coasts 5 to 11 steps further. So: "run" may fall only when the last step is at least 10 ms old (it stays on for 20 ms). Otherwise 11 steps are added to the sum, and the pump locks [C]. Not after the microcontroller itself took the permission away.
 - **While the encoder works** it is the judge, because a dose after drift may rightly make fewer or more than 50 steps; 47 are healthy after 3 steps of drift. The two are only compared, and only for confirmed doses. So a wrong step count alone never stops the pump, **and an encoder that is failing, or a blocked tube, can't take the count out of use** just before "run anyway" needs it.
 - **When does the count decide?** From the first dose of a new pump. After `watch` not until 100 doses in a row have fitted: with the encoder in use against the shaft, with the encoder run anyway against 50 forward steps. That state and the number are kept in the FRAM (5.3), so a restart changes neither. If both copies are lost, the count decides again.
-- **Count and leg states** [S: 3,000 healthy doses, no false alarm]: every 1 ms the program also reads the two leg levels. They give the place in the ring of four states. **Count minus place must stay the same, modulo 4.** If both phases switch at once, the place moves by 2 and the count doesn't. Two readings that don't fit decide. **Count and levels are read twice, 10 µs apart, until two readings are the same:** the timer's filter shows a step about 4 µs later than the level does. Without that a healthy pump would be stopped [S]. Found after at most 6 steps, at 100 to 1,200 rpm, if the timer counts 0 for it; if it counts 2 now and then, within one dose.
+- **Count and leg states** [S: 3,000 healthy doses, no false alarm]: every 1 ms the program also reads the two leg levels. They give the place in the ring of four states. **Count minus place must stay the same, modulo 4.** If both phases switch at once, the place moves by 2 and the count doesn't. Two readings that don't fit decide. **Count and levels are read again, 10 µs apart, until two readings in a row are the same, at most five times:** the timer's filter shows a step about 4 µs later than the level does. Without that a healthy pump would be stopped [S]. **If all five differ,** a line chatters; steps are at least 250 µs apart, so they can't cause it. Then this comparison is left out, `watch` stands, and the next pass, 1 ms later, reads afresh. The pump doesn't stop for it [K], and the count goes on deciding: a line that spoils it shows at the next dose. Found after at most 6 steps, at 100 to 1,200 rpm, if the timer counts 0 for it; if it counts 2 now and then, within one dose.
   - **From one movement to the next** the legs must come back as they left (3.2), as long as the encoder is run anyway. If not, the 1 or 2 steps are added to the sum. With the encoder in use a dose after drift may start elsewhere.
 - **What is still not seen, with a failed encoder:**
   - a missing turn, or a blocked shaft: the steps are made, no juice comes (5.5);
@@ -688,9 +733,10 @@ If the microcontroller itself stops, its hardware watchdog restarts it; both per
 - Requests and turns are counted in hardware timers, not in the loop. "Not ready since you last looked" is the input's own latch, set by the falling edge of `ready`, read before the counters and cleared after them. Currents and supplies are watched by the converter's own limits, which raise an interrupt [V].
 - Its request count is the FPGA's **accepted** pulse. A request that fell into a closed moment was refused by the FPGA and is not expected as a dose, so the slow design's false stop can't happen. The raw line only serves to catch invented requests.
 - **Filters:** every counter input ignores pulses under about 15 µs, except the legs and "run" (about 4 µs, above). Where the timer has no filter that long, 1 kΩ and 15 nF ahead of the pin do it; no check acts on a single edge: 3 steps, or two sources that agree.
-- **Without the FPGA's 3.3 V the buttons read pressed, and the request and the fourth fiber read light,** because their pull-ups hang on it (3.1.1). So the microcontroller doesn't believe these five lines while that 3.3 V is out of its window; it notices this after 1 ms, long before the 50 ms of a stop. **Nor while the FPGA's heartbeat is missing, whatever is run anyway** [K]. If `supply` is run anyway, the heartbeat alone decides, because then the reading is what is wrong. Nothing can turn meanwhile: without the heartbeat both permissions are away (4.3).
-- **When they count again, each must first be seen at rest for 50 ms,** released or dark. Before that it is no press, no request and no message.
-- **One exception, so that no real stop gets lost: light on the fourth fiber that is still there.** It keeps both permissions away from the first moment: the pump stays dark and doesn't get ready. After 2 s, counted from that moment, it is the lock `stop` as always (4.3.1). It is real light then: the FPGA runs, so its 3.3 V and the pull-up are there. **A stop that begins and ends while the heartbeat is missing sets no lock.** The pump stood still all that time, and the sender sees that `why=stop` is missing and sends it again (4.3.1).
+- **Without the FPGA's 3.3 V the buttons read pressed, and the request and the fourth fiber read light,** because their pull-ups hang on it (3.1.1). So the microcontroller doesn't believe these five lines while that 3.3 V is out of its window; it notices this after 1 ms, long before the 50 ms of a stop. **Nor while the FPGA's heartbeat is missing, whatever is run anyway** [K]. If `supply` is run anyway, the heartbeat alone decides, because then the reading is what is wrong. Without the heartbeat both permissions are away (4.3), so nothing is driven: only what was turning runs out, for the 10 ms until the heartbeat is missed and the coasting, about 0.02 mL.
+- **When they count again, each must first be seen at rest for 50 ms,** released or dark. Before that it is no press, no request and no message. **`button` and `quiet` come all the same:** a button that never comes to rest is `button` after 30 s, a request line that never does is `quiet`. So a stuck line never keeps the pump dark without a word.
+- **An exception for PURGE held at switch-on** (5.2): after a start of the microcontroller a PURGE that is already pressed when the lines count again still counts for this one purpose, timed from then. It starts no movement. Otherwise the restart of the FPGA (4.3) would take away the only way to clear a lock at the box when CLEAR is broken.
+- **Another, so that no real stop gets lost: light on the fourth fiber that is still there.** It keeps both permissions away from the first moment: the pump stays dark and doesn't get ready. After 2 s, counted from that moment, it is the lock `stop` as always (4.3.1). It is real light then: the FPGA runs, so its 3.3 V and the pull-up are there. **A stop that begins and ends while the heartbeat is missing sets no lock.** The pump stood still all that time, and the sender sees that `why=stop` is missing and sends it again until it stands (4.3.1).
 
 ### 5.2 Lock, or try again
 **The rule** [O: "Not useless: alert, keep trying (Recommended)", 2026-12-24]: the pump locks only when the animal may have had too much juice. **This replaces two answers of the same day:** the locks after a second missing dose and after a second dose cut off by the supply.
@@ -795,7 +841,7 @@ If the microcontroller itself stops, its hardware watchdog restarts it; both per
   |---|---|
   | Both chips (power cut) | As above |
   | The FPGA alone | The lost heartbeat takes the permissions away (`logic`). The microcontroller has the number, and the pump gets ready again by itself |
-  | The microcontroller alone | The FPGA has run on, but stops after 0.5 s without a frame. It takes the larger of its own count and the number, dated now. So both chips count alike, and no false lock follows |
+  | The microcontroller alone | It restarts the FPGA as well (4.3), after taking over its totals and its count of the minute. From there as above. **If that restart fails,** the FPGA has run on: it takes the larger of its own count and the number, dated now. So both chips count alike, and no false lock follows |
   | Both memory copies unreadable | The minute counts as used up for 60 s from the FPGA's start |
   | Cut after cut | The limit holds. With less than 60 s between cuts the block never ends and grows by at least 2 each time, so in the end the pump gives nothing until it has had 60 s without a cut |
 
@@ -853,11 +899,11 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 | `stuck` | New | The reward line stayed high for 1 s or longer, for the third time in 10 minutes (5.2) | **Locked: find the cause first** |
 | **`short`** | New | Current flows although the motor should be off, or the permission can't stop it | Tries again by itself. **Can't be run anyway:** repair |
 | **`logic`** | New | The dose logic stopped, runs far off its speed, or leaves the motor on without a reason; or the number line is broken | The same |
-| `current` | New | Too much motor current was read, or the motor rail falls too fast or too slowly | Tries again by itself; **or run anyway** |
+| `current` | New | Too much motor current was read, **or more current flows than the two phases show,** or the motor rail falls too fast or too slowly | Tries again by itself; **or run anyway** |
 | `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late | The same |
-| `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked | The same |
+| `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked, **or the phase drive has a fault** | The same |
 | `memory` | New | The memory can't be written | The same |
-| `supply` | New | 9 V, 5 V or 3.3 V isn't in order | The same |
+| `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order. **Not the ports' 5 V: then the line itself is silent** (3.1) | The same |
 | `retry` | New | Waiting after a missing dose, one cut off by the supply, or a small movement; `warn` says which | By itself, after 5 to 60 s |
 | **`gate`** | Old, **meaning narrowed** | **Only** PRIME or PURGE is being held | By itself, after release; at the latest 30 s after its movement (`button`) |
 | `hot` | New | Heat bracket too hot | By itself, when cool; at the latest after 10 minutes without a movement |
@@ -878,8 +924,9 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 | `sensor` | The temperature sensor or a current amplifier reads something that can't be true. **It no longer stops the pump** | Repair it soon |
 | `button` | PRIME or PURGE has stayed pressed and is ignored | Press it out, or repair it |
 | `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes, four within an hour or six within 4 hours. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
-| `watch` | At the start, the dose logic didn't notice missing reports; or the second chip's own count of the motor steps doesn't fit | Repair it soon: one of two guards is gone |
+| `watch` | At the start, the dose logic didn't notice missing reports; or the second chip's own count of the motor steps doesn't fit, or can't be read; or the restart of the dose logic at the start had no effect | Repair it soon: one of two guards is gone |
 | `battery` | Packs low. **It no longer stops the pump** | Change them |
+| **`switch`** | New since 2026-12-25: a switch between packs and motor is only half on, and heats | Switch the pump off after the session and have it repaired. If the box is hot, at once |
 | `float` | Bottle low, or the float's wire broken. **It no longer stops the pump** | Fill it |
 | `lost` | The memory was empty, or somebody put the standard limits back at the box | Set the limits again. Until CLEAR |
 | `current`, `clock`, `encoder`, `memory`, `supply`, **with `force` not 0** | **This check failed, and the pump runs anyway.** `current` in `warn` never means anything else; the reading at the start is `phase` | Repair it before the time is up |
@@ -893,7 +940,7 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 **The rest of the line**
 - **Why the weighed dose isn't sent:** it belongs to wl-xcon. It would go stale after a tube change without anyone seeing it.
 - **Length:** about 300 bytes normally, at most 500 with every counter full and as many words as fit (43 ms); locks, failed checks and one warning alone take at most 498 [C: `hardware/fast/sim/status_length.py`], with `fw` at no more than **28** characters and `rx` up to 9999. **500 is the ceiling agreed with wl-xcon; anything longer needs its word.** Nothing is left over: a new field must take its place from another. That is above the agreed cap of 256: **readers need a buffer of 512.** One line is kept because its figures then belong to the same moment, and because wl-sync wants preset, firmware and configuration number on every line.
-- **When:** on a change within 100 ms, **once more 350 ms after the last change** (so that a reward can be settled at once); at least every 250 ms during a run; otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.**
+- **When:** on a change within 100 ms, **once more 350 ms after the last change** (so that a reward can be settled at once); at least every 250 ms during a run; otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.** If the light is dark too, the pump is off, has no power, or its ports have no 5 V (7.3).
 - **Before every arming:** the permission `ready` is only given after a complete line with the current `cfg`, `fw` and `conf` has left. The dark lasts at least 3.4 s, so at least two such lines come before the light, and so before the first dose.
 - **Settling a reward:** the final rule, agreed with wl-xcon for both rigs on 2026-12-24. Exact text: `docs/fast-interface.md`, section 6. In short:
   - The reader proves a line's age from `up` and its own clock, with three pairs of times. Nothing is booked "not given" on a line that isn't proved new.
@@ -918,11 +965,11 @@ XREWARD seq=1043 armed=1 why=none warn=none vbat=15.21 packs=15.21,15.34 revs=12
 
 | Check | How the pump runs then |
 |---|---|
-| `current` | Without the stop at 6 A and with a rail that falls too fast or too slowly. The limiter and the fuse of each phase stay |
+| `current` | Without the stop at 6 A, with more current than the phases show, and with a rail that falls too fast or too slowly. The limiter and the fuse of each phase stay. **With a bridged sense resistor that limiter allows twice the current:** the motor and the bracket get hotter, `hot` still pauses |
 | `clock` | With a speed that is 1 to 2 % off, or a report up to 0.5 s late |
 | `encoder` | 50 steps per dose without looking. The light comes when they are done, and **each dose is booked as `unknown`,** because nobody knows whether it was given. **A missing turn isn't seen: with a blocked shaft the animal gets nothing, and the record, also the daily minimum, fills up for up to 12 hours.** An extra turn ends after about 0.04 mL at most and locks, by the count of the commanded steps (5.1) |
 | `memory` | 5.3: 60 s without juice after each start; a lock doesn't survive a power cut |
-| `supply` | As long as both chips work at all. **Kept on purpose, also for 5 V** [K]: a 5 V that is really too high hurts the chips whether anybody runs anyway or not (7.2), and a wrong reading must not be a dead end |
+| `supply` | The chips' supplies only (3.1). As long as both chips work at all. **Kept on purpose, also for 5 V** [K]: a 5 V that is really too high hurts the chips whether anybody runs anyway or not (7.2), and a wrong reading must not be a dead end |
 
 `sensor` is no longer in this table: it only warns.
 **What it never lets pass:** the minute limit, one pulse = one dose, the locks `limit`, `extra`, `stuck` and `stop`, the dark of at least 3.4 s, "both chips must agree", a missing heartbeat (`logic`), a motor left on without steps or without a reason (`logic`), current while "run" is off, and a motor that the permission can't stop (both `short`).
@@ -962,6 +1009,7 @@ Read in RM0444 rev. 6, 2.5 and 3.4 [V].
 - **The boot pin PA14 doesn't count in a new chip:** the option bit nBOOT_SEL is 1 from the factory, so nBOOT0 decides, also 1: the chip starts from its flash.
 - **While the flash is empty it starts the maker's boot loader instead.** It goes on doing so after the first programming, also after a reset, until the option bytes are loaded again.
 - **So after the first programming: take the power away and give it back** (or set OBL_LAUNCH). Then check that the status line comes.
+- **With the first programming the brown-out reset is switched on:** BOR_EN = 1, BORR_LEV and BORF_LEV = 11. It is off from the factory [V]. The chip then resets when its 3.3 V fall below 2.70 to 2.90 V and starts above 2.80 to 3.00 V [V: data sheet, table 23]; a good 3.3 V is at least 3.1 V. So no sag leaves it running with spoilt contents (4.3), and it doesn't write to the FRAM below that chip's 2.7 V. **Read back and written down when the board is built** (task J1).
 - Until then the boot loader may drive some pins; no permission is among them [A: taken from its interfaces in the data sheet; ST's list, AN2606, isn't read] (`hardware/fast/signals.md`). **To be checked on the first board:** both permissions stay low with a blank chip.
 
 ## 6. Timing
@@ -1006,23 +1054,33 @@ What each project relies on is in `docs/fast-interface.md`.
 | **Both chips must agree** | Without "run" from the FPGA *and* the permission of the microcontroller the pass gates are at 0 V. Blank, unpowered or restarting chips mean no |
 | Power button with its main switch | A person can always switch off; if the switch itself has failed, by taking the packs off |
 
-**The phase fuse** [V: Littelfuse's sheet of 2022; currents C]. One fuse in the common motor supply can't do it: healthy it carries 5 A and up to 7.8 A at the start, too close to the fault.
+**The phase fuse** [V: Littelfuse's sheet of 2022; currents with a shorted pass transistor S, on the netlist of sheet 3; the earlier hand calculation gave 0.2 to 0.3 A more]. One fuse in the common motor supply can't do it: healthy it carries 5 A and up to 7.8 A at the start, too close to the fault.
 
 | | Current | Of 5 A | What the sheet promises |
 |---|---|---|---|
 | Healthy, running | 2.5-2.7 A | 54 % | Allowed without end: 5 A at 20 °C, 4 A at 65 and 85 °C, 3 A at 110 °C |
 | Healthy, start, 25 ms | up to 3.9 A | 78 % | 0.4 A²s, against 26 A²s to melt |
-| Shorted pass transistor, 10.5 V | 5.8 A | 116 % | **May never open** (110 %: at least 100 hours) |
-| Same, 12 V | 6.7 A | 134 % | 0.75 s to 10 minutes |
-| Same, 14.4 V | 8.1 A | 162 % | at most 50 s |
-| Same, 16.8 V | 9.4 A | 188 % | at most 50 s (from 200 %: 5 s) |
+| Shorted pass transistor, 10.5 V | 5.6 A | 113 % | **May never open** (110 %: at least 100 hours) |
+| Same, 12 V | 6.5 A | 129 % | **No upper limit** (from 135 %, about 12.5 V: 0.75 s to 10 minutes) |
+| Same, 14.4 V | 7.8 A | 156 % | at most 10 minutes (from 160 %, about 14.8 V: 50 s) |
+| Same, 16.8 V | 9.1 A | 182 % | at most 50 s (from 200 %: 5 s) |
 | Bridge and pass transistor both shorted, 16.8 V | 13.5 A, 184 W | 270 % | at most 5 s |
 
 - **So a healthy pump never opens it, also not in a warm box.** With a start limit above 3.9 A (section 10) it must be chosen again.
-- **Until it opens** the 1 Ω takes up to 88 W and each sense resistor up to 8.8 W, in 1 W parts. **For up to 50 s they are far outside their rating and may fail before the fuse;** then the board needs repair.
-- **Below about 12 V the fuse doesn't cover the fault.** What does: the `short` guard of the microcontroller; if that chip has failed, the FPGA, which stops after 0.5 s without a frame and sets both legs high, so that no current flows (3.2). Only a third fault, legs that stay apart, leaves 34 to 45 W standing. **Nothing covers that but a person or the empty pack.**
+- **Until it opens** the 1 Ω takes 32 to 83 W and each sense resistor the figures below. They are 5 W parts whose sheet promises 15 W for 5 s, and 5 W without end if the board holds their terminals at 120 °C or below [V].
+
+  | Pack | Each sense resistor [S] | |
+  |---|---|---|
+  | 10.5 and 12 V | 3.2 and 4.2 W | Below the rating, **but not safe without end either:** the 5 W hold only with terminals at 120 °C or below. With the 68 K/W of the smaller part, in a box at 60 °C, they head for about 280 and 345 °C [C]; solder melts at 217 |
+  | 14.4 V | 6.1 W | Above it. The energy of 15 W for 5 s is reached after 12 s [C] |
+  | 16.8 V | 8.3 W; 8.8 by hand calculation | The same, 75 J, after about 9 s [C]. The fuse may come before or after |
+
+  - **If a chip ends the fault, within 0.5 s, it does them no harm.** That they last until the fuse opens, for 50 s and at 14.4 V perhaps longer, **is not promised.**
+  - **A fire can't be excluded then, but only with three faults** (8). So for the layout: board material of flame class V-0, nothing that burns near the sense resistors and the 1 Ω, and about 7 cm² of copper for **each** sense resistor, not shared. The resistors' sheet promises nothing about flame.
+  - If one opens, the current stops there. The top of the resistors then rises to the motor rail: the limiter's transistor and its 100 Ω burn, and up to 11 mA reach the amplifier's input. The microcontroller's pin stays at 2.9 V at most [C]. The board needs repair.
+- **Below about 12.5 V the fuse doesn't cover the fault.** What does: the `short` guard of the microcontroller; if that chip has failed, the FPGA, which stops after 0.5 s without a frame and sets both legs high, so that no current flows (3.2). Only a third fault, legs that stay apart, leaves 32 to 42 W standing in the 1 Ω. **Nothing covers that but a person or the empty pack.**
 - **A blown one:** that phase is dead, doses miss, `warn=phase`. Spares lie at the box; the fuse sits on the board, so the lid must come off. Find the short first.
-- **A poor contact in the holder** weakens the motor when the pack is low: missing doses, `phase`. 0.1 Ω there makes about 0.7 W. It can't raise the current. An opening contact is, for the coil, the same as the pass transistor switching off [by reasoning; to be simulated, plan, task 4].
+- **A poor contact in the holder** weakens the motor when the pack is low: missing doses, `phase`. 0.1 Ω there makes about 0.7 W. It can't raise the current. A contact that opens and closes, once or for 5 ms, harms nothing: 31 V at the pass transistor, which bears 100; the sense resistors carry up to 7.2 A for less than 1 µs in all, and the microcontroller sees 3.3 A [S, sheet 3].
 
 Everything else is software: the checks of 5.1, the new tries of 5.2, and each chip watching the other (4.3).
 
@@ -1036,7 +1094,8 @@ Everything else is software: the checks of 5.1, the new tries of 5.2, and each c
 | Shared part | If it fails |
 |---|---|
 | A 3.3 V regulator that passes 5 V on | **No longer both:** each chip has its own. The other chip still has to agree, and the parts in the lines between them keep its pins within their limits (3.1.1) |
-| **The 5 V regulator, passing up to 16.8 V on** | **Still both, possibly.** The two 3.3 V regulators may have 20 V at their input [V] and go on giving 3.3 V. But the AND gates, the encoder and the amplifiers get far more than they may, and through them both chips can be hurt: behind 1 kΩ up to 16.8 V can stand at a pin, against 3.75 V at the FPGA and about 7 V at the microcontroller. If a pin gives way, up to 13 mA flow in each line; the microcontroller's sheet allows 5 mA of injected current at most. An AND gate that breaks to "yes" pumps nothing by itself; the FPGA would still have to go on stepping in order. I can't give a probability, only say that it isn't excluded |
+| **The chips' 5 V regulator, passing up to 16.8 V on** | **Still both, possibly.** The two 3.3 V regulators may have 20 V at their input [V] and go on giving 3.3 V. But the AND gates, the encoder and the amplifiers get far more than they may, and through them both chips can be hurt: behind 1 kΩ up to 16.8 V can stand at a pin, against 3.75 V at the FPGA and about 7 V at the microcontroller. If a pin gives way, up to 13 mA flow in each line; the microcontroller's sheet allows 5 mA of injected current at most. An AND gate that breaks to "yes" pumps nothing by itself; the FPGA would still have to go on stepping in order. I can't give a probability, only say that it isn't excluded |
+| The ports' 5 V regulator, passing 16.8 V on | **Only the ports:** they are destroyed, the chips keep their 5 V. A broken receiver could put that voltage on the request or the fourth line, which go to both chips. **So sheet 7 needs a series resistor and a clamp there** (15.1); the pull-ups alone don't hold it |
 | The board itself: juice, a loose strand | The same: not excluded |
 | Clock | No: each has its own |
 | A mistake in the firmware or the logic | One in each, at the same time. Only the tests find that (12) |
@@ -1066,6 +1125,7 @@ Everything else is software: the checks of 5.1, the new tries of 5.2, and each c
 | **Reward receiver broken.** Stuck at light: `quiet`. Stuck dark: the pump looks ready, and no dose comes; the sender's count shows it | **Repair, or the slow pump** |
 | **Number line broken** | `logic`: the FPGA reports that it gets no frames. **Repair, or the slow pump** |
 | **Main switch or its button failed open** | The pump stays off and its line is silent, which has an alert. **Repair, or the slow pump** |
+| **The ports' 5 V missing, all else working:** light dark, line silent, no request arrives | The pump can't say so; the silent line has an alert, and its text names this case. **At the box, with no animal at the spout, press PRIME:** if the motor turns, the pump has power and its ports don't. **Repair, or the slow pump.** If nothing happens: check the power button and the packs |
 | **Broken for good:** a dead FPGA or microcontroller, a dead regulator, motor, driver or light output, a blown fuse (spares at the box), empty packs | **Repair, or the slow pump.** No software can help |
 
 
@@ -1089,15 +1149,17 @@ Extra juice beyond what was asked [C].
 | **Microcontroller hands over a wrong limit** | The FPGA's fixed bound | up to 330 doses, about 24 mL in a minute; 260 quarter turns a press |
 | FPGA invents requests | Accepted pulses against the raw line: locked, `extra` | at most 1 dose |
 | FPGA clock stops, or its report freezes | Heartbeat, `up`: `logic`, FPGA restarted | none; totals aren't shown as new |
-| Limiter transistor open | Phase current at arming, `phase`, a warning; too much current in a movement: `current` | none; peaks to 11.7 A; the phase fuse opens |
+| Limiter transistor open | At arming, with the motor held: 6.1 A at 14.4 V and 7.3 A at 16.8 V, `current`. At 10.5 V only 4.2 A, which passes and does no harm. While the motor turns the 6.0 A cut can miss it: 5.7 A are read at most | none; coil peaks to 8.8 A, and the phase fuse needn't open soon [S, eighth review] |
 | Pass transistor shorted | At arming, and by the leg test after a run (at the latest after 16 doses): `short`, can't be run anyway | none |
-| **Same, and the microcontroller has failed too** (two faults) | The FPGA stops 0.5 s after the last frame and sets both legs high: no current | none. Its series resistor takes 24 W, but only while doses turn |
-| **Same, and the legs stay apart as well,** for example because the FPGA hangs too (three faults) | **The phase fuse** at 14.4 V and more: at most 50 s. At 12 V up to 10 minutes; **below it perhaps never** (7.1) | none. Up to 9.4 A at 16.8 V: 88 W in the 1 Ω, **8.8 W in each sense resistor of 1 W.** At 10.5-12 V 34-45 W and 3.4-4.5 W standing. **The box can get hot enough to be damaged; the sense resistors on the board can burn** |
+| **Same, and the microcontroller has failed too** (two faults) | The FPGA stops 0.5 s after the last frame and sets both legs high: no current | none. Its series resistor takes 24 W, but only while doses turn. The 0.5 s don't harm the sense resistors (7.1) |
+| **Same, and the legs stay apart as well,** for example because the FPGA hangs too (three faults) | **The phase fuse:** at most 50 s from about 14.8 V up, at most 10 minutes from about 12.5 V; **below that perhaps never** (7.1) | none. Up to 9.1 A at 16.8 V: 83 W in the 1 Ω, 8.3 W in each sense resistor of 5 W. At 14.4 V 61 W and 6.1 W. At 10.5-12 V 32-42 W and 3.2-4.2 W standing. **The box can get hot enough to be damaged. The sense resistors are not promised to last until the fuse opens:** at 16.8 V their 75 J are used up after about 9 s. If one goes, small parts beside it burn. **A fire can't be excluded** (7.1) |
 | Bridge and pass transistor both shorted | `short`; the phase fuse, at most 5 s at 16.8 V | none; up to 184 W until then |
 | **Phase fuse blown** | Phase current at arming: `warn=phase`; doses miss | none; **no juice until it is replaced** |
 | **Leak from the motor rail, 0.1 A or more** (with 14.4 V about 1.4 W and more) | Timed rail fall at each arming | none |
 | **Coil wire leaking to the box while running** | Not seen: the rail test runs with the coils off. Yearly insulation check | none; noise, heat |
-| Sense resistor or its wiring, one phase | Rail current against the phases, at arming: `warn=phase` | none |
+| **One sense resistor bridged** | More rail current than the phases show, at arming or in a movement: `current`; may be run anyway | none; twice the current in that phase, up to 7.4 A |
+| One sense resistor open, or its wiring | Rail current against the phases, at arming: `warn=phase`; missing doses, then `encoder` | doses `unknown`; no juice |
+| Damping capacitor shorted | **Not seen:** the currents look normal. The 33 Ω get up to 2.2 W and are rated 1 W | none. If the resistor then opens, only the damping is missing; the first board shows how the drive runs without it |
 | Broken coil wire | Phase current at arming: `warn=phase`; missing doses | doses `unknown`; no juice |
 | Supply switch shorted | At the next arming: `current`, after the test that the permission still stops the motor. May be run anyway | none by itself |
 | **Motor permission stuck high** | The same test: `short`, can't be run anyway | none by itself |
@@ -1106,9 +1168,14 @@ Extra juice beyond what was asked [C].
 | 9 V low | `supply` | none; stall |
 | One 3.3 V regulator fails, too high or too low | `supply`, or that chip is dead; the other one no longer agrees | none; no juice |
 | **One 3.3 V shorted to ground** | It pulls 5 V down to about 2 V, and the other 3.3 V with it: both chips are off, the motor stands [S]. Silent line, alert | none; no juice |
-| **A pack shorted on the board, at its own terminal** | About 319 A flow back for a few µs, against the 330 A its transistor may take [S]: **too close to promise anything.** A short at the plate is harmless, 27 A | none; the board may be damaged |
-| **The only pack taken off and put back with the pump switched on** | After about 0.15 s the 3.3 V dip to about 2 V and not to 0, and the FPGA doesn't get the clean start its sheet asks for. **Staff: switch off first** | none expected; to be shown (12) |
-| 5 V regulator passes the pack voltage on | Perhaps nobody: 7.2 | usually none; no juice |
+| **A pack shorted on the board, at its own terminal** | 320 to 340 A flow back for a few µs, against the 330 A its transistor may take [S]: **no promise; it may be destroyed.** A short at the plate is harmless, 27 A | none; the board may be damaged |
+| **The only pack taken off and put back with the pump switched on** | After about 0.15 s the 3.3 V dip to about 2 V and not to 0. The microcontroller resets at 2.7 to 2.9 V and restarts the FPGA (4.3, 5.7). **For staff: "One pack only: switch the pump off, change the pack, switch it on again. With two packs on, one can be changed while the pump runs."** | none; a dose that was turning is `unknown` (`cuts`) |
+| **The ports' 5 V missing** | Not the pump: light dark, line silent. The reader's alert (7.3) | none; **no juice, and no stop from Xcon** |
+| Same, coming and going while the pump is ready | The light comes back without a dose: kiosk rules, totals compared (3.1) | none expected; one dose each time if the request receiver reads light for 3 ms while its supply rises. To be measured (12) |
+| **The chips' 5 V missing, the ports' there** | Both chips are off, silent line. 10 kΩ hold light and status dark (3.1) | none |
+| **A power switch half on,** both its small capacitors shorted or its gate parts failed | More than 1 V across it in a movement: `warn=switch` (5.1) | none; it heats, 8 to 18 W |
+| One of these two capacitors shorted | **Not seen.** The switch works as before, only slower. The time the rail takes to rise at each arming might show it, but healthy and faulty times touch (3 to 4 ms, 4 to 7 ms); it would need a value stored for each board. Left | none |
+| The chips' 5 V regulator passes the pack voltage on | Perhaps nobody: 7.2 | usually none; no juice |
 | Encoder dead, cable off, encoder slips | `encoder` at the next arming, or after two missing doses in a row | none; doses booked `unknown` |
 | **Same, run anyway, and the shaft blocked** | **Not seen** | none; **no juice for up to 12 hours, while the record and the daily minimum fill up** |
 | Temperature sensor broken, open, or reading nonsense | `warn=sensor`; the pump goes on (5.1) | none |
@@ -1232,7 +1299,7 @@ See `hardware/fast/mech/floorplan.png`. A script checks every part drawn against
 - The mounting hole beside the right-hand pass transistor had to move 2 mm.
 
 ## 10. Knobs and test points
-Resistors or links: start limit 2.5-5 A; run limit 2.0-3.5 A; series resistor 0-3 Ω; link across the pass transistor; gate pull-up; gate and base resistors; damping network; op-amp loop unfitted.
+Resistors or links: start limit 2.5-5 A; run limit 2.0-3.5 A; series resistor 0-3 Ω; link across the pass transistor; gate pull-up; gate and base resistors; damping network.
 Constants in the firmware: too much current 5-10 A and 0.1-2 ms; low pack 11-13 V; heat 65-80 °C; the intervals of 5.2.
 FPGA: section 4.1. **Three pairs change together:** speed and rest count; start current and the firmware's current limit; weighed dose and the limits.
 Test points: sense, gate and drain of both phases; four coil ends; motor rail before and after the switch; 9 and 5 V, both 3.3 V; both permissions, both drive lines; encoder; clock; heartbeat; light; request. Current-probe loops in both phases and the pack lead. The spare pins of both chips. The rest after 16 doses stays, although no timer asks for it any more: the leg test needs it, and the peers' light times contain it.
@@ -1258,7 +1325,7 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
 12. **The speaker and the pump make a sound at each reward.** If the animal can hear either, it may learn from it. **The owner accepts the pump's own sound;** it is noted as part of the setup. The listening test in the booth before the first session stays (3.7).
 13. **Run anyway** [O]: for up to 12 hours the pump may run with a failed reading. **With a failed encoder it can't see a missing turn: if the shaft is blocked, the animal gets nothing, while every dose is booked as `unknown` and fills the daily minimum. It can look met for up to 12 hours.** Accepted by the owner: "Count them, but mark them"; Xcon warns before the confirmation and marks the time as unproven. An extra turn ends after about 0.04 mL at most and locks (5.1). If the count of the steps has failed too, doses up to a quarter too large aren't seen, nor single doses up to about twice the size, if the motor turns on after each. The 12 hours count only while it has power, so by the clock on the wall they can last much longer, unless Xcon ends them (5.5). It stands for its hours even if the check passes in between.
 14. **Limits from Xcon** [O]: a wrong value that somebody confirms can give up to about 24 mL a minute (5.6). At the box the standard limits can be put back, also over a lower limit set for a small animal; without Xcon nothing holds the rewards then (5.6).
-15. **The box can get hot, or a part on the board can burn,** if a pass transistor is shorted, the microcontroller has failed and the legs stay apart: three faults, up to 88 W. A fuse in each phase ends it within 50 s at 14.4 V and more, but perhaps never below about 12 V (7.1). With two faults it is 24 W, and only while doses turn.
+15. **The box can get hot, or a part on the board can burn,** if a pass transistor is shorted, the microcontroller has failed and the legs stay apart: three faults, up to about 85 W. A fuse in each phase ends it within 50 s with a full pack (about 14.8 V and more) and within 10 minutes above about 12.5 V, but perhaps never below that (7.1). **A fire can't be excluded then.** With two faults it is 24 W, and only while doses turn.
 16. **Small movements that nobody asked for,** below one dose in 10 minutes, only warn: up to about 0.4 mL an hour.
 
 ## 12. Verification plan
@@ -1266,9 +1333,9 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
 |---|---|
 | Before the board is ordered, not before the schematic | **Slot measured, then the lever test** (`hardware/fast/mech/lever-test.pdf`). Done in 10c: data sheets, placement trial, limiter with the makers' models |
 | FPGA and microcontroller | Section 4.4 proven; each property also shown to fail when the logic is broken on purpose; simulation against the peers' models. **Microcontroller and FPGA simulated together, with slow passes of the loop, single false edges, and requests during a closure** (the cases that found false stops in the slow design's firmware); every check also removed once, to see that a test fails |
-| Board, no motor | **9 V up before 5 V: pass gates stay below 2 V.** Rail off, driver inputs high: rail below 1 V. A resistor of 100 Ω on the rail: found at arming. **Each 3.3 V taken away, and one raised to 5 V: the other chip lives and the pass gates stay low.** "Taken away" means opened, not shorted: a short on one 3.3 V takes both chips off. **With one at 5 V, measure the lines at the other chip: at most 3.75 V at the FPGA.** Both permissions at the FPGA with the microcontroller in reset, the box warm: below 0.8 V. The FPGA's clamp's drop is measured too. Each supply out of its window: the movement ends, the pump comes back by itself. **Power cuts of 1 ms to 2 s, and 100 times off and on: no lock, no dead pump.** **Also a 3.3 V that dips to 2 V and comes back** (the only pack off for about 0.15 s): both chips start cleanly. The motor permission taken away in a dose and in PRIME: nothing resumes. Each chip stopped by its programming plug: the other one ends the movement within 0.1 and 0.5 s. **The main switch bridged: the pump doesn't go off, and taking the packs off does it; at build and once a year** |
-| Board and motor | Both currents, 5-45 °C; no oscillation; torque with the disc and weights; 1,000 single doses and 100 runs at 12.0 V |
-| Faults provoked | Every row of section 8 that can be made. **A link across a pass transistor: found by the leg test after the first run.** PRIME pressed during a run and after a missing dose: totals unchanged by it. **The motor blocked for an hour: the intervals of 5.2, the alert standing all the time.** Each failed reading: run anyway from the box and from Xcon; `short` and `logic`: it is refused. **Encoder unplugged and run anyway, and the FPGA made to step by itself: locked within 0.1 mL.** PRIME's wire made to flicker. PRIME stuck: CLEAR works, and the pump gets ready after 30 s. **A shorted pass transistor with both legs held apart: the phase fuse opens, at 14.4 and 16.8 V, in a warm box; at 12 V the time is written down.** FPGA's report stopped: `logic` within 0.6 s, and the pump comes back by itself. The microcontroller's program stopped while its serial hardware goes on: the FPGA stops within 0.6 s |
+| Board, no motor | **The two 5 V, each taken away alone and brought back, slowly and fast:** without the chips' 5 V light and status stay dark; without the ports' 5 V both receivers read dark, and none reads light for 3 ms while it rises. **9 V up before 5 V: pass gates stay below 2 V.** Rail off, driver inputs high: rail below 1 V. A resistor of 100 Ω on the rail: found at arming. **Each 3.3 V taken away, and one raised to 5 V: the other chip lives and the pass gates stay low.** "Taken away" means opened, not shorted: a short on one 3.3 V takes both chips off. **With one at 5 V, measure the lines at the other chip: at most 3.75 V at the FPGA.** Both permissions at the FPGA with the microcontroller in reset, the box warm: below 0.8 V. The FPGA's clamp's drop is measured too. Each supply out of its window: the movement ends, the pump comes back by itself. **Power cuts of 1 ms to 2 s, and 100 times off and on: no lock, no dead pump.** **Also a 3.3 V that dips to 2 V and comes back** (the only pack off for 0.05 to 0.3 s, at 10.5 and 16.8 V): both chips start cleanly, `boot` and `fboot` both rise, no dose is counted twice. With the restart line cut: `watch`. The motor permission taken away in a dose and in PRIME: nothing resumes. Each chip stopped by its programming plug: the other one ends the movement within 0.1 and 0.5 s. **The main switch bridged: the pump doesn't go off, and taking the packs off does it; at build and once a year** |
+| Board and motor | Both currents, 5-45 °C; no oscillation, and the limiter's answer to a disturbance measured (3.4); torque with the disc and weights; 1,000 single doses and 100 runs at 12.0 V |
+| Faults provoked | Every row of section 8 that can be made. **A link across a pass transistor: found by the leg test after the first run.** PRIME pressed during a run and after a missing dose: totals unchanged by it. **The motor blocked for an hour: the intervals of 5.2, the alert standing all the time.** Each failed reading: run anyway from the box and from Xcon; `short` and `logic`: it is refused. **Encoder unplugged and run anyway, and the FPGA made to step by itself: locked within 0.1 mL.** PRIME's wire made to flicker. PRIME stuck: CLEAR works, and the pump gets ready after 30 s. **A shorted pass transistor with both legs held apart: the phase fuse opens within 50 s, at 15 and 16.8 V, in a warm box; at 14.4 and 12 V the time is written down, and whether the sense resistors last.** FPGA's report stopped: `logic` within 0.6 s, and the pump comes back by itself. The microcontroller's program stopped while its serial hardware goes on: the FPGA stops within 0.6 s |
 | Volume | Once per juicer: 1, 2, 3, 15 and 137 doses weighed, a + b × N fitted, limits set. Pass: every point within 5 % of the line |
 | Power cuts | Off during a dose, in the lock, while running anyway and during a memory write, 100 times: lock kept, totals at most 1 dose behind. **Again with a steady sender, each chip restarted alone, the number line cut, the memory spoiled and its writing blocked: never more than the limit in any 60 s** |
 | Rest | Tube clamped overnight, then start. Drift over 10 minutes |
@@ -1318,22 +1385,23 @@ I advise none for the first juicer, and number 2 from the second on.
    - (told and accepted: no juice behind a blocked shaft with "run anyway", while the daily minimum looks met for 12 hours); with a failed encoder, doses up to a quarter too large, and single doses up to about twice the size, aren't seen **if the second chip's count of the steps has failed too** (5.1; since 2026-12-25, before that without this condition);
    - one broken PRIME wire gives up to 60 mL a minute, not 47 as told, until the two fills are used up; and with the slow windows a patient wire can still go on at about 21 mL an hour (23.5 after the weighing) without being caught. "At most 95 mL", as told on 2026-12-25, holds only for the regular wires tried; what always holds is 56 mL (63) in any hour and 85 (94) in any 4 hours (4.2);
    - a stuck PRIME with *both* counters failed doesn't end by itself;
-   - three faults can burn the board; the new phase fuses don't cover a pack below about 12 V (7.1);
+   - three faults can burn the board; the new phase fuses don't cover a pack below about 12.5 V (7.1);
    - an unknown dose also fills the daily minimum, up to about 4 mL an hour;
    - at the box somebody can put the standard limits back (5.6).
 5. **The air sensor is taken out,** with its plug and its word. My recommendation, because the owner chose "Visual inspection only", and a later weight sensor needs a new board anyway. The float for the bottle stays, as a warning only.
 6. **Answered on 2026-12-24:** CLEAR before a third fill of PRIME or PURGE within 10 minutes (4.2); unknown doses with a failed encoder: "Count them, but mark them". **Answered on 2026-12-25:** CLEAR also before a fifth fill within an hour and a seventh within 4 hours, "Yes, add both (Recommended)" (4.2); and in wl-xcon's dialog, as it reports, the kiosk's rules after short rewards (5.2).
 7. **Still to decide:** a sender for the fourth fiber at the kiosk (4.3.1).
+8. **Still to decide:** a power switch that is half on heats with 8 to 18 W. The pump warns (`switch`) and goes on. May a person let the pump "run anyway" for another fault while that warning stands? Until the answer the text allows it [K], because `switch` itself is only a warning.
 
 **Peers**
 Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-byte buffer. wl-sync logs unknown `why` words and passes them on. wl-xarcade's receiver samples every 0.1 ms and separates 18 and 30 ms with about 0.2 ms of error (its calculation), so 30/18 ms stands.
 
 1. wl-xcon: the limits after the weighing with a + b × N (1.1).
-2. **Agreed on paper on 2026-12-24 by wl-xcon and wl-sync:** `UNLOCK`, `HELLO`, the stop, `lock=` and `rx=` (4.3.1); 500 bytes as the ceiling of the line. wl-xcon also agrees to our two alerts, on a silent line and on a pump not ready for 70 s; they are our proposals, not the owner's words. **Agreed on paper by wl-xcon the same day, as it reports:** `RUN`, `SET`, `CONFIRM`; `warn=`, `fail=`, `force=`, `set=`, `new=`; the end of "run anyway" after 12 hours by its clock; locks and failed checks always complete in one line; `SET` and `CONFIRM` refused while pumping. **Agreed since, as wl-xcon reports:** rewards held while `set=` isn't what it last put in force (5.6); "possibly one dose more" with `logic` and `short` and without `current`; time marked as unproven while the encoder is run anyway. **Agreed on paper by wl-xcon on 2026-12-25, as it reports:** the words `phase`, `fill`, `short`, `logic`, `button` and `watch`; that `phase` says nothing about a dose; that `RUN` names every failed check the line shows, those in `why` first, then those in `warn`; one end time for all of them. **Still to be shown to wl-sync:** these words. **To both:** `watch` now also means that the second chip's step count doesn't fit (5.4). **To both:** `fail=0` for `short` and `logic`; `fw` at most 28 characters; `encoder` in `warn` with `force=0`; the smallest limits. wl-sync relies on at least 3.4 s of dark after any stop or power cut; that stays.
+2. **Agreed on paper on 2026-12-24 by wl-xcon and wl-sync:** `UNLOCK`, `HELLO`, the stop, `lock=` and `rx=` (4.3.1); 500 bytes as the ceiling of the line. wl-xcon also agrees to our two alerts, on a silent line and on a pump not ready for 70 s; they are our proposals, not the owner's words. **Agreed on paper by wl-xcon the same day, as it reports:** `RUN`, `SET`, `CONFIRM`; `warn=`, `fail=`, `force=`, `set=`, `new=`; the end of "run anyway" after 12 hours by its clock; locks and failed checks always complete in one line; `SET` and `CONFIRM` refused while pumping. **Agreed since, as wl-xcon reports:** rewards held while `set=` isn't what it last put in force (5.6); "possibly one dose more" with `logic` and `short` and without `current`; time marked as unproven while the encoder is run anyway. **Agreed on paper by wl-xcon on 2026-12-25, as it reports:** the words `phase`, `fill`, `short`, `logic`, `button` and `watch`; that `phase` says nothing about a dose; that `RUN` names every failed check the line shows, those in `why` first, then those in `warn`; one end time for all of them. **Still to be shown to wl-sync:** these words. **To both:** `watch` now also means that the second chip's step count doesn't fit or can't be read, or that the restart of the dose logic had no effect (5.4); the new warning `switch`; what a silent line together with a dark light can mean (7.3); that a stop is repeated until `why=stop` stands (4.3.1). **To both:** `fail=0` for `short` and `logic`; `fw` at most 28 characters; `encoder` in `warn` with `force=0`; the smallest limits. wl-sync relies on at least 3.4 s of dark after any stop or power cut; that stays.
 3. wl-sync: reran its faults with these figures, nothing worse in kind. It lengthens its button's pulse to 5.9-13.3 ms (simulated in two separate sets of runs, not measured); our limits are in 4.2.
 
 **Bench, or first board**
-1. Start torque after a night's rest (lever test). 2. Noise. 3. Pack at start. 4. Dose by weight. 5. Short against long rewards. 6. Drift without hold.
+1. Start torque after a night's rest (lever test). 2. Noise. 3. Pack at start. 4. Dose by weight. 5. Short against long rewards. 6. Drift without hold. 7. The drive with the damping parts taken out: does it still run (8)? 8. One sense resistor bridged with a wire: `current` at the next arming (5.1).
 
 **Before the board is ordered** (the schematic can start now)
 1. Slot measurement, then the lever test. 2. Part number 013.5000 or 013.6000: read it on the first head's label.
@@ -1354,12 +1422,12 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 |---|---|
 | 0 Top | The sheets below, board-to-box ground point, mounting holes |
 | 1 Packs and motor rail | Two pack inputs, LTC4414 pair, main switch, 2200 µF, reading of its voltage, supply switch, 5 mΩ with INA180, 470 µF, 24 V clamp, bleeder, rail voltage reading |
-| 2 Small rails | 9 V, 5 V, and two 3.3 V, one for each chip, each with test point. 9 and 5 V branch off before the supply switch; both 3.3 V are made from 5 V |
+| 2 Small rails | 9 V, two 5 V (chips; ports), and two 3.3 V, one for each chip, each with test point. 9 and 5 V branch off before the supply switch; both 3.3 V are made from the chips' 5 V |
 | 3 Phase drive (A and B) | Driver with 47 Ω, 1 µF, 18 V zener and **10 kΩ at each input**; bridge with 12 V zeners; damping; terminals for 1 Ω and coil; 5 A fuse in its holder; pass transistor; limiter; sense resistors; start/run offset; hold transistor BSS138; 1 kΩ and BAT54 to the TLV9001 |
 | 4 Both must agree | One AND gate per phase, one for the light, one as 5 V driver of the start/run offset for both phases; the transistor of the supply switch |
 | 5 FPGA | Its own 3.3 V buffer, 25 MHz clock, programming plug, both permissions and the number line behind their dividers (3.1.1), restart, the fourth fiber's input, spare pins |
 | 6 Microcontroller | Its own 3.3 V buffer, 8 MHz clock, FRAM, analog inputs behind their dividers, both "run" inputs, the light, the number line and restart (out, through a BSS138), the pin of the fourth fiber's input, programming plug |
-| 7 Fibers | Request in, light out, status out, the fourth fiber in with its link (7.3) |
+| 7 Fibers, on the ports' own 5 V | Request in, light out, status out, the fourth fiber in with its link (7.3). **Has to show:** with the chips' 5 V gone and the ports' there, light and status stay dark; the transmitters' transistors bear the ports' rail missing; with 16.8 V on that rail a broken driver can't keep the light on, and a series resistor and a clamp keep a broken receiver from putting it on the lines of both chips |
 | 8 Encoder and buttons | Encoder plug and buffer, PRIME, PURGE, latching PURGE, CLEAR, power button; filters and clamps |
 | 9 Sensors | Float and temperature |
 | 10 Speaker | Knob, op-amp, sounder, clamps (3.7) |
@@ -1370,10 +1438,10 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | 1 | Symbols and footprints: all pins of all chips and power transistors against the sheets | A second reading of every pin table agrees. Placeholders of the placement trial replaced |
 | 2 | Signal list: name, from, to, level, state when blank or without supply. Pin plan of FPGA and microcontroller | Every signal between 9 V, 5 V, both 3.3 V and rail has a safe state for "one supply missing" |
 | 3 | Sheets 1 and 2 | Simulated: switch-on current, rail fall 118-400 ms healthy and under 60 ms at 0.1 A, one pack pulled out. Voltage limits listed at 16.8 V |
-| 4 | Sheet 3 | Netlist from KiCad simulated with the makers' models: currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy, above 2 A shorted; 9 V first: gate below 2 V; heat per part |
+| 4 | Sheet 3 | Netlist from KiCad simulated with the makers' models: currents within 0.1 A of 3.4; phase margin at least 60° up to 1.4 times the pass transistor's capacitance, at least 45° at twice; leg test 0.00 A healthy, above 2 A shorted; 9 V first: gate below 2 V; heat per part |
 | 5 | Sheet 4 | Truth table: motor on only if both chips say yes, for each single supply missing, too high, and each chip blank or stuck |
 | 6 | Sheets 5 and 6 | The FPGA's pin file and the microcontroller's pin map made from the schematic, not by hand. Blank chips: pass gates low, light off |
-| 7 | Sheets 7 to 10 | Fiber current and levels; each outside wire shorted to 0 V, 5 V, the box and its neighbour, on paper; speaker plug far from the PRIME plug |
+| 7 | Sheets 7 to 10 | Fiber current and levels; each outside wire shorted to 0 V, 5 V, the box and its neighbour, on paper; each 5 V missing alone (15.1); speaker plug far from the PRIME plug |
 | 8 | Top sheet, KiCad's electrical check | No error, each warning explained. Every row of section 8 traced to a net. Part count against the 462 of the trial |
 | 9 | Independent review of the schematic | No serious finding open. Then the parts list with stock, then the placement |
 

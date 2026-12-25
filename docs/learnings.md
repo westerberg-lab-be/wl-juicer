@@ -260,6 +260,17 @@ value. The same simulation first drove the coil the wrong way round, and it stil
 **Lesson:** name the check that a planted fault must fail. Calculate a measured quantity from the
 parts that are there. Compare one full table with known figures before believing any other case.
 
+### A series resistor protects a pin only against a clamp
+
+The fast pump had 1 kΩ in every line between its two chips, against 5 V on the wrong one. But the
+FPGA has clamps on one side only, and there a clamp holds the pin at its supply plus a diode's drop:
+about 4 V, where 3.75 V are allowed. Without a clamp the resistor does nothing at all, because no
+current flows. A divider, or a larger resistor with a Schottky diode, brought the pin below its limit.
+
+**Lesson:** calculate the voltage at the pin, not only the current. Ask which clamp the resistor works
+against, whether it is there on that pin, and what it holds at the cold end. Then check the low level
+hot: a large resistor turns leakage into volts.
+
 ### ngspice: a closed switch is open in the small-signal run
 
 A voltage-controlled switch that was closed in the time run counted as open in the `.ac` run, and the
