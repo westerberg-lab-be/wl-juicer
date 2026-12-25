@@ -59,7 +59,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## `placement/`: does the board hold?
 | File | What | Time |
 |---|---|---|
-| `place.py` → `trial.json` | Places 552 footprints, KiCad's and those of `kicad/wl-fast.pretty`, and checks overlap (9.4). Runs with KiCad's own Python | 24 s |
+| `place.py` → `trial.json` | Places 556 footprints, KiCad's and those of `kicad/wl-fast.pretty`, and checks overlap (9.4). Runs with KiCad's own Python | 30 s |
 | `draw.py` → `placement.png` | Draws the result | 2 s |
 
 The numbers of small parts are an estimate. It is a trial, not a layout.

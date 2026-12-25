@@ -3,7 +3,7 @@ IXTH75N10L2,Littelfuse/IXYS,IXTH75N10L2,238-IXTH75N10L2-ND,KiCad Transistor_FET:
 IRF4905,Infineon,IRF4905PBF,IRF4905PBF-ND,KiCad Transistor_FET:IRF4905,wl-fast:TO-220-3_Vertical_Drill1.3mm,own
 MMBT3904,onsemi,MMBT3904LT1G,MMBT3904LT1GOSCT-ND,KiCad Transistor_BJT:Q_NPN_BEC,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
 BSS138,onsemi,BSS138LT1G,BSS138LT1GOSCT-ND,KiCad Transistor_FET:Q_NMOS_GSD,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
-BAT54,onsemi,BAT54LT1G,BAT54LT1GOSCT-ND,KiCad Diode:BAT54W,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+BAT54,onsemi,NSVBAT54LT1G,NSVBAT54LT1GOSCT-ND,KiCad Diode:BAT54W,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
 BAT54S,onsemi,BAT54SLT1G,BAT54SLT1GOSCT-ND,KiCad Diode:BAT54S,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
 SQM120P04-04L,Vishay Siliconix,SQM120P04-04L_GE3,SQM120P04-04L_GE3CT-ND,KiCad Transistor_FET:Q_PMOS_GDS,wl-fast:TO-263-2_Vishay_73397,own
 LTC4414,Analog Devices,LTC4414IMS8#TRPBF,LTC4414IMS8#TRPBFCT-ND,slow design's wl-juicer:LTC4414,wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8,slow design's
@@ -13,15 +13,55 @@ TC4427A,Microchip,TC4427ACOA713,TC4427ACOA713CT-ND,KiCad Driver_FET:TC4427xOA,Pa
 INA180A2,Texas Instruments,INA180A2IDBVR,296-47653-1-ND,KiCad Amplifier_Current:INA180A2,Package_TO_SOT_SMD:SOT-23-5,"KiCad, unchanged"
 TLV9002,Texas Instruments,TLV9002IDR,296-47596-1-ND,KiCad Amplifier_Operational:TLV9062xD,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"KiCad, unchanged"
 TLV9001,Texas Instruments,TLV9001IDBVR,296-TLV9001IDBVRCT-ND,KiCad Amplifier_Operational:TLV9061xDBV,Package_TO_SOT_SMD:SOT-23-5,"KiCad, unchanged"
-LM339,Texas Instruments,LM339DR,296-1013-1-ND,KiCad Comparator:LM339,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
+LM339,Texas Instruments,LM339ADR,296-6604-1-ND,KiCad Comparator:LM339,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
 ECS-2520MV-250,ECS Inc.,ECS-2520MV-250-BN-TR,XC2751CT-ND,KiCad Oscillator:ECS-2520MV-xxx-xx,Oscillator:Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm,"KiCad, unchanged"
 ECS-2520MV-080,ECS Inc.,ECS-2520MV-080-BN-TR,50-ECS-2520MV-080-BN-TRCT-ND,KiCad Oscillator:ECS-2520MV-xxx-xx,Oscillator:Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm,"KiCad, unchanged"
 STM32G081RBT6,STMicroelectronics,STM32G081RBT6,497-18359-ND,KiCad MCU_ST_STM32G0:STM32G081RBTx,Package_QFP:LQFP-64_10x10mm_P0.5mm,"KiCad, unchanged"
 FM25CL64B,Infineon (Cypress),FM25CL64B-G,448-FM25CL64B-G-ND,own box,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"KiCad, unchanged"
-HFBR-1414TZ,Broadcom,HFBR-1414TZ,516-2039-ND,slow design's wl-juicer:HFBR-1414TZ,wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded,slow design's
-HFBR-2412TZ,Broadcom,HFBR-2412TZ,516-2055-ND,slow design's wl-juicer:HFBR-2412TZ,wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded,slow design's
+HFBR-1414TZ,Broadcom,HFBR-1414TZ,516-2039-ND,slow design's wl-juicer:HFBR-1414TZ,wl-fast:Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm,own
+HFBR-2412TZ,Broadcom,HFBR-2412TZ,516-2055-ND,slow design's wl-juicer:HFBR-2412TZ,wl-fast:Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm,own
 WSL2512R4000FEA,Vishay Dale,WSL2512R4000FEA,WSLG-.40CT-ND,KiCad Device:R,wl-fast:R_2512_WSL_7-500mOhm,own
 SN74LVC541A,Texas Instruments,SN74LVC541ADBR,296-8518-1-ND,own box,Package_SO:SSOP-20_5.3x7.2mm_P0.65mm,"KiCad, unchanged"
 74HCT74,Nexperia,"74HCT74D,653",1727-2859-1-ND,KiCad 74xx:74HCT74,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
-SN74HCT14,Texas Instruments,SN74HCT14DR,296-14864-1-ND,KiCad 74xx:74HC14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
+SN74AHCT14,Texas Instruments,SN74AHCT14DR,296-1474-1-ND,KiCad 74xx:74HC14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
 SN74HCT32,Texas Instruments,SN74HCT32DR,296-14868-1-ND,KiCad 74xx:74LS32,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
+LCMXO2-1200HC,Lattice,LCMXO2-1200HC-4TG100C,220-1282-ND,KiCad banks,Package_QFP:TQFP-100_14x14mm_P0.5mm,"KiCad, unchanged"
+IRLZ44N,Infineon,IRLZ44NPBF,IRLZ44NPBF-ND,KiCad Transistor_FET:Q_NMOS_GDS,wl-fast:TO-220-3_Vertical_Drill1.3mm,own
+TPS7A4501,Texas Instruments,TPS7A4501KTTR,296-24782-1-ND,own box,Package_TO_SOT_SMD:TO-263-5_TabPin6,"KiCad, unchanged"
+TPS7A4533,Texas Instruments,TPS7A4533DCQR,296-37002-1-ND,own box,wl-fast:SOT-223-6_TI-DCQ_Pad0.65mm,own
+TLV803EA43,Texas Instruments,TLV803EA43DBZR,296-TLV803EA43DBZRCT-ND,own box,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+LM4040-2.5,Texas Instruments,LM4040AIM3-2.5/NOPB,LM4040AIM3-2.5/NOPBCT-ND,KiCad Reference_Voltage:LM4040DBZ-2.5,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+SN74HCT08,Texas Instruments,SN74HCT08DR,296-14862-1-ND,KiCad 74xx:74LS08,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
+MMSZ5242B,onsemi,MMSZ5242BT1G,MMSZ5242BT1GOSCT-ND,KiCad Device:D_Zener,Diode_SMD:D_SOD-123,"KiCad, unchanged"
+MMSZ5248B,onsemi,SZMMSZ5248BT1G,SZMMSZ5248BT1GOSCT-ND,KiCad Device:D_Zener,Diode_SMD:D_SOD-123,"KiCad, unchanged"
+SMCJ20A,Bourns,SMCJ20A,SMCJ20ABCT-ND,KiCad Device:D_Zener,Diode_SMD:D_SMC,"KiCad, unchanged"
+SM05,onsemi,SM05T1G,SM05T1GOSCT-ND,KiCad Device:D_Zener_Dual_CommonAnode_KKA,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+LTST-C170KGKT,Lite-On,LTST-C170KGKT,160-1414-1-ND,KiCad Device:LED,wl-fast:LED_0805_LiteOn_Pad1.2mm,own
+C_2200u_35V,Rubycon,35ZLH2200MEFC16X25,1189-2266-ND,KiCad Device:C_Polarized,Capacitor_THT:CP_Radial_D16.0mm_P7.50mm,"KiCad, unchanged"
+C_470u_35V,Rubycon,35ZLH470MEFC10X16,1189-1890-ND,KiCad Device:C_Polarized,Capacitor_THT:CP_Radial_D10.0mm_P5.00mm,"KiCad, unchanged"
+C_330u_10V,Rubycon,10ZLH330MEFC6.3X11,1189-1075-ND,KiCad Device:C_Polarized,Capacitor_THT:CP_Radial_D6.3mm_P2.50mm,"KiCad, unchanged"
+WSL2512_5m,Vishay Dale,WSL25125L000FEA18,WSLH-.005CT-ND,KiCad Device:R,wl-fast:R_2512_WSL_5-6.9mOhm,own
+R2512_33R,Yageo,RC2512FK-0733RL,13-RC2512FK-0733RLCT-ND,KiCad Device:R,Resistor_SMD:R_2512_6332Metric,"KiCad, unchanged"
+R2512_1k,Yageo,RC2512FK-071KL,YAG3390CT-ND,KiCad Device:R,Resistor_SMD:R_2512_6332Metric,"KiCad, unchanged"
+R1210_47R,Yageo,RC1210FR-0747RL,13-RC1210FR-0747RLCT-ND,KiCad Device:R,Resistor_SMD:R_1210_3225Metric,"KiCad, unchanged"
+R0805_10k,Yageo,RC0805FR-0710KL,311-10.0KCRCT-ND,KiCad Device:R,Resistor_SMD:R_0805_2012Metric,"KiCad, unchanged"
+C1210_2u2_100V,KEMET,C1210C225K1RACTU,399-C1210C225K1RACTUCT-ND,KiCad Device:C,Capacitor_SMD:C_1210_3225Metric,"KiCad, unchanged"
+C1210_10u_50V,Samsung,CL32B106KBJNNNE,1276-3387-1-ND,KiCad Device:C,Capacitor_SMD:C_1210_3225Metric,"KiCad, unchanged"
+C0805_10u_25V,Murata,GRM21BR61E106KA73L,490-5523-1-ND,KiCad Device:C,Capacitor_SMD:C_0805_2012Metric,"KiCad, unchanged"
+C0805_1u_50V,Murata,GCM21BR71H105KA03L,490-10675-1-ND,KiCad Device:C,Capacitor_SMD:C_0805_2012Metric,"KiCad, unchanged"
+C0603_100n_50V,Murata,GCM188R71H104KA57D,490-4779-1-ND,KiCad Device:C,Capacitor_SMD:C_0603_1608Metric,"KiCad, unchanged"
+OSTTC022162,On Shore Technology,OSTTC022162,ED2609-ND,KiCad Connector_Generic:Conn_01x02,wl-fast:TerminalBlock_OnShore_OSTTC022162_1x02_P5.08mm,own
+B2B-XH-A,JST,B2B-XH-A,455-B2B-XH-A-ND,KiCad Connector_Generic:Conn_01x02,wl-fast:JST_XH_B2B-XH-A_1x02_Drill1.05mm,own
+B3B-XH-A,JST,B3B-XH-A,455-2248-ND,KiCad Connector_Generic:Conn_01x03,wl-fast:JST_XH_B3B-XH-A_1x03_Drill1.0mm,own
+B4B-XH-A,JST,B4B-XH-A,455-B4B-XH-A-ND,KiCad Connector_Generic:Conn_01x04,wl-fast:JST_XH_B4B-XH-A_1x04_Drill1.0mm,own
+B5B-XH-A,JST,B5B-XH-A,455-B5B-XH-A-ND,KiCad Connector_Generic:Conn_01x05,wl-fast:JST_XH_B5B-XH-A_1x05_Drill1.0mm,own
+B5B-PH-K-S,JST,B5B-PH-K-S,455-1707-ND,KiCad Connector_Generic:Conn_01x05,wl-fast:Encoder_5W_Keyed_Drill0.8mm,own
+B4P-VH,JST,B4P-VH,455-B4P-VH-ND,KiCad Connector_Generic:Conn_01x04,wl-fast:JST_VH_B4P-VH_1x04_Drill1.75mm,own
+PRPC002SAAN-RC,Sullins,PRPC002SAAN-RC,35-PRPC002SAAN-RC-ND,KiCad Connector_Generic:Conn_01x02,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,"KiCad, unchanged"
+PRPC003SAAN-RC,Sullins,PRPC003SAAN-RC,35-PRPC003SAAN-RC-ND,KiCad Connector_Generic:Conn_01x03,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,"KiCad, unchanged"
+PRPC004SAAN-RC,Sullins,PRPC004SAAN-RC,35-PRPC004SAAN-RC-ND,KiCad Connector_Generic:Conn_01x04,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,"KiCad, unchanged"
+PRPC005SAAN-RC,Sullins,PRPC005SAAN-RC,35-PRPC005SAAN-RC-ND,KiCad Connector_Generic:Conn_01x05,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,"KiCad, unchanged"
+PRPC008SAAN-RC,Sullins,PRPC008SAAN-RC,35-PRPC008SAAN-RC-ND,KiCad Connector_Generic:Conn_01x08,Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical,"KiCad, unchanged"
+206-8ST,CTS,206-8ST,CT2068ST-ND,KiCad Switch:SW_DIP_x08,Button_Switch_THT:SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm,"KiCad, unchanged"
+B3F-1002,Omron,B3F-1002,SW401-ND,own box,wl-fast:SW_Omron_B3F-1002,own
+TestPoint_5000,Keystone,5000,36-5000-ND,KiCad Connector:TestPoint,TestPoint:TestPoint_Keystone_5000-5004_Miniature,"KiCad, unchanged"

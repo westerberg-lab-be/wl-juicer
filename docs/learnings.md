@@ -218,6 +218,14 @@ R-L92.
 **Lesson:** read the skip count. A skip is a test that measured nothing, so find out why,
 and resolve a test's paths from its own file, never from the working directory.
 
+### A library's hole is the maker's smallest, not the smallest after fabrication
+
+Our own fiber port had exactly the hole the maker gives as the minimum, and KiCad's JST
+footprints only 0.05 mm more. PCBWay holds plated holes to ±0.08 mm, so half the boards could come out below it.
+The fast pump's footprints add 0.1 mm, and `hardware/fast/gen/check_parts.py` checks it.
+
+**Lesson:** drill = the maker's minimum plus the board house's tolerance.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

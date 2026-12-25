@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). **Not finished:** 26 parts are done, others wait for a maker's sheet (below), and the second, separate pin table is still to be made.
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 66 parts have a symbol, a footprint and pins read from the maker's sheet. The 30 parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts of the second round (list below).
 
 | File | What |
 |---|---|
@@ -12,27 +12,46 @@ Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 **Checks, all from any folder:**
 | Script | Shows |
 |---|---|
-| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 14 faults and shows that each is found |
+| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 20 faults and shows that each is found |
 | `../gen/kicad_check.py` | KiCad's own electrical and board check with every part placed once |
 
+## Second round: for the second reader
+Read once so far. The last 240 rows of `pin-table.csv`, and the SN74AHCT14:
+- **Chips:** LCMXO2-1200HC, TPS7A4501, TPS7A4533, TLV803EA43, LM4040-2.5, SN74HCT08, SN74AHCT14
+- **Transistor, diodes:** IRLZ44N, MMSZ5242B, MMSZ5248B, SMCJ20A, SM05, LTST-C170KGKT
+- **Capacitors, resistors:** C_2200u_35V, C_470u_35V, C_330u_10V, C1210_2u2_100V, C1210_10u_50V, C0805_10u_25V, C0805_1u_50V, C0603_100n_50V, WSL2512_5m, R2512_33R, R2512_1k, R1210_47R, R0805_10k
+- **Plugs, switches:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B4P-VH, PRPC002SAAN-RC to PRPC008SAAN-RC, 206-8ST, B3F-1002, TestPoint_5000
+
+**Where the maker prints no pin numbers, they are ours,** and the row says so: the tab of the TPS7A4501, two-lead diodes and capacitors, screw terminal, pin headers, strap switch.
+
 ## Footprints of our own, and why
-KiCad's own is used unchanged where it fits the sheet (`parts.csv`). Six differ:
+KiCad's own is used unchanged where it fits the sheet (`parts.csv`). These differ:
 | Part | Reason |
 |---|---|
 | IXTH75N10L2, TO-247 | Hole 1.8 mm. The largest lead is 1.61 mm across its corners; KiCad's hole is 1.5 mm |
-| IRF4905, TO-220 | Hole 1.3 mm. Lead 1.08 mm across, KiCad's hole 1.1 mm |
+| IRF4905, IRLZ44N, TO-220 | Hole 1.3 mm. Lead up to 1.18 mm across, KiCad's hole 1.1 mm |
 | SQM120P04-04L, TO-263 | Lead pads 1.26 mm wide. Vishay asks for at least 1.257 mm, KiCad has 1.1 mm |
 | LTC6994, TSOT-23-6 | Pads as printed by the maker; KiCad's reach too far under the body |
-| TPS7A4901, HVSSOP-8 | Pads 0.45 mm wide as printed. KiCad's 0.5 mm leave a gap of only 0.15 mm |
-| WSL2512 | Pads as printed; KiCad's general 2512 is smaller |
+| TPS7A4901, HVSSOP-8 | Pads 0.45 mm wide as printed. KiCad's 0.5 mm leave a gap of only 0.15 mm. TI prints two drawings, DGN0008D and DGN0008G: their lands are the same, 1.57 × 1.89 mm in the middle |
+| WSL2512, 0.40 Ω and 5 mΩ | Pads as printed, longer for 5 mΩ; KiCad's general 2512 is smaller |
+| TPS7A4533, SOT-223-6 | Lead pads 0.65 mm wide as printed, KiCad's 0.6 mm |
+| LTST-C170KGKT | Pads 1.2 × 1.2 mm as printed |
+| B3F-1002 | Omron's four terminal numbers; KiCad numbers only two |
+| OSTTC022162 | KiCad has none |
+| **Fiber ports, HFBR** | **Hole 1.15 mm.** Broadcom asks for at least 1.02 mm finished, PCBWay holds ±0.08 mm: 1.07 mm at least |
+| JST plugs | Holes 0.1 mm above JST's smallest (XH 1.0 and with 2 pins 1.05, PH 0.8, VH 1.75 mm), so that JST's smallest hole stays after the same tolerance |
+
+**Bottom views:** ECS and Broadcom number their pins as seen from below. The footprints are the mirror image, checked by hand against ECS Figure 1 and the Broadcom sheet, pages 9, 19, 25. With the port to the right, pin 1 is at the top on the back row, 8 beside it toward the port.
+
+**ERC note:** pin 3 of the LM4040 must stay open or go to the anode; the symbol marks it as not connected.
 
 ## What the inputs take
 Limits from the sheets, for the rules in 3.1.1 of the specification.
 
-**FPGA, LCMXO2-1200HC (DS1035, June 2013, PDF pages 42 and 43): no input takes 5 V.**
-- Never above 3.75 V, on any pin.
-- Without supply it is made for a signal at its inputs: at most ±1 mA leaks for 0 V up to the highest valid high level, in any order of the supplies, if they rise steadily.
-- To be read again in the current edition, FPGA-DS-02056.
+**FPGA, LCMXO2-1200HC (FPGA-DS-02056 v4.7, July 2026, PDF pages 49 and 50): no input takes 5 V.** Same limits as in the edition of 2013.
+- Absolute maximum −0.5 to 3.75 V on supplies, inputs and pins switched off; on SCL and SDA (pins 86, 85) −0.25 V at the low end. Beyond that only for less than 20 ns.
+- Without supply it is made for a signal at its inputs: at most ±1 mA leaks for 0 V up to the highest valid high level, in any order of the supplies, if they rise steadily. The internal clamp diode must be off.
+- After a supply dip the supplies should stay at 0 V for 200 µs before they rise again.
 
 **Microcontroller, STM32G081RBT6 (DS12231 Rev 5, pages 43-49, 56, 57):**
 | Pins | With 3.3 V supply | Without supply |
@@ -55,11 +74,17 @@ Limits from the sheets, for the rules in 3.1.1 of the specification.
 
 ## The buffer and the 5 V logic
 - **5 V to 3.3 V: SN74LVC541A,** eight channels, one chip. Inputs up to 5.5 V at any supply, 0 V included; without supply at most ±10 µA flows at an input or output with 5.5 V on it (SCAS298O, `Ioff`). Seven channels are needed: "permit" back, "cut-off now", trip line, encoder A, B, Z, thermal switch.
-- **It needs fast edges.** A slow input can make it oscillate. So the thermal switch, with its filter, goes through a Schmitt gate (SN74HCT14) first.
-- **3.3 V into 5 V logic: 74HCT74, SN74HCT32, SN74HCT14.** The first two take 2.0 V as high.
-- **SN74HCT14 is at the edge of the rule:** it switches at 1.9 V at the latest on 4.5 V, but at 2.1 V on 5.5 V. A 3.3 V signal has room enough; a signal of exactly 2.0 V has none.
+- **It needs fast edges.** A slow input can make it oscillate. So the thermal switch, with its filter, goes through a Schmitt gate (SN74AHCT14) first.
+- **3.3 V into 5 V logic: 74HCT74, SN74HCT32, SN74AHCT14.** The first two take 2.0 V as high.
+- **SN74AHCT14 is at the edge of the rule:** it switches at 1.9 V at the latest on 4.5 V, but at 2.1 V on 5.5 V. A 3.3 V signal has room enough; a signal of exactly 2.0 V has none.
 
-## Waiting for a sheet
-FPGA, IRLZ44N, 5 V regulator TPS7A4501, AND gate SN74HCT08, 12 V Zener, 2200 µF capacitor, and all connectors, switches and test posts. Until then the placement trial uses KiCad's own footprints for them.
+## Stock, read 2026-12-24
+| Wanted | Order | Why |
+|---|---|---|
+| LM339DR | LM339ADR, DigiKey, 13,584 | Same sheet, same pins, smaller offset. Second source LM339DR2G (onsemi): same pins, but its channels are numbered differently |
+| SN74HCT14DR | SN74AHCT14DR, DigiKey, 197,337 | Own sheet read: same pins, same thresholds |
+| STM32G081RBT6 | Itself, **Farnell 2980913, 8,112.** DigiKey has none | The symbol keeps DigiKey's number; buy it at Farnell |
+| BAT54LT1G | NSVBAT54LT1G, DigiKey, 89,219 | Same sheet, automotive version |
 
-**Not chosen yet:** 3.3 V regulator, reference, 470 µF, 5 mΩ rail resistor with its order number, clamps, lamps, small parts.
+## Sheets that could not be had
+The sites of Phoenix, Molex, Würth and Nexperia refuse the download, Panasonic's timed out, and DigiKey has no copy. So these parts were replaced: screw terminal by On Shore, Micro-Fit by JST XH, headers by Sullins, SN74HCT14 by TI's SN74AHCT14, 2200 µF by Rubycon.

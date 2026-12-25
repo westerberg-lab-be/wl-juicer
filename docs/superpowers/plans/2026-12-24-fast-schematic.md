@@ -104,7 +104,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Join the sheets: lid link, ground point, mounting holes.
 - [ ] Run KiCad's electrical check.
 - [ ] Trace every row of section 8 to a net and a part.
-- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 552 of the trial (556 expected with the four 10 kΩ).
+- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 556 of the trial (560 expected with the four 10 kΩ).
 
 ### Task 9: Independent review
 - **In:** task 8, the spec, the makers' sheets. The reviewer didn't draw any sheet.
