@@ -1,0 +1,28 @@
+sheet,parts,edition,date,maker_url,sha256_of_the_copy_read
+DS100200,IXTH75N10L2,"9/09, marked ""Advance Technical Information""",2009-09,https://www.littelfuse.com/~/media/electronics/datasheets/discrete_mosfets/littelfuse_discrete_mosfets_n-channel_linear_ixt_75n10_datasheet.pdf.pdf,8e3701006472d5107b1c8f3234512a3736ff9b720c82b8a937204b0ebc607696
+PD-94816,IRF4905,International Rectifier,2003-11-06,https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf4905pbf-datasheet-en.pdf,b71b36ac0439deaf429f7195e1f6f55cafad423623a67e62e789fa8530dabc60
+MMBT3904LT1/D,MMBT3904,Rev. 15,2026-09,https://www.onsemi.com/pdf/datasheet/mmbt3904lt1-d.pdf,36841c3e4613facaeda229a7a2e4a9dfdb01e7d3440c2a19422a2c7d582fbecd
+BSS138LT1/D,BSS138,Rev. 15,2026-09,https://www.onsemi.com/pub/Collateral/BSS138LT1-D.PDF,d18c5bea7540a4566de94ebfaffe20c46e0ab2c5268179464a79b20e433e3c23
+BAT54LT1/D,BAT54,Rev. 18,2024-11,https://www.onsemi.com/pdf/datasheet/bat54lt1-d.pdf,10a1d6faf241d285ac6f1f47500b7376411c146dacba5f55faec946c8a7586d7
+BAT54SLT1/D,BAT54S,Rev. 18,2021-05,https://www.onsemi.com/pdf/datasheet/bat54slt1-d.pdf,208eb390b50b8887a5938d23598f5e37aa8804a9e4e5ccc30df1ec6f8032e7e3
+67047,SQM120P04-04L,"S20-0526-Rev. C; outline 71198 Rev. L; pads 73397 of 11-Apr-05",2020-07-06,https://www.vishay.com/docs/67047/sqm120p0.pdf,98705e3ba0681b300dcb347c2c38361bd1fff887360cccea18e932b8b148f88b
+4414fc,LTC4414,Rev. C,2006-08,https://www.analog.com/media/en/technical-documentation/data-sheets/4414fc.pdf,bdcfdd62cf937797c714c28b9f5f2d5a78660eabe82cf77c00dabdffc7edbd68
+699412fb,LTC6994-1,Rev. B,,https://www.analog.com/media/en/technical-documentation/data-sheets/LTC6994-1-6994-2.pdf,96f33199f0bff3c9058c65cafd8af5d17233ad2b81738d8b968542326c77efd7
+SBVS121E,TPS7A4901,Rev. E,2015-05,https://www.ti.com/lit/gpn/tps7a49,f98168c5f4fc333de504673864ed21a04ac1ca2b022c202fccda4a6063a7322c
+DS20001423J,TC4427A,Rev. J,2014,https://ww1.microchip.com/downloads/en/DeviceDoc/20001423J.pdf,914979223ca0c5aef9ed07ec88e719d70f7859b82d0deba6f61aaa5e7e238e0f
+SBOS741H,INA180A2,Rev. H,2022-07,https://www.ti.com/lit/gpn/ina180,44b74bea4b569de7870f64e684637b777881a1d8e6e0d77e556457eb517ac548
+SBOS833R,"TLV9001, TLV9002",Rev. R,2021-11,https://www.ti.com/lit/gpn/tlv9001,bb90a8a3d633c4f3bedb0e19044f31feea7bf56d85039bff15f1449c195364bd
+SLCS006Z,LM339,Rev. Z,2025-05,https://www.ti.com/lit/gpn/lm339,c5de1ee3abfe24228a19b2c13cda1209483216f11ec8b809785ca6274255517f
+ECS-2520MV,"ECS-2520MV-250, ECS-2520MV-080",Rev. 2026,2026,https://ecsxtal.com/store/pdf/ECS-2520MV.pdf,386c37290564facd47e55d6f86f4824931a61599a4adcb88bcb58f3db4f682e1
+DS12231,STM32G081RBT6,Rev 5,2025-06,https://www.st.com/resource/en/datasheet/stm32g081rb.pdf,59c2e10d98f48fc87d4a2ee242aa7b3bd645d805b77a0594752e4a3b74ac9e52
+001-84477,FM25CL64B,Rev. *G,2015-08-10,https://www.infineon.com/cms/en/product/memories/f-ram-ferroelectric-ram/fm25cl64b-g/,28f41a99b75c7c6386aee3a0b3c0cf28aec58f6f7a71f8a1dd507ee35d37bc24
+AV02-0176EN,"HFBR-1414TZ, HFBR-2412TZ",threaded body also in AV02-3593EN,2025-06-23,https://docs.broadcom.com/docs/AV02-0176EN,c835e8dc8297f8c34af26f1a6eb9630bbb84c1fd0a8daa109892c0ced6c9158a
+30100,WSL2512R4000FEA,20-Nov-2026,2026-11-20,https://www.vishay.com/docs/30100/wsl.pdf,3edc90430580e47b09c77c70b47ac1afd876971e89b4783d243661e8ff6a1300
+SCAS298O,SN74LVC541A,Rev. O,2026-06,https://www.ti.com/lit/gpn/sn74lvc541a,1341bf46dbe37ed3dd3a83767c09a607e760baba6ab541e69708d5c282b08f71
+74HC_HCT74,74HCT74,Rev. 9,2024-04-02,https://assets.nexperia.com/documents/data-sheet/74HC_HCT74.pdf,1e4ab9833ba6e6a334bb7fdab8d38c9c56b1fed82151102b4105198a31bad4de
+SCLS225G,SN74HCT14,Rev. G,2016-11,https://www.ti.com/lit/gpn/sn74hct14,caac62209701aa74a399c606d4963c81ea97dd4946fe0cbbd5ead6465daec9b4
+SCLS064G,SN74HCT32,Rev. G,2022-10,https://www.ti.com/lit/gpn/sn74hct32,8933365045dcba29d7f4d390ce132e0172fb0838251537e1f4e627d656d5297e
+NEMA23-AMT112S,motor and encoder,rev. 1.03,2024-09-12,https://www.cuidevices.com/product/resource/nema23-amt112s.pdf,65cfb4e450620be9fc1c42ad86f8deaff8e31878970181b8202ef75bfeca2e3d
+51036,P16NP103MLB15,13-Mar-2026,2026-03-13,https://www.vishay.com/docs/51036/p16.pdf,1225a64449c495552c999f7d7a036c9b568be3c0ccc4811cef90a4686e59474a
+CPT-1495C-300,CPT-1495C-300,rev. 1.03,2024-09-11,https://www.sameskydevices.com/product/resource/cpt-1495c-300.pdf,baa13f5e51f3fb4b4742e3a0b71294d28e5db8b0643ad9457b1d15e27f5ca76c
+DS1035,LCMXO2-1200HC (input limits only; its pins wait for the current pinout file),Version 02.1,2013-06,https://www.latticesemi.com/view_document?document_id=38834,d8c9fdb934e8f672eab8def05f744ebb320700f1e22197b0ee057bd2c8322bd6

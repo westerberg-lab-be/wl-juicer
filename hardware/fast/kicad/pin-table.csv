@@ -1,0 +1,271 @@
+part,order_number,maker,package,on_board,pin,name,function,type,sheet,page
+IXTH75N10L2,IXTH75N10L2,Littelfuse/IXYS,TO-247,yes,1,G,Gate,input,DS100200,"1, 2"
+IXTH75N10L2,IXTH75N10L2,Littelfuse/IXYS,TO-247,yes,2,D,"Drain, also the tab",passive,DS100200,"1, 2"
+IXTH75N10L2,IXTH75N10L2,Littelfuse/IXYS,TO-247,yes,3,S,Source,passive,DS100200,"1, 2"
+IRF4905,IRF4905PBF,Infineon,TO-220AB,yes,1,G,Gate,input,PD-94816,8
+IRF4905,IRF4905PBF,Infineon,TO-220AB,yes,2,D,"Drain, also the tab (4)",passive,PD-94816,8
+IRF4905,IRF4905PBF,Infineon,TO-220AB,yes,3,S,Source,passive,PD-94816,8
+MMBT3904,MMBT3904LT1G,onsemi,"SOT-23 (case 318, style 6)",yes,1,B,Base,input,MMBT3904LT1/D,"1, 10"
+MMBT3904,MMBT3904LT1G,onsemi,"SOT-23 (case 318, style 6)",yes,2,E,Emitter,passive,MMBT3904LT1/D,"1, 10"
+MMBT3904,MMBT3904LT1G,onsemi,"SOT-23 (case 318, style 6)",yes,3,C,Collector,passive,MMBT3904LT1/D,"1, 10"
+BSS138,BSS138LT1G,onsemi,"SOT-23 (case 318, style 21)",yes,1,G,Gate,input,BSS138LT1/D,"1, 8"
+BSS138,BSS138LT1G,onsemi,"SOT-23 (case 318, style 21)",yes,2,S,Source,passive,BSS138LT1/D,"1, 8"
+BSS138,BSS138LT1G,onsemi,"SOT-23 (case 318, style 21)",yes,3,D,Drain,passive,BSS138LT1/D,"1, 8"
+BAT54,BAT54LT1G,onsemi,"SOT-23 (case 318, style 8)",yes,1,A,Anode,passive,BAT54LT1/D,"1, 5"
+BAT54,BAT54LT1G,onsemi,"SOT-23 (case 318, style 8)",yes,2,NC,No connection,no_connect,BAT54LT1/D,"1, 5"
+BAT54,BAT54LT1G,onsemi,"SOT-23 (case 318, style 8)",yes,3,K,Cathode,passive,BAT54LT1/D,"1, 5"
+BAT54S,BAT54SLT1G,onsemi,"SOT-23 (case 318, style 11)",yes,1,A,Anode of the first diode,passive,BAT54SLT1/D,"1, 5"
+BAT54S,BAT54SLT1G,onsemi,"SOT-23 (case 318, style 11)",yes,2,K,Cathode of the second diode,passive,BAT54SLT1/D,"1, 5"
+BAT54S,BAT54SLT1G,onsemi,"SOT-23 (case 318, style 11)",yes,3,COM,Cathode of the first and anode of the second diode,passive,BAT54SLT1/D,"1, 5"
+SQM120P04-04L,SQM120P04-04L_GE3,Vishay Siliconix,TO-263,yes,1,G,"Gate. The sheet prints letters, not numbers: 1 = left lead in the top view, leads down",input,67047,1
+SQM120P04-04L,SQM120P04-04L_GE3,Vishay Siliconix,TO-263,yes,2,D,"Drain, the tab (no middle lead). Number by position, as above",passive,67047,1
+SQM120P04-04L,SQM120P04-04L_GE3,Vishay Siliconix,TO-263,yes,3,S,"Source, right lead. Number by position, as above",passive,67047,1
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,1,STAT,"Status, open drain",open_collector,4414fc,"2, 5"
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,2,CTL,Control input; high (0.9 V) switches the external transistor off,input,4414fc,"2, 5"
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,3,GND,Ground,power_in,4414fc,"2, 5"
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,4,NC,No connection,no_connect,4414fc,"2, 5"
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,5,NC,No connection,no_connect,4414fc,"2, 5"
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,6,SENSE,"Sense input, output side; also feeds the chip",input,4414fc,"2, 5"
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,7,VIN,"Supply, input side",power_in,4414fc,"2, 5"
+LTC4414,LTC4414IMS8#TRPBF,Analog Devices,MS8 (MSOP-8),yes,8,GATE,Gate drive of the P-channel transistor,output,4414fc,"2, 5"
+LTC6994-1,LTC6994CS6-1#TRMPBF,Analog Devices,S6 (TSOT-23-6),yes,1,IN,Logic input; threshold is a share of V+,input,699412fb,"2, 8, 9"
+LTC6994-1,LTC6994CS6-1#TRMPBF,Analog Devices,S6 (TSOT-23-6),yes,2,GND,Ground,power_in,699412fb,"2, 8, 9"
+LTC6994-1,LTC6994CS6-1#TRMPBF,Analog Devices,S6 (TSOT-23-6),yes,3,SET,Resistor that sets the time,passive,699412fb,"2, 8, 9"
+LTC6994-1,LTC6994CS6-1#TRMPBF,Analog Devices,S6 (TSOT-23-6),yes,4,DIV,"Divider and polarity, a voltage from V+",input,699412fb,"2, 8, 9"
+LTC6994-1,LTC6994CS6-1#TRMPBF,Analog Devices,S6 (TSOT-23-6),yes,5,V+,"Supply, 2.25-5.5 V",power_in,699412fb,"2, 8, 9"
+LTC6994-1,LTC6994CS6-1#TRMPBF,Analog Devices,S6 (TSOT-23-6),yes,6,OUT,Output,output,699412fb,"2, 8, 9"
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,1,OUT,Output,power_out,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,2,FB,Feedback,input,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,3,NC,Not connected inside: open or ground,free,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,4,GND,Ground,power_in,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,5,EN,Enable,input,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,6,NR/SS,"Noise reduction and soft start, capacitor",passive,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,7,DNC,"Do not connect, and route no trace to it",no_connect,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,8,IN,Input,power_in,SBVS121E,4
+TPS7A4901,TPS7A4901DGNR,Texas Instruments,"DGN (HVSSOP-8, PowerPAD)",yes,9,EP,"Exposed pad: open or ground. Numbered 9 in the land pattern, pages 30 and 33",passive,SBVS121E,4
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,1,NC,No connection,no_connect,DS20001423J,"1, 8"
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,2,INA,Input A,input,DS20001423J,"1, 8"
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,3,GND,Ground,power_in,DS20001423J,"1, 8"
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,4,INB,Input B,input,DS20001423J,"1, 8"
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,5,OUTB,Output B,output,DS20001423J,"1, 8"
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,6,VDD,Supply,power_in,DS20001423J,"1, 8"
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,7,OUTA,Output A,output,DS20001423J,"1, 8"
+TC4427A,TC4427ACOA713,Microchip,SOIC-8 (OA),yes,8,NC,No connection,no_connect,DS20001423J,"1, 8"
+INA180A2,INA180A2IDBVR,Texas Instruments,"DBV (SOT-23-5), pinout A",yes,1,OUT,Output,output,SBOS741H,4
+INA180A2,INA180A2IDBVR,Texas Instruments,"DBV (SOT-23-5), pinout A",yes,2,GND,Ground,power_in,SBOS741H,4
+INA180A2,INA180A2IDBVR,Texas Instruments,"DBV (SOT-23-5), pinout A",yes,3,IN+,"Input, supply side of the shunt",input,SBOS741H,4
+INA180A2,INA180A2IDBVR,Texas Instruments,"DBV (SOT-23-5), pinout A",yes,4,IN-,"Input, load side of the shunt",input,SBOS741H,4
+INA180A2,INA180A2IDBVR,Texas Instruments,"DBV (SOT-23-5), pinout A",yes,5,VS,Supply,power_in,SBOS741H,4
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,1,OUT1,Output 1,output,SBOS833R,8
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,2,IN1-,Inverting input 1,input,SBOS833R,8
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,3,IN1+,Non-inverting input 1,input,SBOS833R,8
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,4,V-,Negative supply or ground,power_in,SBOS833R,8
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,5,IN2+,Non-inverting input 2,input,SBOS833R,8
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,6,IN2-,Inverting input 2,input,SBOS833R,8
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,7,OUT2,Output 2,output,SBOS833R,8
+TLV9002,TLV9002IDR,Texas Instruments,D (SOIC-8),yes,8,V+,Positive supply,power_in,SBOS833R,8
+TLV9001,TLV9001IDBVR,Texas Instruments,"DBV (SOT-23-5); not TLV9001U or DCK, their pins differ",yes,1,OUT,Output,output,SBOS833R,7
+TLV9001,TLV9001IDBVR,Texas Instruments,"DBV (SOT-23-5); not TLV9001U or DCK, their pins differ",yes,2,V-,Negative supply or ground,power_in,SBOS833R,7
+TLV9001,TLV9001IDBVR,Texas Instruments,"DBV (SOT-23-5); not TLV9001U or DCK, their pins differ",yes,3,IN+,Non-inverting input,input,SBOS833R,7
+TLV9001,TLV9001IDBVR,Texas Instruments,"DBV (SOT-23-5); not TLV9001U or DCK, their pins differ",yes,4,IN-,Inverting input,input,SBOS833R,7
+TLV9001,TLV9001IDBVR,Texas Instruments,"DBV (SOT-23-5); not TLV9001U or DCK, their pins differ",yes,5,V+,Positive supply,power_in,SBOS833R,7
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,1,OUT1,"Output 1, open collector",open_collector,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,2,OUT2,"Output 2, open collector",open_collector,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,3,VCC,Supply,power_in,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,4,IN2-,Inverting input 2,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,5,IN2+,Non-inverting input 2,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,6,IN1-,Inverting input 1,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,7,IN1+,Non-inverting input 1,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,8,IN3-,Inverting input 3,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,9,IN3+,Non-inverting input 3,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,10,IN4-,Inverting input 4,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,11,IN4+,Non-inverting input 4,input,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,12,GND,Ground,power_in,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,13,OUT4,"Output 4, open collector",open_collector,SLCS006Z,4
+LM339,LM339DR,Texas Instruments,D (SOIC-14),yes,14,OUT3,"Output 3, open collector",open_collector,SLCS006Z,4
+ECS-2520MV-250,ECS-2520MV-250-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,1,Tri-State,Output on at 0.7 VDD or open; off at 0.3 VDD,input,ECS-2520MV,1
+ECS-2520MV-250,ECS-2520MV-250-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,2,GND,Ground,power_in,ECS-2520MV,1
+ECS-2520MV-250,ECS-2520MV-250-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,3,OUT,Output,output,ECS-2520MV,1
+ECS-2520MV-250,ECS-2520MV-250-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,4,VDD,"Supply, 1.6-3.6 V",power_in,ECS-2520MV,1
+ECS-2520MV-080,ECS-2520MV-080-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,1,Tri-State,Output on at 0.7 VDD or open; off at 0.3 VDD,input,ECS-2520MV,1
+ECS-2520MV-080,ECS-2520MV-080-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,2,GND,Ground,power_in,ECS-2520MV,1
+ECS-2520MV-080,ECS-2520MV-080-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,3,OUT,Output,output,ECS-2520MV,1
+ECS-2520MV-080,ECS-2520MV-080-BN-TR,ECS Inc.,"2.5 x 2.0 mm, 4 pads",yes,4,VDD,"Supply, 1.6-3.6 V",power_in,ECS-2520MV,1
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,1,PC11,"Port pin, structure FT",bidirectional,DS12231,"42, 43"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,2,PC12,"Port pin, structure FT",bidirectional,DS12231,"42, 43"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,3,PC13,"Port pin, structure FT; sinks at most 3 mA, never sources, 2 MHz",bidirectional,DS12231,"42, 43"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,4,PC14-OSC32_IN,"Port pin, structure FT; sinks at most 3 mA, never sources, 2 MHz",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,5,PC15-OSC32_OUT,"Port pin, structure FT; sinks at most 3 mA, never sources, 2 MHz",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,6,VBAT,Supply of the clock domain,power_in,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,7,VREF+,Reference of the converters,input,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,8,VDD/VDDA,Supply,power_in,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,9,VSS/VSSA,Ground,power_in,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,10,PF0-OSC_IN,"Port pin, structure FT",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,11,PF1-OSC_OUT,"Port pin, structure FT",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,12,PF2-NRST,"Port pin, structure RST, FT; reset pin after power-up",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,13,PC0,"Port pin, structure FT",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,14,PC1,"Port pin, structure FT",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,15,PC2,"Port pin, structure FT",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,16,PC3,"Port pin, structure FT",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,17,PA0,"Port pin, structure FT_a",bidirectional,DS12231,"42, 44"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,18,PA1,"Port pin, structure FT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,19,PA2,"Port pin, structure FT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,20,PA3,"Port pin, structure FT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,21,PA4,"Port pin, structure TT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,22,PA5,"Port pin, structure TT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,23,PA6,"Port pin, structure FT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,24,PA7,"Port pin, structure FT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,25,PC4,"Port pin, structure FT_a",bidirectional,DS12231,"42, 45"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,26,PC5,"Port pin, structure FT_a",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,27,PB0,"Port pin, structure FT_a",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,28,PB1,"Port pin, structure FT_a",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,29,PB2,"Port pin, structure FT_a",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,30,PB10,"Port pin, structure FT_fa",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,31,PB11,"Port pin, structure FT_fa",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,32,PB12,"Port pin, structure FT_a",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,33,PB13,"Port pin, structure FT_f",bidirectional,DS12231,"42, 46"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,34,PB14,"Port pin, structure FT_f",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,35,PB15,"Port pin, structure FT_c; may have a pull-down after reset, see note 4 of the table",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,36,PA8,"Port pin, structure FT_c; may have a pull-down after reset, see note 4 of the table",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,37,PA9,"Port pin, structure FT_fd",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,38,PC6,"Port pin, structure FT",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,39,PC7,"Port pin, structure FT",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,40,PD8,"Port pin, structure FT",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,41,PD9,"Port pin, structure FT",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,42,PA10,"Port pin, structure FT_fd",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,43,PA11[PA9],"Port pin, structure FT_f",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,44,PA12[PA10],"Port pin, structure FT_f",bidirectional,DS12231,"42, 47"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,45,PA13,"Port pin, structure FT; debug SWDIO after reset, pull-up",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,46,PA14-BOOT0,"Port pin, structure FT; debug SWCLK and BOOT0 after reset, pull-down",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,47,PA15,"Port pin, structure FT",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,48,PC8,"Port pin, structure FT",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,49,PC9,"Port pin, structure FT",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,50,PD0,"Port pin, structure FT_c; may have a pull-down after reset, see note 4 of the table",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,51,PD1,"Port pin, structure FT_d",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,52,PD2,"Port pin, structure FT_c; may have a pull-down after reset, see note 4 of the table",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,53,PD3,"Port pin, structure FT_d",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,54,PD4,"Port pin, structure FT",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,55,PD5,"Port pin, structure FT",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,56,PD6,"Port pin, structure FT",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,57,PB3,"Port pin, structure FT_a",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,58,PB4,"Port pin, structure FT_a",bidirectional,DS12231,"42, 48"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,59,PB5,"Port pin, structure FT",bidirectional,DS12231,"42, 49"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,60,PB6,"Port pin, structure FT_fa",bidirectional,DS12231,"42, 49"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,61,PB7,"Port pin, structure FT_fa",bidirectional,DS12231,"42, 49"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,62,PB8,"Port pin, structure FT_f",bidirectional,DS12231,"42, 49"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,63,PB9,"Port pin, structure FT_f",bidirectional,DS12231,"42, 49"
+STM32G081RBT6,STM32G081RBT6,STMicroelectronics,LQFP64,yes,64,PC10,"Port pin, structure FT",bidirectional,DS12231,"42, 49"
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,1,~{CS},"Chip select, active low",input,001-84477,3
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,2,SO,Serial output,tri_state,001-84477,3
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,3,~{WP},"Write protect, active low",input,001-84477,3
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,4,VSS,Ground,power_in,001-84477,3
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,5,SI,Serial input,input,001-84477,3
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,6,SCK,Serial clock,input,001-84477,3
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,7,~{HOLD},"Hold, active low",input,001-84477,3
+FM25CL64B,FM25CL64B-G,Infineon (Cypress),SOIC-8,yes,8,VDD,"Supply, 2.7-3.65 V",power_in,001-84477,3
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,1,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,19
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,2,ANODE,"Anode; 2, 6 and 7 are joined to the header",passive,AV02-0176EN,19
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,3,CATHODE,Cathode,passive,AV02-0176EN,19
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,4,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,19
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,5,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,19
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,6,ANODE,Anode,passive,AV02-0176EN,19
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,7,ANODE,Anode,passive,AV02-0176EN,19
+HFBR-1414TZ,HFBR-1414TZ,Broadcom,"8 pins, threaded ST",yes,8,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,19
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,1,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,25
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,2,VCC,"Supply, 5 V",power_in,AV02-0176EN,25
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,3,COMMON,Ground; 3 and 7 are joined to the header,power_in,AV02-0176EN,25
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,4,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,25
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,5,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,25
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,6,DATA,"Output, open collector; light = low",open_collector,AV02-0176EN,25
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,7,COMMON,Ground,power_in,AV02-0176EN,25
+HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,8,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,25
+WSL2512R4000FEA,WSL2512R4000FEA,Vishay Dale,2512,yes,1,1,Terminal; no polarity,passive,30100,2
+WSL2512R4000FEA,WSL2512R4000FEA,Vishay Dale,2512,yes,2,2,Terminal; no polarity,passive,30100,2
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,1,~{OE1},"Output enable 1, active low",input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,2,A1,Input 1,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,3,A2,Input 2,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,4,A3,Input 3,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,5,A4,Input 4,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,6,A5,Input 5,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,7,A6,Input 6,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,8,A7,Input 7,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,9,A8,Input 8,input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,10,GND,Ground,power_in,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,11,Y8,Output 8,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,12,Y7,Output 7,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,13,Y6,Output 6,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,14,Y5,Output 5,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,15,Y4,Output 4,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,16,Y3,Output 3,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,17,Y2,Output 2,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,18,Y1,Output 1,tri_state,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,19,~{OE2},"Output enable 2, active low",input,SCAS298O,4
+SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,20,VCC,"Supply, 1.65-3.6 V",power_in,SCAS298O,4
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,1,~{1RD},"Reset 1, active low",input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,2,1D,Data 1,input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,3,1CP,"Clock 1, rising edge",input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,4,~{1SD},"Set 1, active low",input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,5,1Q,Output 1,output,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,6,~{1Q},Inverted output 1,output,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,7,GND,Ground,power_in,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,8,~{2Q},Inverted output 2,output,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,9,2Q,Output 2,output,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,10,~{2SD},"Set 2, active low",input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,11,2CP,"Clock 2, rising edge",input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,12,2D,Data 2,input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,13,~{2RD},"Reset 2, active low",input,74HC_HCT74,3
+74HCT74,"74HCT74D,653",Nexperia,SO14 (SOT108-1),yes,14,VCC,Supply,power_in,74HC_HCT74,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,1,1A,Input 1,input,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,2,1Y,Output 1,output,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,3,2A,Input 2,input,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,4,2Y,Output 2,output,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,5,3A,Input 3,input,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,6,3Y,Output 3,output,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,7,GND,Ground,power_in,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,8,4Y,Output 4,output,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,9,4A,Input 4,input,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,10,5Y,Output 5,output,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,11,5A,Input 5,input,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,12,6Y,Output 6,output,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,13,6A,Input 6,input,SCLS225G,3
+SN74HCT14,SN74HCT14DR,Texas Instruments,D (SOIC-14),yes,14,VCC,Supply,power_in,SCLS225G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,1,1A,Input A of gate 1,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,2,1B,Input B of gate 1,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,3,1Y,Output of gate 1,output,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,4,2A,Input A of gate 2,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,5,2B,Input B of gate 2,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,6,2Y,Output of gate 2,output,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,7,GND,Ground,power_in,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,8,3Y,Output of gate 3,output,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,9,3A,Input A of gate 3,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,10,3B,Input B of gate 3,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,11,4Y,Output of gate 4,output,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,12,4A,Input A of gate 4,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,13,4B,Input B of gate 4,input,SCLS064G,3
+SN74HCT32,SN74HCT32DR,Texas Instruments,D (SOIC-14),yes,14,VCC,Supply,power_in,SCLS064G,3
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,1,TX_ENC+,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,2,RX_ENC+,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,3,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,4,GND,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,5,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,6,+5V,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,7,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,8,B+,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,9,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,10,A+,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,11,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,12,Z+,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,13,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,14,MCLRB,Encoder signal or supply,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,15,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,16,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S encoder,NEMA23-22-02PD-AMT112S,Same Sky,"17-way plug, mates with JAE FI-W17S",no,17,N/A,Not used,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S motor,NEMA23-22-02PD-AMT112S,Same Sky,"4 leads, 22 AWG",no,red,A,Phase A,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S motor,NEMA23-22-02PD-AMT112S,Same Sky,"4 leads, 22 AWG",no,blue,~{A},"Phase A, other end",passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S motor,NEMA23-22-02PD-AMT112S,Same Sky,"4 leads, 22 AWG",no,green,B,Phase B,passive,NEMA23-AMT112S,6
+NEMA23-22-02PD-AMT112S motor,NEMA23-22-02PD-AMT112S,Same Sky,"4 leads, 22 AWG",no,black,~{B},"Phase B, other end",passive,NEMA23-AMT112S,6
+P16NP103MLB15,P16NP103MLB15,Vishay Sfernice,"panel, 3 lugs",no,1,a,"Track end, counter-clockwise",passive,51036,"1, 2"
+P16NP103MLB15,P16NP103MLB15,Vishay Sfernice,"panel, 3 lugs",no,2,b,Wiper; turns towards 3 when turned clockwise,passive,51036,"1, 2"
+P16NP103MLB15,P16NP103MLB15,Vishay Sfernice,"panel, 3 lugs",no,3,c,"Track end, clockwise",passive,51036,"1, 2"
+CPT-1495C-300,CPT-1495C-300,Same Sky,"2 leads, 22 AWG",no,red,+,Plus,passive,CPT-1495C-300,2
+CPT-1495C-300,CPT-1495C-300,Same Sky,"2 leads, 22 AWG",no,black,-,Minus,passive,CPT-1495C-300,2

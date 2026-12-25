@@ -141,11 +141,13 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | **Current amplifier, 1 per phase** | TLV9002 (two in one case) | Input may go to 0.5 V below ground, beyond that at most 10 mA; offset 0.4 mV typical, 0-5 V supply [V: TLV900x sheet] |
 | Microcontroller | **STM32G081CBT6** (48 pins, 44 usable [V]; my count needs 40, its own clock included, and 41 with the "run" input of 4.3. **Now 43 of 44,** with the reserved input and the number line of 4.3. If the schematic needs more: STM32G081RBT6, 64 pins, no stock shown; the placement trial has room for it) | True random-number generator, two 12-bit analog outputs [V]; same family as the G071, whose sheet says "Random number generator: No" [V]. **Erasing a flash page takes 22-40 ms** (G071 sheet), so nothing is written to flash in use |
 | **Memory for the lock and totals** | FM25CL64B-G, 64 kbit FRAM, SPI | **Sheet read** (Cypress rev. G) [V]: 2.7-3.65 V, 20 MHz, no write delay, never busy, 10^14 writes, first access 1 ms after power-up. Supply may not rise or fall faster than 30 µs per volt |
-| Hardware timers, **2** | LTC6994CS6-1 | Restart behaviour as needed (7.1); error at most ±3.0 % over temperature, ±0.6 % supply; up to 33.55 s; 2.25-5.5 V [V] |
+| Hardware timers, **2** | LTC6994CS6-1 | Restart behaviour as needed (7.1); error at most ±3.0 % over temperature, ±0.6 % supply; up to 33.55 s; 2.25-5.5 V [V]. **Its input counts as high only from 0.7 × supply, 3.5 V on 5 V [V]:** driven by a 5 V output, never by a 3.3 V signal |
 | Supply switch | SQM120P04-04L, P-channel, 40 V | 4-6 mΩ, gate ±20 V, 0.40 K/W [V]: 0.3 W at 7 A [C] |
 | Battery switch | LTC4414 (today's part) | 3-36 V; gate clamp 8-9 V [V] |
 | 9 V rail | TPS7A4901 | 3-35 V in, 150 mA [V] |
 | 5 V rail | TPS7A4501KTTR (today's part) | 20 V maximum input [R] |
+| **Buffer 5 V to 3.3 V** | SN74LVC541A | Eight channels, seven needed. Takes 5.5 V at its inputs and is specified for its own supply missing [V]. Needs fast edges: slow signals through a Schmitt gate first |
+| **5 V logic** | 74HCT74 (trip latch), SN74HCT14, SN74HCT32, SN74HCT08 | Take a 3.3 V signal: high from 2.0 V; the Schmitt gate at 2.1 V at the latest [V, SN74HCT08 not yet read]. Never the 74HC types, which need 3.5 V |
 | Thermal switch | 67L075 | **Sheet read** (Sensata 6700 series, 2018) [V]: opens at 75 ±5 °C; closes again **anywhere from 4 °C below that down to 50 °C**; 0.5 A at 48 V, or 1-20 mA at 5 V on gold contacts; 20,000 or 100,000 operations; bounce 3 ms; bracket insulated from the contacts |
 | Bridge driver, 2 | TC4427A, one per phase | 4.5-18 V, at most 22 V; switches at 0.8 / 2.4 V, so the FPGA drives it directly [V] |
 | Sounder, knob, op-amp | CPT-1495C-300, P16NP103MLB15, TLV9001 | 3.7 |
@@ -774,13 +776,13 @@ See `hardware/fast/mech/floorplan.png`. A script checks every part drawn against
 - **Not proven:** the board's filling (only a placement does that), the box's real wall taper, the tube's slope.
 
 ### 9.4 Placement trial (Step 10c)
-**The board holds, with room to route.** 551 real KiCad footprints on 175 × 138 mm with the notch: `hardware/fast/placement/placement.png`. The circuits aren't drawn yet, so the numbers of small parts are my estimate [A], on the generous side; the types and sizes are real.
+**The board holds, with room to route.** 552 KiCad footprints, those of the 26 finished parts checked against the makers' sheets (task 1), on 175 × 138 mm with the notch: `hardware/fast/placement/placement.png`. The circuits aren't drawn yet, so the numbers of small parts are my estimate [A], on the generous side; the types and sizes are real. The FPGA, the 5 V regulator, IRLZ44N, the connectors and switches still wait for their sheets.
 
 | | New board | Today's board, finished and routed [R] |
 |---|---|---|
 | Size | 175 × 138 mm | 175 × 138 mm |
 | Area taken, parts with 0.25 mm around | **55 %** (52 % before the re-check's parts) | 53 % |
-| Pads | 1,629 | 1,626 |
+| Pads | 1,654 | 1,626 |
 | Copper layers | 4 | 4 |
 
 - **My own check and KiCad's design check both find no overlap** and nothing over the edge or in the notch. Tall parts (over 35 mm) stay out from under the buttons. The capacitor is 27 mm.
@@ -878,7 +880,7 @@ Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-b
 - **A decoder of the fast pump's light, for wl-xarcade:** turns the light's times into doses by section 6. With test recordings: single doses, runs, a rest, a missing dose, dark after a stop, a ready light that is not a dose, light flicker. Real time, so in Rust.
 
 **During the schematic and layout**
-1. Real number of small parts against the 551 of the trial. 2. The limiter again with the real layout. 3. Ringing at the first board: measured with a disturbed current, damping fitted. 4. **The 25 s timer could be shorter now:** set to 20 s it acts from 19.0 s, and the double fault gives about 23 mL instead of 30 [C]. One resistor. **At 250 rpm only:** if the weighed dose is 10 % smaller, PRIME takes 16.0 s, but 20.0 s at 200 rpm, and the timer could cut it off. The 25 s timer is right for both.
+1. Real number of small parts against the 552 of the trial. 2. The limiter again with the real layout. 3. Ringing at the first board: measured with a disturbed current, damping fitted. 4. **The 25 s timer could be shorter now:** set to 20 s it acts from 19.0 s, and the double fault gives about 23 mL instead of 30 [C]. One resistor. **At 250 rpm only:** if the weighed dose is 10 % smaller, PRIME takes 16.0 s, but 20.0 s at 200 rpm, and the timer could cut it off. The 25 s timer is right for both.
 
 **Later, not designed now:** a weight sensor, as a revision (the owner: "Weigh sensor as a revision down the road").
 
@@ -910,7 +912,7 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | 5 | Sheet 4 | Truth table of every cut-off and the latch, and each single supply missing. Thresholds with tolerances: 6.0 A, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s. PRIME for 14.4 s (18.0 s at 200 rpm) doesn't trip; each trip stays until switched off |
 | 6 | Sheets 5 and 6 | The FPGA's pin file and the microcontroller's pin map made from the schematic, not by hand. Blank chips: pass gates low, light off |
 | 7 | Sheets 7 to 10 | Fiber current and levels; each outside wire shorted to 0 V, 5 V, the box and its neighbour, on paper; speaker plug far from the PRIME plug |
-| 8 | Top sheet, KiCad's electrical check | No error, each warning explained. Every row of section 8 traced to a net. Part count against the 551 of the trial (now 555 with the four 10 kΩ) |
+| 8 | Top sheet, KiCad's electrical check | No error, each warning explained. Every row of section 8 traced to a net. Part count against the 552 of the trial (556 with the four 10 kΩ) |
 | 9 | Independent review of the schematic | No serious finding open. Then the parts list with stock, then the placement |
 
 - **Work that can run beside it:** the FPGA's logic with the proofs of 4.4, and the microcontroller's code. Both need only the signal list (2).

@@ -179,6 +179,18 @@ With `method=trap`, a small time step and the loop's phase margin worked out on 
 margin (simulated; fast design spec, section 3.4). Never judge stability from a Gear run: disturb the loop with `trap`
 **and** compute the margin. Scripts: `hardware/fast/sim/limiter_loop.py` and `limiter_loop_coil.py`.
 
+### A stock KiCad footprint can be too tight for the part
+
+Of 13 KiCad footprints compared with the makers' sheets (fast pump, 2026-12-24), six were off. The TO-247 hole is 1.5 mm, and
+IXYS' largest lead is 1.61 mm across its corners. The TO-220 hole leaves 0.02 mm. The TO-263, TSOT-23-6 and 2512 pads miss the
+printed land, and the HVSSOP-8 pads leave a gap of 0.15 mm. Right pin numbers don't show any of this:
+`hardware/fast/gen/check_parts.py` compares lands and holes too.
+
+### `kicad-cli` has no library check, but its ERC and DRC compare parts with their library
+
+Put every symbol and footprint on a scratch schematic and board beside the real library tables, as
+`hardware/fast/gen/kicad_check.py` does. Altered copies were reported as "doesn't match copy in library".
+
 ## Working with other repositories and sessions
 
 ### A peer session's message is not its repository

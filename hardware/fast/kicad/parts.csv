@@ -1,0 +1,27 @@
+part,maker,order_number,digikey,symbol_drawing,footprint,footprint_is
+IXTH75N10L2,Littelfuse/IXYS,IXTH75N10L2,238-IXTH75N10L2-ND,KiCad Transistor_FET:Q_NMOS_GDS,wl-fast:TO-247-3_Vertical_Drill1.8mm,own
+IRF4905,Infineon,IRF4905PBF,IRF4905PBF-ND,KiCad Transistor_FET:IRF4905,wl-fast:TO-220-3_Vertical_Drill1.3mm,own
+MMBT3904,onsemi,MMBT3904LT1G,MMBT3904LT1GOSCT-ND,KiCad Transistor_BJT:Q_NPN_BEC,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+BSS138,onsemi,BSS138LT1G,BSS138LT1GOSCT-ND,KiCad Transistor_FET:Q_NMOS_GSD,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+BAT54,onsemi,BAT54LT1G,BAT54LT1GOSCT-ND,KiCad Diode:BAT54W,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+BAT54S,onsemi,BAT54SLT1G,BAT54SLT1GOSCT-ND,KiCad Diode:BAT54S,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+SQM120P04-04L,Vishay Siliconix,SQM120P04-04L_GE3,SQM120P04-04L_GE3CT-ND,KiCad Transistor_FET:Q_PMOS_GDS,wl-fast:TO-263-2_Vishay_73397,own
+LTC4414,Analog Devices,LTC4414IMS8#TRPBF,LTC4414IMS8#TRPBFCT-ND,slow design's wl-juicer:LTC4414,wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8,slow design's
+LTC6994-1,Analog Devices,LTC6994CS6-1#TRMPBF,505-LTC6994CS6-1#TRMPBFCT-ND,KiCad Timer:LTC6994xS6-1,wl-fast:TSOT-23-6_ADI-S6,own
+TPS7A4901,Texas Instruments,TPS7A4901DGNR,296-27751-1-ND,own box,wl-fast:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_Pad0.45mm,own
+TC4427A,Microchip,TC4427ACOA713,TC4427ACOA713CT-ND,KiCad Driver_FET:TC4427xOA,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"KiCad, unchanged"
+INA180A2,Texas Instruments,INA180A2IDBVR,296-47653-1-ND,KiCad Amplifier_Current:INA180A2,Package_TO_SOT_SMD:SOT-23-5,"KiCad, unchanged"
+TLV9002,Texas Instruments,TLV9002IDR,296-47596-1-ND,KiCad Amplifier_Operational:TLV9062xD,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"KiCad, unchanged"
+TLV9001,Texas Instruments,TLV9001IDBVR,296-TLV9001IDBVRCT-ND,KiCad Amplifier_Operational:TLV9061xDBV,Package_TO_SOT_SMD:SOT-23-5,"KiCad, unchanged"
+LM339,Texas Instruments,LM339DR,296-1013-1-ND,KiCad Comparator:LM339,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
+ECS-2520MV-250,ECS Inc.,ECS-2520MV-250-BN-TR,XC2751CT-ND,KiCad Oscillator:ECS-2520MV-xxx-xx,Oscillator:Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm,"KiCad, unchanged"
+ECS-2520MV-080,ECS Inc.,ECS-2520MV-080-BN-TR,50-ECS-2520MV-080-BN-TRCT-ND,KiCad Oscillator:ECS-2520MV-xxx-xx,Oscillator:Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm,"KiCad, unchanged"
+STM32G081RBT6,STMicroelectronics,STM32G081RBT6,497-18359-ND,KiCad MCU_ST_STM32G0:STM32G081RBTx,Package_QFP:LQFP-64_10x10mm_P0.5mm,"KiCad, unchanged"
+FM25CL64B,Infineon (Cypress),FM25CL64B-G,448-FM25CL64B-G-ND,own box,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"KiCad, unchanged"
+HFBR-1414TZ,Broadcom,HFBR-1414TZ,516-2039-ND,slow design's wl-juicer:HFBR-1414TZ,wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded,slow design's
+HFBR-2412TZ,Broadcom,HFBR-2412TZ,516-2055-ND,slow design's wl-juicer:HFBR-2412TZ,wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded,slow design's
+WSL2512R4000FEA,Vishay Dale,WSL2512R4000FEA,WSLG-.40CT-ND,KiCad Device:R,wl-fast:R_2512_WSL_7-500mOhm,own
+SN74LVC541A,Texas Instruments,SN74LVC541ADBR,296-8518-1-ND,own box,Package_SO:SSOP-20_5.3x7.2mm_P0.65mm,"KiCad, unchanged"
+74HCT74,Nexperia,"74HCT74D,653",1727-2859-1-ND,KiCad 74xx:74HCT74,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
+SN74HCT14,Texas Instruments,SN74HCT14DR,296-14864-1-ND,KiCad 74xx:74HC14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
+SN74HCT32,Texas Instruments,SN74HCT32DR,296-14868-1-ND,KiCad 74xx:74LS32,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
