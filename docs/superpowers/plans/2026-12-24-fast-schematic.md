@@ -93,22 +93,22 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 5: Both must agree (sheet 4)
 - **In:** tasks 1, 2; sections 3.2, 7.
 - **Out:** one small sheet; truth table.
-- [ ] Draw one AND gate per phase ("run" and motor permission), one for the light, the fourth as 5 V driver of the start/run offset, and the transistor of the supply switch. **No timer, no comparator, no latch: the owner decided so.**
-- [ ] Check each 10 kΩ of 3.1.1 against its driver and its filter.
-- [ ] **The supply switch's transistor stays surely off at 0.74 V and 60 °C** (3.1.1): no bipolar transistor; for the BSS138 show the current through the switch's gate resistor, or put a divider ahead of it.
-- [ ] Write the truth table: each chip blank, in reset, unpowered, stuck high; each supply missing; each 3.3 V at 5 V.
+- [x] Draw one AND gate per phase ("run" and motor permission), one for the light, the fourth as 5 V driver of the start/run offset, and the transistor of the supply switch. **No timer, no comparator, no latch: the owner decided so.**
+- [x] Check each 10 kΩ of 3.1.1 against its driver and its filter.
+- [x] **The supply switch's transistor stays surely off at 60 °C** (3.1.1): no bipolar transistor. A BSS138 behind 3.3 and 10 kΩ; with them the line reaches at most 0.55 V, the transistor's gate 0.42 V.
+- [x] Write the truth table: each chip blank, in reset, unpowered, stuck high; each supply missing; each 3.3 V at 5 V.
 - **Closed when:** in every line where only one chip says yes, no current flows in the motor; what happens with 5 V at 16.8 V is written down as it is, not as safe.
 
 ### Task 6: FPGA and microcontroller (sheets 5 and 6)
 - **In:** tasks 1, 2; sections 2, 4.3, 5.
 - **Out:** two sheets; the FPGA's pin file and the microcontroller's pin map, **made from the schematic by a script**.
-- [ ] Draw both sheets, each chip with its own 3.3 V, buffer and crystal clock; the restart line from the microcontroller to PROGRAMN; programming plugs inside only.
-- [ ] The two permissions: 33 kΩ, 1 %, and BAT54 close to the FPGA's pins 40 and 42; 10 kΩ to ground at the microcontroller's pins 48 and 56, besides those on sheet 4.
-- [ ] **68 kΩ at the microcontroller's pins 14, 15 and 43** (`RUN_A`, `RUN_B`, `LIGHT`), each on its own branch: this chip can't give the FPGA's yes (3.1.1). 10 kΩ up at INITN.
-- [ ] **`PULLMODE=NONE` at the FPGA's inputs** in its pin file, above all at the two permissions; else the pump never starts (3.1.1).
-- [ ] **Check the directions of the programming plug by hand,** line by line against the sheet: TMS, TCK, TDI into the FPGA, TDO out of it. KiCad doesn't notice a swapped JTAG line, because these four pins are also ordinary ports and stand as bidirectional in the symbol.
-- [ ] **The restart after every start of the microcontroller** (specification, 4.3): nothing new on the sheet. Check that a restart line that is cut or held low can't turn the motor.
-- [ ] Write the script that makes both pin files.
+- [x] Draw both sheets, each chip with its own 3.3 V, buffer and crystal clock; the restart line from the microcontroller to PROGRAMN; programming plugs inside only.
+- [x] The two permissions: 33 kΩ, 1 %, and BAT54 close to the FPGA's pins 40 and 42; 10 kΩ to ground at the microcontroller's pins 48 and 56, besides those on sheet 4.
+- [x] **68 kΩ at the microcontroller's pins 14, 15 and 43** (`RUN_A`, `RUN_B`, `LIGHT`), each on its own branch: this chip can't give the FPGA's yes (3.1.1). 10 kΩ up at INITN.
+- [x] **`PULLMODE=NONE` at the FPGA's inputs** in its pin file, above all at the two permissions; else the pump never starts (3.1.1).
+- [x] **Check the directions of the programming plug by hand,** line by line against the sheet: TMS, TCK, TDI into the FPGA, TDO out of it. KiCad doesn't notice a swapped JTAG line, because these four pins are also ordinary ports and stand as bidirectional in the symbol.
+- [x] **The restart after every start of the microcontroller** (specification, 4.3): nothing new on the sheet. Check that a restart line that is cut or held low can't turn the motor.
+- [x] Write the script that makes both pin files.
 - **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA; pulling PROGRAMN low can only make it load its own flash again.
 
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)

@@ -131,7 +131,7 @@ PARTS = {
     "C_470u_35V": ("Device:C_Polarized", "C", PM, "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm", "Rubycon", "35ZLH470MEFC10X16", "1189-1890-ND",
                    "470 uF, 35 V, 10 x 16 mm, 28 mohm, 1.76 A"),
     "WSL2512_5m": ("Device:R", "R", TWO, "wl-fast:R_2512_WSL_5-6.9mOhm", "Vishay Dale", "WSL25125L000FEA18", "WSLH-.005CT-ND", "Sense resistor, 5 mohm, 1 %, 2 W, 2512"),
-    "R2512_33R": ("Device:R", "R", TWO, "Resistor_SMD:R_2512_6332Metric", "Yageo", "RC2512FK-0733RL", "13-RC2512FK-0733RLCT-ND", "33 ohm, 1 %, 1 W, 2512"),
+    "R2512_33R": ("Device:R", "R", TWO, "Resistor_SMD:R_2512_6332Metric", "Yageo", "RC2512FK-7W33RL", "13-RC2512FK-7W33RLCT-ND", "33 ohm, 1 %, 2 W, 2512"),
     "R2512_1k": ("Device:R", "R", TWO, "Resistor_SMD:R_2512_6332Metric", "Yageo", "RC2512FK-071KL", "YAG3390CT-ND", "1 kohm, 1 %, 1 W, 2512"),
     "R1210_47R": ("Device:R", "R", TWO, "Resistor_SMD:R_1210_3225Metric", "Yageo", "RC1210FR-0747RL", "13-RC1210FR-0747RLCT-ND", "47 ohm, 1 %, 0.5 W, 1210"),
     "R0805_10k": ("Device:R", "R", TWO, "Resistor_SMD:R_0805_2012Metric", "Yageo", "RC0805FR-0710KL", "311-10.0KCRCT-ND",

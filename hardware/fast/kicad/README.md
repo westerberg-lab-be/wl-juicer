@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. **Every part has been read twice, independently, and both readings agree on every pin (2026-12-25), except the WSR5R1000FEA, read once so far.** Parts dropped with the rewrite of 2026-12-24 are out of all tables.
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. **Every part has been read twice, independently, and both readings agree on every pin (2026-12-25).** Parts dropped with the rewrite of 2026-12-24 are out of all tables.
 
 | File | What |
 |---|---|
@@ -92,7 +92,7 @@ Limits from the sheets, for the rules in 3.1.1 of the specification.
 | Cap for the link of the fourth receiver | Sullins SPC02SYAN, S9001-ND, 1,164,569 | On PRPC002SAAN-RC, 2.54 mm |
 
 ## Sense resistors that fail safely: none found
-Wanted: 2512, 0.40 Ω, opening without flame at about 8.8 W. The nearest is Stackpole FRC2512 (sheet of 2026-11-24): made to fuse, but it promises that only from 15 W, within 30 s; it starts at 0.47 Ω, drifts by up to 800 ppm/K, and its sheet says nothing about flame. None in stock. **Since 2026-12-25: two WSR5R1000FEA in series,** 5 W, whose sheet promises 15 W for 5 s (`phase.md`). They were read once; the second, independent reading is still to come.
+Wanted: 2512, 0.40 Ω, opening without flame at about 8.8 W. The nearest is Stackpole FRC2512 (sheet of 2026-11-24): made to fuse, but it promises that only from 15 W, within 30 s; it starts at 0.47 Ω, drifts by up to 800 ppm/K, and its sheet says nothing about flame. None in stock. **Since 2026-12-25: two WSR5R1000FEA in series,** 5 W, whose sheet promises 15 W for 5 s (`phase.md`). The second, independent reading agrees.
 
 ## Stock, read 2026-12-24
 | Wanted | Order | Why |

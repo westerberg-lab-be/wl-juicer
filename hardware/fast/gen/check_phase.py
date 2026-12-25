@@ -35,7 +35,7 @@ LIMITS = {
 }
 CAPS = {"C0603_100n_50V": 50, "C0805_1u_50V": 50, "C1210_2u2_100V": 100}
 # power rating at 70 C; the largest steady heat found by sim/phase.py, or calculated where noted
-RATED = {"R0805_10k": .125, "R1210_47R": .5, "R2512_33R": 1, "WSR5R1000FEA": 5}
+RATED = {"R0805_10k": .125, "R1210_47R": .5, "R2512_33R": 2, "WSR5R1000FEA": 5}
 HEAT = {("DOUT1", "GH1"): .03, ("DOUT2", "GH2"): .03, ("DOUT1", "GL1"): .27, ("DOUT2", "GL2"): .27, ("COIL1", "DAMP"): .31, ("SENSE", "HALF"): 1.26, ("HALF", "GND"): 1.26, ("+9V", "GNODE"): .09}
 
 
@@ -47,7 +47,7 @@ def expected(x):
               f"Q IRF4905 1>GH{i} 2>COIL{i} 3>VMOT", f"Q IRLZ44N 1>GL{i} 2>COIL{i} 3>RTN", f"TP TestPoint_5000 1>COIL{i}"]
     e += ["C 2.2u VMOT GND", "R 33 COIL1 DAMP", "C 2.2u DAMP COIL2", "F 3557-2 1>RTN 2>RTN 3>FUSED 4>FUSED", "J OSTTC022162 1>FUSED 2>DPASS",
           "Q IXTH75N10L2 1>GPASS 2>DPASS 3>SENSE", "R 0.10 SENSE HALF", "R 0.10 HALF GND", "R link DPASS SENSE", "R 1k +9V GNODE", "R 10 GNODE GPASS",
-          "Q MMBT3904 1>BASE 2>GND 3>GNODE", "R 100 SENSE BASE", "R 1.8k OFFSET BASE", "D BAT54 1>START_5V 2>NC 3>OFFSET",
+          "Q MMBT3904 1>BASE 2>GND 3>GNODE", "R 100 SENSE BASE", "R 2.1k OFFSET BASE", "D BAT54 1>START_5V 2>NC 3>OFFSET",
           "Q BSS138 1>HOLD 2>GND 3>GNODE", "Q BSS138 1>DRIVE 2>GND 3>HOLD", "R 10k +9V HOLD", "R 10k DRIVE GND",
           "R 1k SENSE AMP_IN", "D BAT54 1>GND 2>NC 3>AMP_IN", "U TLV9001 1>AMP_OUT 2>GND 3>AMP_IN 4>AMP_FB 5>+5V", "C 100n +5V GND", "R 20k AMP_OUT AMP_FB", "R 10k AMP_FB GND",
           "R 10k AMP_OUT ISENSE", "R 12k ISENSE GND", "C 100n ISENSE GND", "TP TestPoint_5000 1>SENSE", "TP TestPoint_5000 1>GPASS", "TP TestPoint_5000 1>DPASS"]
@@ -139,7 +139,7 @@ def selftest(parts, rows):
         ("10 kohm at a driver input missing", without(find("R0805_10k", "LEG_B2")), "R 10k DIN2 LEG2"),
         ("hold transistor driven by DRIVE itself", pins(find("BSS138", "GNODE_A"), p1="DRIVE_A"), "BSS138"),
         ("coil ends of phase B swapped at the plug", pins(find("B4P-VH"), p3="COIL_B2", p4="COIL_B1"), "B4P-VH"),
-        ("offset resistor of phase B 2.15 kohm", value(find("R0805_10k", "OFFSET_B"), "2.15k"), "R 1.8k"),
+        ("offset resistor of phase B 1.8 kohm", value(find("R0805_10k", "OFFSET_B"), "1.8k"), "R 2.1k"),
         ("reading divider without its lower resistor's value: 18k", value(find("R0805_10k", "ISENSE_A_MCU", "GND"), "18k"), "wanted 3.0"),
         ("gate resistor of the low side in 0805", {r: ["R0805_10k" if v[0] == "R1210_47R" and "GL_A1" in v[2].values() else v[0], *v[1:]] for r, v in parts.items()}, "0.27 above"),
         ("an extra part", parts | {"R349": ["R0805_10k", "1k", {"1": "GPASS_A", "2": "GND"}]}, "not expected"),
