@@ -9,7 +9,8 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 ## Where each resistor stands
 | Line | Parts | Sheet |
 |---|---|---|
-| Outputs of the FPGA to the other chip or to 5 V logic; inputs from outside | 1 kΩ in series | 5 |
+| Outputs of the FPGA to the other chip or to 5 V logic | 1 kΩ in series | 5 |
+| The five lines both chips read, at the FPGA: `PRIME`, `PURGE`, `PURGE_LATCH`, `REQ`, `FOURTH` | **10 kΩ in series:** a broken FPGA can't fake a press or a request for the microcontroller. See below | 5 |
 | `PERM_MOTOR`, `PERM_READY` at the FPGA | 33 kΩ, 1 %, and BAT54 to its 3.3 V | 5 |
 | `NUMBER` | 1 kΩ and 2.2 kΩ to ground, 1 % | 5 |
 | The same two permissions at the microcontroller | 10 kΩ to ground each | 6 |
@@ -20,6 +21,19 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 | `ACCEPTED` | 15 nF at the microcontroller | 6 |
 | Encoder | Each chip has its own buffer. 10 kΩ to ground at both, so 5 kΩ for the gate on sheet 8 | 5, 6 |
 | Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | **not drawn yet** | 7 to 10 |
+
+## The five lines that both chips read
+Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]:
+
+| | Buttons, 2 kΩ pull-up | `REQ`, `FOURTH`, 1 kΩ | Wanted |
+|---|---|---|---|
+| At the microcontroller, while a broken FPGA pulls its pin to 0 V | 2.55 V | 2.79 V | 2.38 V, high at 3.4 V supply [V] |
+| At the FPGA, while a broken microcontroller does the same | 2.74 V | 2.86 V | 2.0 V [V] |
+| At the FPGA with the line low, 0.5 V | 0.60 V | 0.60 V | 0.8 V [V] |
+
+- **The FPGA's own leak:** at most 10 µA over the whole temperature range [V, FPGA-DS-02056 table 3.7], so 0.1 V across 10 kΩ. That holds only with `PULLMODE=NONE`, which `fpga.lpf` sets at all five. Within 0.97 V of its supply the pin may give 175 µA, but outwards, so it only lifts a high line.
+- **The filters** are 3 ms and longer. 10 kΩ and 10 pF add about 0.07 µs.
+- With 1 kΩ at `REQ`, or 68 kΩ at `PURGE`, the check fails.
 
 ## Settings the FPGA's pins need
 `../pins/fpga.lpf` holds them. Not yet run through Lattice's software.
@@ -51,7 +65,7 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
 
 ## The fiber ports' 5 V is read at PA4
-`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead; it can say so at the box with the speaker. No other new part.
+`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again.** For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
 
 - **Why PA4:** it is the only free pin with a converter input. All others with one are taken [V, DS12231 table 12].
 - **Why such a small divider:** PA4 is of the kind TT_a. It takes no current from above its supply and bears 0.3 V while the chip has none [V]. The ports' 5 V can be there without the chip's 3.3 V. 47 and 2.2 kΩ give 0.22 V, at most 0.24 V at 5.25 V [C].
