@@ -75,7 +75,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## `placement/`: does the board hold?
 | File | What | Time |
 |---|---|---|
-| `place.py` → `trial.json` | Places all 418 parts of `kicad/bom.csv`, so of the netlist. Checks overlap (9.4), the copper of the sense resistors, that neither plastic nor hot parts stand near them, and 80 mm between the speaker's plug and the buttons'. Runs with KiCad's own Python | 30 s |
+| `place.py` → `trial.json` | Places all 418 parts of `kicad/bom.csv`, so of the netlist. Checks overlap (9.4), the copper of the sense resistors, that neither plastic nor hot parts stand near them, 80 mm between the speaker's plug and the buttons', and that the two pull-ups of a pair stand 10 mm apart. `plant` and `plantpair` each plant a fault. Runs with KiCad's own Python | 30 s |
 | `draw.py` → `placement.png` | Draws the result | 2 s |
 
 It is a trial, not a layout. Also KiCad's own check runs on it, and each 5 V regulator must have its copper; `plant` shows that KiCad finds an overlap.
