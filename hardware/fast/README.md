@@ -25,6 +25,7 @@ Needs Python with numpy and numba.
 | `stuck_line.py` | The lock after the third stuck reward line, also with two clocks that differ, and what can reach it by accident; five planted faults are found | 5.2 | 90 s |
 | `status_length.py` | The longest status line: 500 bytes, the agreed ceiling; locks, failed checks and one warning always fit complete; no warning reads like a check that is run anyway; four planted faults are found | 5.4 | under 1 s |
 | `run_watch.py` | Each chip watches the other without the encoder: never stops a healthy or a stiff pump, ends extra steps, also in bursts, after at most about 0.1 mL; what it can't see: up to about one dose more after single doses; `ALIGN` gives no false alarm; frames need a count, and the start test finds an FPGA that ignores it; nine planted faults are found | 4.3, 5.1 | 20 s |
+| `step_count.py` | The microcontroller counts the commanded steps at `LEG_A1` and `LEG_B1`: every pattern on the legs that turns the motor is counted, but for both phases switched at the same moment; the legs' way up and back at rest doesn't disturb it; extra juice with a failed encoder at most about 0.04 mL; a stuck line shows at the first dose; five planted faults are found | 5.1 | 20 s |
 | `buttons.py` | A PRIME wire that makes and breaks: at worst about 60 mL a minute, about 28 mL in all, because a third fill within 10 minutes needs CLEAR; the two slow windows, never more than 56 mL in an hour and 85 in 4 hours, and the patient wire they don't catch; which sessions need CLEAR; a button held when the length stops being 0 starts nothing; CLEAR three times isn't started by waiting people; seven planted faults are found | 4.2, 5.2 | 15 s |
 
 `drive.py` (motor, drive, load), `fsm.py` (dose logic) and `kiosk_model.py` are used by the others.
@@ -56,7 +57,9 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## Signals between the sheets
 `signals.csv` is the list, `signals.md` explains it. `gen/check_signals.py` checks the list's form and level rules; with `--selftest` it also shows that it finds planted faults. Under 1 s.
 
-`gen/check_pins.py` compares the list with `kicad/pin-table.csv`: every chip pin that a signal names exists, with a fitting type; there are enough pins of each kind; and one assignment of the microcontroller's pins exists in which timers, serial lines, memory and converter fit together. It is not the pin plan. `--selftest` plants 11 faults. 1 s.
+`pins-microcontroller.csv` and `pins-fpga.csv` are the pin plans, one row for each pin.
+
+`gen/check_pins.py` compares the list with `kicad/pin-table.csv` and checks both plans: every signal at one pin, no pin twice, the pin able to do it, timers and serial lines of the right unit, bank voltage, a resistor for each safe state, and no permission at a pin that the maker's sheet warns of. `--selftest` plants 37 faults. 1 s.
 
 ## `mech/`: floor plan and shaft parts
 | File | What | Time |

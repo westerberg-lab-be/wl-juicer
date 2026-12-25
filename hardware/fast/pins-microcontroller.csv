@@ -1,0 +1,65 @@
+pin,name,signal,direction,function,outside,blank,why
+1,PC11,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"
+2,PC12,REQ,in,LPTIM1_IN1 (AF0),1 kohm pull-up to 3.3 V; 1 kohm in series and 15 nF of its own,reads only,"counts pulses in hardware; the filter outside, because this timer's own is too short"
+3,PC13,-,spare,"analog, no pull",open,-,"3 mA for PC13 to PC15 together, no source"
+4,PC14-OSC32_IN,-,spare,"analog, no pull",open,-,as PC13
+5,PC15-OSC32_OUT,-,spare,"analog, no pull",open,-,as PC13
+6,VBAT,-,supply,-,3.3 V of this chip,-,-
+7,VREF+,-,supply,-,"3.3 V of this chip, filtered",-,-
+8,VDD/VDDA,-,supply,-,3.3 V of this chip,-,-
+9,VSS/VSSA,-,supply,-,ground,-,-
+10,PF0-OSC_IN,CLOCK,in,OSC_IN,oscillator drives it,reads only,the only input for a clock from outside
+11,PF1-OSC_OUT,-,spare,"analog, no pull",test pad,-,free
+12,PF2-NRST,NRST,in,reset,"10 kohm pull-up to 3.3 V, 100 nF to ground, programming plug",pull-up inside,"must reach its high level at power-on, or the chip stays in reset"
+13,PC0,FOURTH,in,LPUART1_RX (AF1),1 kohm pull-up to 3.3 V; 1 kohm in series,reads only,"serial receive pin with a baud rate of its own, 9600"
+14,PC1,RUN_A,in,TIM15_CH1 (AF2),10 kohm to ground at the AND gate; 1 kohm in series,reads only,"capture at both edges: starts the leg test, copies the step count"
+15,PC2,RUN_B,in,TIM15_CH2 (AF2),10 kohm to ground at the AND gate; 1 kohm in series,reads only,as RUN_A; each is read singly
+16,PC3,ENC_Z,in,EXTI,buffer drives it,reads only,"interrupt line 3, used by nothing else"
+17,PA0,ENC_A,in,TIM2_CH1 (AF2),buffer drives it,reads only,"TIM2 in encoder mode: 32 bits, and its filter reaches 16 us"
+18,PA1,ENC_B,in,TIM2_CH2 (AF2),buffer drives it,reads only,with ENC_A
+19,PA2,VPACK_B,in,ADC,divider,"the boot loader may drive it, against the divider",as VPACK_A
+20,PA3,VPACK_A,in,ADC,divider,"the boot loader may drive it, against the divider",not PA6 or PB0: the line comes from outside the board
+21,PA4,-,spare,"analog, no pull",open,-,the second analog output; no analog input: bears 0.3 V without supply
+22,PA5,TONE,out,DAC_OUT2,"volume knob to ground, through 10 kohm",the boot loader may drive it: a click at most,only PA4 and PA5 have an analog output
+23,PA6,V3F_SENSE,in,ADC,divider,"the boot loader may drive it, against the divider","converter pin; on the board, never below ground"
+24,PA7,V9_SENSE,in,ADC,divider,"the boot loader may drive it, against the divider",converter pin
+25,PC4,V5_SENSE,in,ADC,divider,reads only,converter pin
+26,PC5,VBUS_SENSE,in,ADC,divider,reads only,converter pin
+27,PB0,ISENSE_B_MCU,in,ADC,divider,reads only,"converter pin; an amplifier on the board drives it, never below ground"
+28,PB1,ACCEPTED,in,LPTIM2_IN1 (AF5),1 kohm in series and 15 nF,reads only,counts pulses in hardware
+29,PB2,VMOT_SENSE,in,ADC,divider,reads only,converter pin
+30,PB10,IMOT,in,ADC,divider,"the boot loader may drive it, against the divider",converter pin; watched by the converter's own limits
+31,PB11,ISENSE_A_MCU,in,ADC,divider,"the boot loader may drive it, against the divider",converter pin; watched by the converter's own limits
+32,PB12,TEMP,in,ADC,divider with the sensor,"the boot loader may drive it, against the divider",not PA6 or PB0: the line comes from outside the board
+33,PB13,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"
+34,PB14,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"
+35,PB15,-,spare,"analog, no pull",open,-,may have a pull-down after reset
+36,PA8,-,spare,"analog, no pull",open,-,may have a pull-down after reset
+37,PA9,BTN_CLEAR,in,GPIO,2 kohm pull-up to 3.3 V; 1 kohm in series,the boot loader may drive it; nothing else reads it,"as BTN_PRIME; may be a pin of the boot loader, because the line goes nowhere else"
+38,PC6,LEG_A1,in,TIM3_CH1 (AF1),1 kohm in series,reads only,TIM3 in encoder mode counts the commanded steps (5.1)
+39,PC7,LEG_B1,in,TIM3_CH2 (AF1),1 kohm in series,reads only,with LEG_A1
+40,PD8,NUMBER,out,USART3_TX (AF0),1 kohm in series,not driven: no valid frame,same serial unit as FRAME; not a pin the boot loader drives
+41,PD9,FRAME,in,USART3_RX (AF0),1 kohm in series,reads only,the FPGA's frame every 10 ms is serial
+42,PA10,FLOAT,in,GPIO,2 kohm pull-up to 3.3 V; 1 kohm in series,the boot loader may drive it; nothing else reads it,as BTN_CLEAR
+43,PA11[PA9],LIGHT,in,EXTI,10 kohm to ground at the AND gate; 1 kohm in series,reads only,"interrupt line 11, for the 12 ms comparison"
+44,PA12[PA10],READY,in,EXTI,1 kohm in series,reads only,"interrupt line 12 keeps a falling edge: ""not ready since last looked"""
+45,PA13,SWDIO,both,SWDIO,programming plug,pull-up inside,kept for programming
+46,PA14-BOOT0,SWCLK,in,SWCLK,programming plug; 10 kohm to ground: BOOT0 low,pull-down inside,kept for programming
+47,PA15,FPGA_RESTART,open drain,GPIO,10 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,"not driven: the FPGA runs, without permissions",as PERM_MOTOR
+48,PC8,PERM_MOTOR,out,GPIO,10 kohm to ground,"not driven: low, supply switch open","no boot loader, no pull-down after reset, may source current"
+49,PC9,BTN_PURGE,in,GPIO,2 kohm pull-up to 3.3 V; 1 kohm in series,reads only,as BTN_PRIME
+50,PD0,-,spare,"analog, no pull",open,-,may have a pull-down after reset
+51,PD1,HEARTBEAT,in,TIM17_CH1 (AF2),1 kohm in series,reads only,capture: missing and too fast or slow
+52,PD2,-,spare,"analog, no pull",open,-,may have a pull-down after reset
+53,PD3,BTN_PRIME,in,GPIO,2 kohm pull-up to 3.3 V; 1 kohm in series,reads only,"not PA6, PB0, PB3, PC0: the line comes from outside the board"
+54,PD4,BTN_PURGE_LATCH,in,GPIO,2 kohm pull-up to 3.3 V; 1 kohm in series,reads only,as BTN_PRIME
+55,PD5,STATUS_TX,out,USART2_TX (AF0),10 kohm to ground,not driven: dark,115200 baud; not a pin the boot loader drives
+56,PD6,PERM_READY,out,GPIO,10 kohm to ground,"not driven: low, dark",as PERM_MOTOR
+57,PB3,MEM_SCK,out,SPI1_SCK (AF0),-,not driven; memory deselected,one SPI unit for all three
+58,PB4,MEM_MISO,in,SPI1_MISO (AF0),-,reads only,with MEM_SCK
+59,PB5,MEM_MOSI,out,SPI1_MOSI (AF0),-,not driven; memory deselected,with MEM_SCK
+60,PB6,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"
+61,PB7,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"
+62,PB8,-,spare,"analog, no pull",test pad,-,free
+63,PB9,MEM_CS,out,GPIO,10 kohm pull-up to 3.3 V,"not driven: high, memory deselected",no boot loader
+64,PC10,-,spare,"analog, no pull",open,-,"free, for an output only with a look at the boot loader"

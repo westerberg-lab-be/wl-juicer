@@ -22,6 +22,7 @@ READS = {
     "heartbeat, frame, not ready (5.1)": ["HEARTBEAT", "FRAME", "READY"],
     "own reading of a dose against the light (5.1)": ["ENC_A", "LIGHT"],
     "phase and rail currents, leg test (5.1)": ["ISENSE_A_MCU", "ISENSE_B_MCU", "IMOT", "RUN_A", "RUN_B"],
+    "count of the commanded steps (5.1)": ["LEG_A1", "LEG_B1", "RUN_A", "RUN_B"],
     "fall of the rail (5.1)": ["VMOT_SENSE"],
     "pack under load (5.1)": ["VPACK_A", "VPACK_B"],
     "clearing a lock (5.2)": ["BTN_CLEAR", "BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "V9_SENSE", "V5_SENSE"],
@@ -100,6 +101,7 @@ PLANTS = [  # signal, column, wrong value, words the finding must contain
     ("BTN_CLEAR", "default", "pull-up to 5 V", "(F7)"),
     ("PERM_MOTOR", "default", "none", "(F1, F3)"),
     ("LIGHT", "to_sheet", "4", "(5.1)"),
+    ("LEG_A1", "to_sheet", "3", "count of the commanded steps"),
     ("PWR_BTN", "signal", "BUTTON", "isn't in the list"),
     ("RUN_A", "level", "3.3 V into 5 V logic", "(F4)"),
 ]

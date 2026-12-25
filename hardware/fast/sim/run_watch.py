@@ -21,16 +21,19 @@ COASTS = 5, 11                       # steps, if "run" is cut at full speed (4.2
 NEXT, FIRST, SLACK = 62, 84, 10      # a dose after another one; from its pulse or from "run"
 SPARE, IDLE = 40, 50                 # lateness added up over 10 min; "run" with nothing open
 DT = 0.25
+FREE = 2                             # steps the step count lets pass, added up over 10 min; 1 more at a light
+AHEAD = 12                           # steps the motor may be ahead of the lights within a run of doses, 12 ms at full speed
 
 
 def pump(pulses, end, over=0, endless=False, runs_at=None, watch=True, idle=IDLE,
-         burst=None, tail=0, straight=False, edge=True, stiff=0, encoder=False, forgive=True):
+         burst=None, tail=0, straight=False, edge=True, stiff=0, encoder=False, forgive=True, count=False):
     """Doses asked for at `pulses`. over: steps too many in each dose; endless: no dose ends;
     runs_at: the FPGA begins to step with nothing asked; burst (on, off): then not steadily, but
     in bursts; tail: it turns on for so many ms after the last dose of a run;
     straight: without braking at the end of that dose, else it stops and starts again.
     edge: "run" may come on only while a dose is open. encoder: it works, and each dose is
     confirmed `stiff` ms after its last step; forgive: such a dose adds no lateness.
+    count: the microcontroller also counts the commanded steps (step_count.py).
     Returns the watch's time or None, steps, doses."""
     reached, false_start, ended, extra = [], False, -1e9, 0.0
     acc = FULL / RAMP
@@ -74,6 +77,7 @@ def pump(pulses, end, over=0, endless=False, runs_at=None, watch=True, idle=IDLE
                 moving, v, stop = False, 0.0, t
                 if since >= 16:
                     rest_until = t + REST
+        before = closed
         while closed < len(reached) and t >= reached[closed] + stiff:
             # the microcontroller sees the light rise
             due = max(last_close + NEXT, accept[closed] + FIRST, run_on + FIRST) + SLACK
@@ -93,6 +97,10 @@ def pump(pulses, end, over=0, endless=False, runs_at=None, watch=True, idle=IDLE
             if on and closed < accepted:
                 now = max(0.0, t - max(last_close + NEXT, accept[closed] + FIRST, run_on + FIRST) - SLACK)
             if false_start or alone > idle or late + now > SPARE:
+                return t, c + COAST, closed
+        if count and watch:
+            n = int(c + 1e-6)
+            if t % 1 == 0 and (n > 50 * accepted + FREE or n > 50 * (closed + 1) + AHEAD) or closed > before and n > 50 * closed + FREE + 1:
                 return t, c + COAST, closed
         t += DT
     return None, c, closed

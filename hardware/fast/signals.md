@@ -1,6 +1,6 @@
 # Signals between the sheets
 
-First half of task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-schematic.md). The list is `signals.csv`; `gen/check_signals.py` checks its form and rules. `gen/check_pins.py` compares it with the checked pin table of task 1. **No pin plan yet;** it can start now. Nothing is drawn, simulated or measured.
+Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-schematic.md). The list is `signals.csv`; `gen/check_signals.py` checks its form and rules. `gen/check_pins.py` compares it with the checked pin table of task 1, and checks the pin plans (below). Nothing is drawn, simulated or measured.
 
 **How to read it**
 - One row per signal that crosses a sheet. Supplies are not rows; they are the columns.
@@ -13,6 +13,32 @@ First half of task 2 of [the schematic plan](../../docs/superpowers/plans/2026-1
 **Rewritten on 2026-12-24** after the owner's principle: no cut-offs, latch, timers, test voltage, straps, bench link or air sensor. `check_signals.py` reports a line that comes back.
 
 **Found by the comparison with the pin table, 2026-12-25:** the fourth gate of the one SN74HCT08 drives the start/run offset. It sits on sheet 4, because sheet 3 is used twice. So `I_START` ends at sheet 4, and `START_5V` is new. `I_START` has 10 kΩ to ground, because a gate's input must not float when the FPGA has no supply.
+
+**`LEG_A1` and `LEG_B1` also go to the microcontroller,** 2026-12-25: it counts the commanded steps (specification, 5.1). Each through 1 kΩ of its own at the FPGA.
+
+## The pin plans
+`pins-microcontroller.csv` and `pins-fpga.csv`, one row for each pin, 2026-12-25. On paper; nothing is routed. The pins were chosen for the shortest ways to the parts in the placement trial, with **both chips turned by 180°**. If they are turned otherwise, only the ways get longer.
+
+| | Used | Free |
+|---|---|---|
+| Microcontroller, 60 ports | 43 and the reset pin | 16: PC11, PC13 to PC15, PF1, PA4, PB13 to PB15, PA8, PD0, PD2, PB6 to PB8, PC10. **Good for an output that must be safe: only PB8 and PF1** |
+| FPGA, 80 ports | 24, the restart, 14 kept for programming and start-up | 41, in all four banks |
+
+**Rules for the microcontroller,** from its sheet (read twice, independently):
+- **Encoder mode only at TIM2 and TIM3.** The sheet neither states nor denies it for TIM1.
+- No analog input at PA4 or PA5: 0.3 V at most without supply.
+- **No line from outside the board at PA6, PB0, PB3 or PC0:** they bear no current below ground.
+- **No output at PA8, PB15, PD0 or PD2:** a pull-down may be on after reset. None at PC13 to PC15: they can't source.
+- **The built-in boot loader runs in a blank chip and drives 18 of the pins.** There stand only analog inputs behind dividers, CLEAR, the float and the tone. A new board may click once.
+- All other pins begin as analog inputs, so each output has its resistor for the safe state.
+- `FRAME` needs a serial receive pin, of the same unit as `NUMBER`.
+- `REQ` and `ACCEPTED` go to counters without a long enough filter: 1 kΩ and 15 nF ahead of each pin. The requests' filter stands behind the branch to the FPGA.
+
+**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart.
+
+**Still open**
+- The resistors at the FPGA's kept pins (4.7 kΩ in the plan) are the usual practice [K], not read in the maker's programming guide. Read it before sheet 5 is drawn.
+- **PA14 is also the boot pin.** 10 kΩ to ground keeps it low. Whether a new chip looks at it at all is only in the reference manual RM0444. To be read before the first programming; no pin changes with the answer.
 
 **The case "3.3 V without 5 V" isn't in the list.** Both 3.3 V are made from 5 V, so losing 5 V always takes them too: one column, `no_5V_no_3V3`. Losing one of them by its own regulator: `no_3V3_FPGA`, `no_3V3_MCU`.
 
