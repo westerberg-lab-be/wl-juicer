@@ -39,10 +39,10 @@ def buffer(v, x):
 
 
 def expected():
-    e = [f"C 10u {F} GND"] + [f"C 100n {F} GND"] * 13 + [f"Y ECS-2520MV-250 1>{F} 2>GND 3>CLOCK_F 4>{F}", buffer(F, "F")]
+    e = [f"C 10u {F} GND"] * 4 + [f"C 100n {F} GND"] * 13 + [f"Y ECS-2520MV-250 1>{F} 2>GND 3>CLOCK_F 4>{F}", buffer(F, "F")]
     e += [f"R 10k {s} GND" for s in ("ENC_A", "ENC_B", "ENC_Z")] * 2 + [f"R 1k {s}_F {s}" for s in SERIES] + [f"R 10k {s}_F {s}" for s in READS]
     e += [i for p in ("PERM_MOTOR", "PERM_READY") for i in (f"R 33k {p} {p}_F", f"D BAT54 1>{p}_F 2>NC 3>{F}")] + ["R 1k NUMBER NUMBER_F", "R 2.2k NUMBER_F GND"]
-    e += [f"R 4.7k {F} {s}" for s in ("TMS", "TDI", "TDO", "SCL", "SDA")] + ["R 4.7k TCK GND"] + [f"R 10k {F} {s}" for s in ("CSSPIN", "SN", "DONE", "INITN", "FPGA_RESTART")]
+    e += [f"R 4.7k {F} {s}" for s in ("TMS", "TDI", "TDO", "SCL", "SDA", "CSSPIN", "SN", "DONE", "INITN", "FPGA_RESTART")] + ["R 4.7k TCK GND"]
     e += ["J PRPC008SAAN-RC " + " ".join(f"{a}>{n}" for a, n in PLUG.items())]
     e += [f"TP TestPoint_5000 1>{n}" for n in "CLOCK_F DONE HEARTBEAT SPARE_70 SPARE_71 SPARE_96 SPARE_97 CLOCK_M SPARE_PF1 SPARE_PB8 PERM_MOTOR PERM_READY".split()]
     e += [f"C 100n {M} GND"] * 5 + [f"C 10u {M} GND", f"R 10 {M} VREF", "C 1u VREF GND", "C 100n VREF GND", f"R 10k {M} NRST", "C 100n NRST GND", "R 10k SWCLK GND"]
@@ -55,7 +55,7 @@ def expected():
 
 
 # Drawn otherwise than in the pin plans; their author enters it. As soon as a plan says it, the line here must go.
-AHEAD = {}
+AHEAD = {("LCMXO2-1200HC", n): {"outside": f"4.7 kohm pull-up to the FPGA's 3.3 V{more}"} for n, more in (("27", ""), ("48", ": the SPI port of a blank chip stays shut"), ("76", ", test pad"), ("77", ""), ("81", "; drain of the BSS138"))}
 
 
 def plans(ahead=True):
@@ -178,13 +178,14 @@ def files(parts):
            "SYSCONFIG JTAG_PORT=ENABLE SDM_PORT=PROGRAMN SLAVE_SPI_PORT=DISABLE MASTER_SPI_PORT=DISABLE I2C_PORT=DISABLE ;",
            "# Inputs have no pull inside. At a permission that isn't a matter of taste: a pull-down of up to 305 uA behind 33 kohm would hold it low for ever,",
            "# a pull-up could make it read yes. Clamps and the large hysteresis: specification, 3.1.1.",
-           "# NOT PROVEN: the names CLAMP=ON and HYSTERESIS=LARGE. Lattice's guide to the I/O pins wasn't read. A wrong name may fall back to the pull-down",
-           "# without an error, so compare the software's pin report with this file at every build: pull, clamp, hysteresis, SDM_PORT, every port name."]
+           "# Every name and value is in Lattice's guides: FPGA-TN-02158-2.4, p. 22 (pull, clamp, hysteresis) and FPGA-TN-02155-5.1, p. 42 (the first line).",
+           "# At the bottom edge, bank 2, the clamp is called PCI; ON exists only at the other three. For inputs a clamp is the software's own choice, so it is written out.",
+           "# Not yet run through Lattice's software. Compare its pin report with this file at every build: pull, clamp, hysteresis, SDM_PORT, every port name."]
     for n, net in sorted(f.items(), key=lambda x: int(x[0])):
         r = plan["LCMXO2-1200HC"][n]
         s = net.removesuffix("_F")
         if r["direction"] in ("in", "out") and s != "FPGA_RESTART":
-            attr = "IO_TYPE=LVCMOS33" + (" PULLMODE=NONE" + (" CLAMP=ON HYSTERESIS=LARGE" if "clamp on" in r["outside"] else "") if r["direction"] == "in" else "")
+            attr = "IO_TYPE=LVCMOS33" + (f" PULLMODE=NONE CLAMP={'PCI' if r['bank'] == '2' else 'ON'}" + (" HYSTERESIS=LARGE" if "clamp on" in r["outside"] else "") if r["direction"] == "in" else "")
             lpf += [f'LOCATE COMP "{s}" SITE "{n}" ;', f'IOBUF PORT "{s}" {attr} ;'] + ([f'FREQUENCY PORT "{s}" {clock(parts, net)} MHZ ;'] if s == "CLOCK" else [])
     h = ["/* Pins of the fast pump's microcontroller, STM32G081RBT6. Written by gen/check_chips.py from the schematic; don't edit.",
          "   X(signal, port, pin, direction, function) */", "#ifndef WLX_PINS_H", "#define WLX_PINS_H", "#define WLX_PINS(X) \\"]
@@ -199,6 +200,25 @@ def files(parts):
     free = sorted((q[1], int(q[2])) for n, r in plan["STM32G081RBT6"].items() if r["direction"] == "spare" and (q := re.match(r"P([A-F])(\d+)", r["name"])))
     h += ["    " + " ".join(f"X({a}, {b})" for a, b in free), "#endif"]
     return {"fpga.lpf": "\n".join(lpf) + "\n", "pins.h": "\n".join(h) + "\n"}
+
+
+ALLOWED = {"IO_TYPE": {"LVCMOS33"}, "PULLMODE": {"UP", "DOWN", "NONE", "KEEPER"}, "HYSTERESIS": {"SMALL", "LARGE", "NA"},   # FPGA-TN-02158-2.4, p. 22
+           "JTAG_PORT": {"ENABLE", "DISABLE"}, "SLAVE_SPI_PORT": {"ENABLE", "DISABLE"}, "I2C_PORT": {"ENABLE", "DISABLE"},       # FPGA-TN-02155-5.1, table 7.1, p. 42
+           "MASTER_SPI_PORT": {"ENABLE", "DISABLE", "EFB_USR"}, "SDM_PORT": {"DISABLE", "PROGRAMN", "DONE", "INITN", "PROGRAMN_DONE", "PROGRAMN_DONE_INITN"}}
+
+
+def setting_faults(text):
+    """Settings that Lattice's guides don't know for that pin, and a clock that doesn't stand at a true clock pin (hardware checklist, 4.4)."""
+    plan, out, site = plans()["LCMXO2-1200HC"], [], dict(re.findall(r'LOCATE COMP "(\w+)" SITE "(\d+)"', text))
+    for line in text.splitlines():
+        name = m[1] if (m := re.match(r'IOBUF PORT "(\w+)"', line)) else None
+        for key, value in re.findall(r"(\w+)=(\w+)", line) if line.startswith(("IOBUF", "SYSCONFIG")) else ():
+            clamp = {"OFF", "PCI"} if name and plan[site[name]]["bank"] == "2" else {"OFF", "ON"}
+            if value not in (clamp if key == "CLAMP" else ALLOWED.get(key, ())):
+                out.append(f"{name or 'SYSCONFIG'}: {key}={value} isn't in Lattice's guide for this pin")
+        if m := re.match(r'FREQUENCY PORT "(\w+)"', line):
+            out += [] if "PCLKT" in plan[site[m[1]]]["name"] else [f"{m[1]} isn't at a PCLKT pin"]
+    return out
 
 
 def shared(all_parts):
@@ -227,7 +247,7 @@ def shared_faults(all_parts):
 
 
 def file_faults(parts):
-    return [f"pins/{n} isn't what the schematic gives; run with --write" for n, t in files(parts).items() if not (FAST / "pins" / n).exists() or (FAST / "pins" / n).read_text() != t]
+    return setting_faults(files(parts)["fpga.lpf"]) + [f"pins/{n} isn't what the schematic gives; run with --write" for n, t in files(parts).items() if not (FAST / "pins" / n).exists() or (FAST / "pins" / n).read_text() != t]
 
 
 def selftest(parts, all_parts):
@@ -251,7 +271,7 @@ def selftest(parts, all_parts):
         ("diode at a permission to the wrong 3.3 V", pins(find("BAT54", "PERM_MOTOR_F"), p3=M), "BAT54"),
         ("10 kohm at the microcontroller's permission missing", {find("R0805_10k", "PERM_MOTOR", "GND"): None}, "missing or wrong: R 10k GND PERM_MOTOR"),
         ("pull-up instead of pull-down at TCK", pins(find("R0805_10k", "TCK"), p2=F), "4.7k down is in the plan"),
-        ("SN without its pull-up", {find("R0805_10k", "SN"): None}, "pin 48 PB20C/SN: 10k up"),
+        ("SN without its pull-up", {find("R0805_10k", "SN"): None}, "pin 48 PB20C/SN: 4.7k up"),
         ("the microcontroller's spare pin drives TCK", pins(m, p62="TCK"), "reaches the programming line TCK"),
         ("restart line straight from the microcontroller", pins(m, p47="FPGA_RESTART"), "reaches the programming line FPGA_RESTART"),
         ("restart transistor turned round", pins(find("BSS138", "RESTART_GATE"), p2="FPGA_RESTART", p3="GND"), "BSS138"),
@@ -275,7 +295,14 @@ def selftest(parts, all_parts):
         hit = any(want in g for g in file_faults(p))
         print(f"  {'found ' if hit else 'MISSED'} {name}")
         missed += [] if hit else [name]
-    print(f"{len(cases) + 2 - len(missed)} of {len(cases) + 2} planted faults found")
+    text, more = files(parts)["fpga.lpf"], [("CLAMP=ON at the bottom edge", "CLAMP=PCI", "CLAMP=ON"), ("CLAMP=PCI at the right edge", "CLAMP=ON", "CLAMP=PCI"), ("a hysteresis that doesn't exist", "=LARGE", "=BIG"),
+                                             ("SDM_PORT=PROGRAM", "=PROGRAMN", "=PROGRAM"), ("the clock at pin 87, no true clock pin", '"CLOCK" SITE "88"', '"CLOCK" SITE "87"')]
+    for name, old, new in more:
+        hit = old in text and setting_faults(text.replace(old, new))
+        print(f"  {'found ' if hit else 'MISSED'} {name}")
+        missed += [] if hit else [name]
+    n = len(cases) + 2 + len(more)
+    print(f"{n - len(missed)} of {n} planted faults found")
     return missed
 
 

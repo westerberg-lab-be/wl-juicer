@@ -19,8 +19,9 @@ def build():
     u, block = None, K.extract_symbol("wl-fast", "LCMXO2-1200HC")
     for unit in range(1, 6):
         u = s.part("LCMXO2-1200HC", {n: PINS.get(int(n), NC) for n in K.unit_pins(block, "LCMXO2-1200HC", unit)}, unit=unit, ref=u)
-    s.row("100 nF close to each supply pin, 10 uF for all", height=63.5)
-    s.part("C0805_10u_25V", [V, "GND"])
+    s.row("100 nF close to each supply pin, 10 uF at each side of the chip", height=63.5)
+    for _ in range(4):
+        s.part("C0805_10u_25V", [V, "GND"])
     for _ in range(11):
         s.part("C0603_100n_50V", [V, "GND"])
     s.row("Its own clock, 25 MHz")
@@ -43,12 +44,10 @@ def build():
         s.part("BAT54", {"1": line + "_F", "2": NC, "3": V})
     s.part("R1k", ["NUMBER", "NUMBER_F"])
     s.part("R2k2", ["NUMBER_F", "GND"])
-    s.row("Start-up and programming pins, by Lattice's guide FPGA-TN-02155. Open: MCLK, SI, SO, JTAGENB")
-    for line in ("TMS", "TDI", "TDO", "SCL", "SDA"):
+    s.row("Start-up and programming pins, by Lattice's guides FPGA-TN-02155 and 02154. Open: MCLK, SI, SO, JTAGENB")
+    for line in ("TMS", "TDI", "TDO", "SCL", "SDA", "CSSPIN", "SN", "DONE", "INITN", "FPGA_RESTART"):
         s.part("R4k7", [V, line])
     s.part("R4k7", ["TCK", "GND"])
-    for line in ("CSSPIN", "SN", "DONE", "INITN", "FPGA_RESTART"):
-        s.part("R0805_10k", [V, line])
     s.row("Programming, inside the box only. The names are those of the FPGA's pins: TDO comes out of it, TDI, TMS and TCK go into it")
     s.part("PRPC008SAAN-RC", {"1": V, "2": "TDO", "3": "TDI", "4": NC, "5": NC, "6": "TMS", "7": "GND", "8": "TCK"})
     for net in ("DONE", "HEARTBEAT", "SPARE_70", "SPARE_71", "SPARE_96", "SPARE_97"):

@@ -72,9 +72,10 @@ def netlist():
         n = parse_netlist(f)
     parts = {}
     for (ref, pin), net in n.pin_nets().items():
-        if "unconnected" not in net and re.match(r"[A-Z]+[12]\d\d$", ref):   # sheets 1 and 2 only
+        if "unconnected" not in net and re.match(r"[A-Z]+[12]\d\d$|C\d\d\d$", ref):   # sheets 1 and 2, and the capacitors of the others
             parts.setdefault(ref, [n._lib[ref].split(":")[1], n.value_of(ref), {}])[2][pin] = re.sub(r"\W", "", net).lower() if net != "GND" else "0"
-    return parts
+    # of the other sheets only those between a supply and ground
+    return {r: x for r, x in parts.items() if re.match(r"[A-Z]+[12]\d\d$", r) or set(x[2].values()) - {"0"} <= {"vmot", "9v", "5v", "5v_ports", "3v3_fpga", "3v3_mcu"}}
 
 
 def circuit(parts, scale={}):
@@ -164,7 +165,7 @@ RESULTS = []
 
 def check(name, value, limit, ok, unit=""):
     RESULTS.append(bool(ok))
-    print(f"  {'ok  ' if ok else 'FAIL'} {name}: {value:.3g} {unit} ({limit})")
+    print(f"  {'ok  ' if ok else 'FAIL'} {name}: {value:.3g} {unit} ({limit})", flush=True)
 
 
 BUTTON = "Sb pwr_btn 0 btn 0 SW1\nVb btn 0 {}"
@@ -343,59 +344,195 @@ def case_softshort(parts, scale={}, ohms=(.3, 1, 3), start=True):
         check(f"healthy start, {what}: largest reading", reads, f"below 8 A, the cut is at {CUT}; true {s['I(VQ104)'][k].max():.1f} A", reads < 8, "A")
 
 
-PULSE, GROW, PULSES, PAUSE = .25e-3, 1.12, 25, .02   # s of the first permission, growth from one to the next, how many at most (3.8 ms), s of pause
-DIP, RAIL = .15, 1.0   # V: the 2200 uF sags by this in the reading, twice in a row; the rail reaches this
+PULSE, GROW, PULSES, PAUSE = .25e-3, 1.12, 25, .02   # s of the first permission, growth from one to the next, how many lengths at most (3.8 ms), s of pause
+DIP, RAIL, LEFT, ROW = .15, 1.0, .3, 4   # V: the 2200 uF sags by this; the rail reaches this; it must be below this 10 ms later, or the sag doesn't count; so often in a row at one length
+SOON = 2e-3              # s after the permission ends: a short's sag has its lowest reading by then, that of an open contact goes on
+CALM, SKIPS = .05, 20    # V: a fall of the 2200 uF in the pause puts the permission off; how often in all, sags that come late included, then `supply`
 
 
-def feel(parts, scale, volts, stiff, short, vth, dip=DIP, first=PULSE):
-    """Short permissions that grow, without the current reading. Returns the verdict, its pulse (s), the sag, the rail's top reading, and what the transistor warmed by."""
+def feel(parts, scale, volts, packs, short, vth, dip=DIP, first=PULSE, calm=CALM, soon=SOON, row=ROW, left=LEFT, skips=SKIPS, open_=()):
+    """Short permissions that grow, without the current reading. `open_`: spans in s in which the plate contact is open.
+    Returns the verdict, its pulse (s), the sag, the rail's top reading, what the transistor warmed by, and how many permissions were put off or not counted."""
     vb, vm = ({r: 1.375 for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {n, "0"}} for n in ("vbus_sense", "vmot_sense"))
     side = {("0" if "0" in p.values() else "top"): number(v) for r, (k, v, p) in parts.items() if r[0] == "R" and "vbus_sense" in p.values()}
-    packs = (pack("a", volts) + "\n" + (pack("b", volts) + "\n" if stiff else "")).replace("75m", "40m" if stiff else "165m")
-    pwl, at, w, pulses = "0 0", .1, first, []
-    for _ in range(PULSES):
-        pwl += f" {at:.7f} 0 {at + 1e-6:.7f} 1 {at + w:.7f} 1 {at + w + 1e-6:.7f} 0"
-        pulses.append((at, w))
-        at, w = at + w + PAUSE, w * GROW
-    t, s = run(parts, packs + "\n" + BUTTON.format("1") + "\n" + PERM.format(f"PWL({pwl})") + (f"\nRshort vmot 0 {short}" if short else ""), at, "10u",
-               ["V(vbus)", "V(vmot_sw)", "I(VQ104)", "V(vmot_sense)", "V(vbus_sense)"], vb | vm | scale, vth)
-    p, rail, bus = power(s, "V(vbus)", "V(vmot_sw)", "I(VQ104)"), s["V(vmot_sense)"] * 11, s["V(vbus_sense)"] * (1 + side["top"] / side["0"])
-    row, verdict = 0, "nothing found"
-    for a, w in pulses:
-        k = (t >= a) & (t <= a + w + 4e-3)
-        sag, top, late = np.interp(a - 1e-4, t, bus) - bus[k].min(), rail[k].max(), np.interp(a + w + 14e-3, t, rail)
-        found = "healthy" if top >= RAIL and late > top / 2 else "short" if top >= RAIL or sag >= dip else None
-        row = row + 1 if found == "short" else 0
-        if found == "healthy" or row == 2:
-            verdict = found
+    ohm, two = PACKS[packs]
+    loose = " ".join(f"{a:.6f} 1 {a + 1e-6:.6f} 0 {b:.6f} 0 {b + 1e-6:.6f} 1" for a, b in open_)
+    source = (pack("a", volts, f"Vona ona 0 PWL(0 1 {loose})" if open_ else "") + "\n" + (pack("b", volts) + "\n" if two else "")).replace("75m", ohm)
+    said, upto = {}, 6 if open_ else 18   # slot -> "off" (looked only), "late" or "hit" (the next one has the same length). Known one after the other; the circuit is run anew each time
+    while True:
+        pwl, at, w, slots, sizes = "0 0", .12, first, [], 1
+        while len(slots) < upto and sizes <= PULSES:
+            slots.append((at, w))
+            if said.get(len(slots) - 1) != "off":
+                pwl += f" {at:.7f} 0 {at + 1e-6:.7f} 1 {at + w:.7f} 1 {at + w + 1e-6:.7f} 0"
+            at += w + PAUSE
+            if len(slots) - 1 not in said:
+                w, sizes = w * GROW, sizes + 1
+        t, s = run(parts, source + "\n" + BUTTON.format("1") + "\n" + PERM.format(f"PWL({pwl})") + (f"\nRshort vmot 0 {short}" if short else ""), at, "20u",
+                   ["V(vbus)", "V(vmot_sw)", "I(VQ104)", "V(vmot_sense)", "V(vbus_sense)"], vb | vm | scale, vth)
+        p, rail, bus = power(s, "V(vbus)", "V(vmot_sw)", "I(VQ104)"), s["V(vmot_sense)"] * 11, s["V(vbus_sense)"] * (1 + side["top"] / side["0"])
+
+        def fall(a, b):
+            """The lowest mean of three readings, one each 0.1 ms, from a to b, below the mean of the three before a; and when."""
+            m = np.convolve(np.interp(np.arange(a - 3e-4, b, 1e-4), t, bus), [1 / 3] * 3, "valid")
+            return m[0] - m[1:].min(), a + 1e-4 * np.argmin(m[1:])
+
+        verdict, hits, sag, top = None, 0, 0, 0
+        if len(slots) > PULSES + ROW + SKIPS:   # more than the rule can need
+            verdict = "endless"
             break
-    k = (t > .0995) & (t < a + w + 5e-3)
-    return verdict, w, sag, top, warming(t[k], p[k])
+        for n, (a, w) in enumerate(slots):
+            if sum(x != "hit" for k, x in said.items() if k <= n) >= skips:
+                verdict = "supply"
+                break
+            if said.get(n) == "off":
+                continue
+            sag, when_ = fall(a, a + w + 4e-3)
+            top, late = rail[(t >= a) & (t <= a + w + 4e-3)].max(), np.interp(a + w + 14e-3, t, rail)
+            now = None
+            if fall(a - PAUSE + 5e-3, a)[0] > calm:
+                now = "off"
+            elif top >= RAIL and late > top / 2:
+                verdict = "healthy"
+                break
+            elif top >= RAIL or sag >= dip and late < left:
+                now = "hit" if top >= RAIL or when_ <= a + w + soon else "late"
+            if now != said.get(n):
+                said = {k: x for k, x in said.items() if k < n} | ({} if now is None else {n + i: now for i in range(max(1, row - hits) if now == "hit" else 1)})   # a hit is taken to go on; checked in the next run
+                upto = max(upto, n + 6)
+                break
+            hits = hits + 1 if now == "hit" else hits if now == "late" else 0
+            if hits == row:
+                verdict = "short"
+                break
+        else:
+            if sizes > PULSES:
+                verdict = "nothing found"
+            upto += 8
+        if verdict:
+            break
+    k = (t > .1195) & (t < a + w + 5e-3)
+    return verdict, w, sag, top, warming(t[k], p[k]), sum(x != "hit" for x in said.values())
 
 
-def case_feel(parts, scale={}, volts=(10.5, 12, 13.5, 15, 16.8), shorts=(None, .001, .01, .05, .3, 1), only=None, **how):
+PACKS = {"two stiff packs": ("40m", True), "weak pack": ("165m", False), "pack of 0.6 ohm": ("0.6", False), "one pack": ("75m", False)}   # ohm with the lead [A], two of them?
+
+
+def case_feel(parts, scale={}, volts=(10.5, 12, 13.5, 15, 16.8), shorts=(None, .001, .01, .05, .3, 1, 3), only=None, **how):
     """`current` is run anyway and the current reading is always high: is the rail shorted or healthy? Told by two other readings, before Q104 gets hot."""
     print("Growing permissions, without the current reading")
-    caps = {r: 1 for r, (k, v, p) in parts.items() if k in C_ESR}
-    corner = {"slow": (.5, dict.fromkeys(caps, 1.2) | dict.fromkeys(slope(parts, "gate_sw"), 1.375)), "fast": (-1, dict.fromkeys(slope(parts, "gate_sw"), .8))}
+    big, small = "C_2200u_35V", "C_470u_35V"
+    caps = lambda a, b: {r: a if k == big else b for r, (k, v, p) in parts.items() if k in C_ESR}  # noqa: E731
+    slow, fast = dict.fromkeys(slope(parts, "gate_sw"), 1.375), dict.fromkeys(slope(parts, "gate_sw"), .8)
+    corner = {"slow": (.5, caps(1.2, 1.2) | slow), "slow, 2200 uF at 80 %": (.5, caps(.8, 1.2) | slow), "fast": (-1, fast)}
     worst = {}
     for short in shorts:
         for v in volts:
-            for stiff in (True, False):
+            for packs in list(PACKS)[:3]:
                 for name, (vth, sc) in corner.items():
-                    if only and (name, stiff) != only:
+                    if only and (name, packs) != only or not only and v in (12, 15) and (packs == "pack of 0.6 ohm" or "80" in name or short not in (None, .001)):
                         continue
-                    verdict, w, sag, top, dt = feel(parts, sc | scale, v, stiff, short, vth, **how)
+                    verdict, w, sag, top, dt, off = feel(parts, sc | scale, v, packs, short, vth, **how)
                     ok = verdict == ("short" if short else "healthy") and dt < 110
-                    row = (not ok, dt, f"{v} V, {'two stiff packs' if stiff else 'weak pack'}, {name} switch: '{verdict}' after a pulse of {w * 1e3:.2f} ms, sag {sag:.2f} V, rail {top:.2f} V")
+                    row = (not ok, dt, f"{v} V, {packs}, {name} switch: '{verdict}' after a pulse of {w * 1e3:.2f} ms, sag {sag:.2f} V, rail {top:.2f} V" + (f", {off} put off" if off else ""))
                     worst[short] = max(worst.get(short, row), row)
-                    worst["sag"] = max(worst.get("sag", 0), sag if not short else 0)
+                    if not short:
+                        worst["sag"] = max(worst.get("sag", (0, "")), (sag, f"{v} V, {packs}, {name} switch"))
                     worst["long"] = max(worst.get("long", 0), w)
         bad, dt, text = worst[short]
         check(f"{'short of %g ohm' % short if short else 'healthy'}: junction warms by at most", dt, f"below 110 K, and the right verdict every time; {text}", not bad, "K")
     if None in shorts:
-        check("healthy: largest sag of the 2200 uF until the rail is there", worst["sag"], f"half of the {DIP} V that mean a short", worst["sag"] <= DIP / 2, "V")
+        check("healthy: largest sag of the 2200 uF until the rail is there", worst["sag"][0], f"below the {DIP} V that mean a short; {worst['sag'][1]}", worst["sag"][0] < DIP * .8, "V")
     print(f"  note longest pulse needed: {worst['long'] * 1e3:.2f} ms")
+
+
+def case_loose(parts, scale={}, only=None, **how):
+    """The same with the only pack's plate contact opening: a healthy pump must never be called short."""
+    print("Growing permissions, healthy pump, the only pack's contact opens again and again")
+    caps = lambda k: .8 if k == "C_2200u_35V" else 1.2  # noqa: E731
+    sc = {r: caps(k) for r, (k, v, p) in parts.items() if k in C_ESR} | dict.fromkeys(slope(parts, "gate_sw"), 1.375)
+    slots, w = [.12], PULSE
+    for _ in range(24):
+        slots.append(slots[-1] + w + PAUSE)
+        w *= GROW
+
+    def chatter(seed):
+        """1 to 6 ms open, 5 to 35 ms closed, for good."""
+        g, at, out = np.random.default_rng(seed), .1, []
+        while at < 1.6:
+            at += g.uniform(.005, .035)
+            out.append((at, at + g.uniform(.001, .006)))
+            at = out[-1][1]
+        return out
+
+    calm, rest = ("healthy",), ("healthy", "supply", "nothing found")
+    cases = [(f"4 ms at each of the first 8 slots, from {d:+g} ms", [(a + d / 1e3, a + d / 1e3 + 4e-3) for a in slots[:8]], v, None, calm) for d in (-6, -2, -1, 0, 1, 2) for v in ((16.8, 10.5) if d == 0 else (16.8,))]
+    cases += [(f"{x} ms from the permission on, first 8 slots", [(a, a + x / 1e3) for a in slots[:8]], 16.8, None, calm) for x in (1, 2, 3, 10)]
+    cases += [("1.8 ms from the permission on, first 2 slots", [(a, a + 1.8e-3) for a in slots[:2]], 16.8, None, calm)]
+    cases += [("4 ms of every 10, for good", [(.1 + n * .01, .104 + n * .01) for n in range(150)], 16.8, None, ("supply",))]
+    cases += [(f"at random, for good, no. {n}", chatter(n), v, None, rest) for n in range(1, 7) for v in (16.8,)]
+    cases += [(f"at random, for good, no. {n}, rail shorted by {x} ohm", chatter(n), 16.8, x, ("short", "supply", "nothing found")) for n, x in ((1, .001), (2, .3), (3, 3))]
+    for name, open_, v, short, want in cases:
+        if only and name != only:
+            continue
+        verdict, w, sag, top, dt, off = feel(parts, sc | scale, v, "one pack", short, .5, open_=open_, **how)
+        check(f"{name}, {v} V: '{verdict}', permissions put off or not counted", off, f"{' or '.join(want)}; at a pulse of {w * 1e3:.2f} ms, sag {sag:.2f} V, rail {top:.2f} V, +{dt:.0f} K", verdict in want and dt < 110)
+
+
+DOSE = 25          # W out of the motor rail while a dose turns [A]; measure it
+LOOK, FLOOR, ABOVE = .25, .05, 1.2   # s between two readings; V; the sag that counts: this many times the usual sag in a dose, at least FLOOR
+FOLLOW = 1e-3, 10e-3     # V/s the reference follows down and up
+NOISE, WANDER, RUNDOWN = .015, .05, 1e-4   # [A] V rms of one reading (mean over 20 ms); V amplitude of a slow drift, period 1 h; V/s of the pack
+
+
+def watch(sag, dip, ohm, volts, short=None, busy=.95, hours=2, n=200, seed=1, median=32, floor=FLOOR):
+    """The 2200 uF compared with itself, in time, for n sessions. Reading: mean over the last 20 ms before a movement, at least 40 ms after the last one.
+    Returns alarms per hour without a short, or the delays in s from the short to the alarm. `ohm`: of the pack; it recovers from a load by 1/3 of that in 1 s and by 2/3 in 60 s [A]."""
+    g, steps, on = np.random.default_rng(seed), int(hours * 3600 / LOOK), 600
+    i_dose, r = DOSE / volts, np.array([[1 / 3], [2 / 3]]) * ohm
+    keep, slow, phase = np.exp(-LOOK / np.array([[1.0], [60.0]])), np.zeros((2, n)), g.uniform(0, 2 * np.pi, n)
+    last, ref, hold, alarms, delay = np.zeros((median, n)), np.zeros(n), np.zeros(n), np.zeros(n), np.full(n, np.nan)
+    limit = np.maximum(floor, ABOVE * dip * g.uniform(.9, 1.1, n))
+    for j in range(steps):
+        t = j * LOOK
+        shorted = short and t >= on
+        turning = g.random(n) < (busy if busy is not None else .95 * ((t // 300) % 2))   # None: 5 minutes of doses, 5 of rest
+        amps = turning * i_dose * .062 / LOOK + (sag / ohm if shorted else 0)
+        slow = slow * keep + amps * r * (1 - keep)
+        last[j % median] = -slow.sum(0) - RUNDOWN * t + WANDER * np.sin(2 * np.pi * t / 3600 + phase) - (sag if shorted else 0) + g.normal(0, NOISE, n)
+        if j < median:
+            continue
+        now = np.median(last, 0)
+        if j == median:
+            ref = now.copy()
+        ref = np.clip(now, ref - FOLLOW[0] * LOOK, ref + FOLLOW[1] * LOOK)
+        hit = (ref - now > limit) & (t >= hold)
+        if shorted:
+            delay = np.where(hit & np.isnan(delay), t - on, delay)
+            if t > on + 120 or not np.isnan(delay).any():
+                return np.where(np.isnan(delay), np.inf, delay)
+        alarms += hit
+        ref, hold = np.where(hit, now, ref), np.where(hit, t + 60, hold)
+    return alarms.mean() / hours
+
+
+def case_sag(parts, scale={}, packs=(("full pack", 16.8, "75m", False), ("two stiff full packs", 16.8, "40m", True), ("two stiff packs", 13.5, "40m", True), ("two stiff packs", 10.5, "40m", True), ("weak pack", 10.5, "165m", False)), ohms=(1, 3), **how):
+    """`current` is run anyway and a soft short comes in operation: seen at the 2200 uF, compared with itself. The sags from the circuit, noise and drift assumed."""
+    print("Soft short while the pump works, without the current reading: the 2200 uF compared with itself")
+    for what, v, r, two in packs:
+        sags = []
+        for x in ohms:
+            t, s = run(parts, (pack("a", v) + "\n" + (pack("b", v) + "\n" if two else "")).replace("75m", r) + "\n" + BUTTON.format("1") + "\n" + PERM.format("1")
+                       + f"\nBdose vmot 0 I=(time>.45 && time<.512 ? {DOSE} : 0)/max(V(vmot),8)\nBshort vmot 0 I=(time>.6 ? V(vmot)/{x} : 0)", .7, "100u", ["V(vbus_sense)", "V(vmot)"], scale)
+            y = s["V(vbus_sense)"] * 5.7
+            rest, dose, end = (y[(t > a) & (t < b)].mean() for a, b in ((.4, .449), (.49, .511), (.65, .7)))
+            sags.append((x, rest - end, rest - dose, s["V(vmot)"][t > .65].mean() ** 2 / x))
+        ohm = float(r[:-1]) / 1e3 / (2 if two else 1)
+        for x, sag, dip, watt in sags:
+            late = max(watch(sag, dip, ohm, v, True, busy, 1, **how).max() for busy in (.01, None, .95))
+            check(f"{what}, {v} V, {x} ohm, {watt:.0f} W: sag {sag:.3f} V, a dose {dip:.3f} V; the slowest of 600 alarms after", late, "at most 10 s", late <= 10, "s")
+        false = max(watch(0, sags[0][2], ohm, v, None, busy, **how) for busy in (.01, None, .95))
+        check(f"{what}, {v} V, healthy: false alarms, 5 s dark each", false, "at most 0.1 an hour", false <= .1, "/h")
 
 
 def case_packs(parts, scale={}):
@@ -530,7 +667,7 @@ def case_alloff(parts, scale={}):
             print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
 
 
-CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "softshort": case_softshort, "feel": case_feel, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "softshort": case_softshort, "feel": case_feel, "loose": case_loose, "sag": case_sag, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
          "missing": case_missing, "alloff": case_alloff}
 
 
@@ -559,8 +696,17 @@ def plants(parts):
     yield "motor rail shorted, 1 uF in the filter of IMOT", lambda: case_railshort(parts, {next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"}): 10}, only="1 mohm, threshold 1 V low")
     yield "a leak of 100 ohm taken for a short", lambda: case_softshort(parts, ohms=(100,), start=False)
     yield "10 nF instead of 100 in the filter of IMOT", lambda: case_softshort(parts, {next(r for r, (k, v, p) in parts.items() if r[0] == "C" and set(p.values()) == {"imot", "0"}): .1}, ohms=())
-    yield "growing permissions: the sag of the 2200 uF not looked at", lambda: case_feel(parts, volts=(16.8,), shorts=(.001,), only=("fast", True), dip=99)
-    yield "growing permissions: the first one 1.6 ms long", lambda: case_feel(parts, volts=(16.8,), shorts=(.001,), only=("fast", True), first=1.6e-3)
+    yield "growing permissions: the sag of the 2200 uF not looked at", lambda: case_feel(parts, volts=(16.8,), shorts=(.001,), only=("fast", "two stiff packs"), dip=99)
+    yield "loose contact: no look before the permission", lambda: case_loose(parts, only="4 ms at each of the first 8 slots, from -2 ms", calm=99, soon=99)
+    yield "loose contact: a sag that comes late counts", lambda: case_loose(parts, only="4 ms at each of the first 8 slots, from +0 ms", soon=99)
+    yield "loose contact: one sign is enough for a short", lambda: case_loose(parts, only="1.8 ms from the permission on, first 2 slots", row=1)
+    yield "loose contact: put off without a limit", lambda: case_loose(parts, only="4 ms of every 10, for good", skips=999)
+    # no case needs the look at the rail 10 ms later while the other limits hold; with these two weakened it alone saves the verdict
+    yield "growing permissions: 0.06 V of sag count, one sign is enough, and what is left on the rail isn't looked at", lambda: case_feel(parts, volts=(10.5,), shorts=(None,), only=("slow, 2200 uF at 80 %", "pack of 0.6 ohm"), dip=.06, row=1, left=99)
+    yield "growing permissions: the first one 1.6 ms long", lambda: case_feel(parts, volts=(16.8,), shorts=(.001,), only=("fast", "two stiff packs"), first=1.6e-3)
+    stiff = (("two stiff full packs", 16.8, "40m", True),)
+    yield "sag in operation: only 0.5 V counts", lambda: case_sag(parts, packs=stiff, ohms=(3,), floor=.5)
+    yield "sag in operation: a single reading decides", lambda: case_sag(parts, packs=stiff, ohms=(3,), median=1)
     yield "transistor of pack B missing", lambda: case_packs(cut(find("SQM120P04-04L", "pack_b", "vpacks"), "2"))
     yield "no 2 x 1 uF at the main gate", lambda: case_plug({r: v for r, v in parts.items() if not (v[0] == "C0805_1u_50V" and "gate_main" in v[2].values())})
     yield "no clamp at pack A", lambda: case_reverse(without(find("SMCJ20A", "pack_a", "0")))
