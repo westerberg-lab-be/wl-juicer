@@ -9,13 +9,14 @@ check of the specification needs but the microcontroller doesn't get.
 import copy, csv, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
-SUPPLY = ["no_9V", "no_5V_no_3V3", "no_3V3", "no_motor_rail"]
+SUPPLY = ["no_9V", "no_5V_no_3V3", "no_3V3_FPGA", "no_3V3_MCU", "no_motor_rail"]
 CHIPS = {"5", "6"}  # sheets of the two 3.3 V chips
-PULLED_DOWN = ["RUN_A", "RUN_B", "PERMIT", "PERM_MOTOR", "PERM_READY", "LATCH_EN", "LIGHT", "STATUS_TX", "TRIP_OK",
-               "CUT_NOW", "RAILS_OK", "PERMIT_BACK"]
-INTO_5V = ["PERM_MOTOR", "LATCH_EN", "I_START", "BTN_PRIME"]
+PULLED_DOWN = ["RUN_A", "RUN_B", "DRIVE_A", "DRIVE_B", "PERM_MOTOR", "PERM_READY", "LIGHT", "LIGHT_OUT", "STATUS_TX"]
+INTO_5V = ["PERM_MOTOR", "PERM_READY", "RUN_A", "RUN_B", "LIGHT", "I_START"]
+BOTH = {"DRIVE_A": ["RUN_A", "PERM_MOTOR"], "DRIVE_B": ["RUN_B", "PERM_MOTOR"]}  # both chips must agree (F1)
+GONE = "PERMIT PERMIT_BACK TRIP_OK CUT_NOW RAILS_OK LATCH_EN TEST_V THERMAL AIR LID_LINK".split()  # taken out 2026-12-24
 
-# what the checks of the specification (5.1, 5.2, 4.2, 7.2) read at the microcontroller
+# what the checks of the specification (5.1, 5.2, 4.2, 7) read at the microcontroller
 READS = {
     "turns without a request (5.1)": ["ENC_A", "ENC_B", "ACCEPTED", "REQ"],
     "heartbeat, frame, not ready (5.1)": ["HEARTBEAT", "FRAME", "READY"],
@@ -24,9 +25,8 @@ READS = {
     "fall of the rail (5.1)": ["VMOT_SENSE"],
     "pack under load (5.1)": ["VPACK_A", "VPACK_B"],
     "clearing a lock (5.2)": ["BTN_CLEAR", "BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "V9_SENSE", "V5_SENSE"],
-    "coasting after a lost permit (4.2)": ["PERMIT_BACK"],
-    "trip or power cut (7.2)": ["TRIP_OK", "CUT_NOW", "RAILS_OK", "VBUS_SENSE", "V5_SENSE", "IMOT"],
-    "hot, air, empty (5.2)": ["THERMAL", "AIR", "FLOAT"],
+    "supplies, power cut (5.1, 7)": ["VBUS_SENSE", "V9_SENSE", "V5_SENSE", "V3F_SENSE"],
+    "hot, empty (5.1)": ["TEMP", "FLOAT"],
 }
 OWN_PINS = {"memory, SPI": 4, "clock": 1, "programming plug": 2}  # not signals between sheets
 OTHERS = ["PWR_BTN"]  # signals no chip reads, but that must be listed
@@ -62,6 +62,14 @@ def faults(rows):
     for one in INTO_5V:
         if one not in by_name or "2.0 V threshold" not in by_name[one]["level"]:
             out.append(f"{one}: 3.3 V into 5 V logic without the 2.0 V threshold (F4)")
+    for drive, sources in BOTH.items():
+        logic = by_name.get(drive, {}).get("from_sheet")
+        for one in sources:
+            if one not in by_name or logic not in re.split(r",\s*", by_name[one]["to_sheet"]):
+                out.append(f"{drive}: {one} doesn't reach its AND gate (F1)")
+    for one in GONE:
+        if one in by_name:
+            out.append(f"{one}: was taken out")
     for check, wanted in READS.items():
         for one in wanted:
             if one not in by_name or "6" not in re.split(r",\s*", by_name[one]["to_sheet"]):
@@ -81,17 +89,19 @@ def pins(rows):
 
 PLANTS = [  # signal, column, wrong value, words the finding must contain
     ("RUN_A", "no_9V", "", "is empty"),
-    ("RUN_A", "no_9V", "unknown", "isn't safe"),
+    ("RUN_A", "no_3V3_MCU", "unknown", "isn't safe"),
     ("RUN_A", "to_sheet", "11", "no sheet"),
     ("RUN_A", "to_sheet", "5", "doesn't cross"),
-    ("PERMIT", "signal", "IMOT", "listed twice"),
-    ("TRIP_OK", "level", "5 V, high = in order", "(F2)"),
+    ("DRIVE_A", "signal", "IMOT", "listed twice"),
+    ("DRIVE_A", "signal", "TRIP_OK", "was taken out"),
+    ("PERM_MOTOR", "to_sheet", "5", "AND gate"),
+    ("ENC_A", "level", "5 V from the encoder", "(F2)"),
     ("IMOT", "level", "0-5 V", "(F2)"),
     ("BTN_CLEAR", "default", "pull-up to 5 V", "(F7)"),
     ("PERM_MOTOR", "default", "none", "(F1, F3)"),
-    ("LIGHT", "to_sheet", "7", "(5.1)"),
+    ("LIGHT", "to_sheet", "4", "(5.1)"),
     ("PWR_BTN", "signal", "BUTTON", "isn't in the list"),
-    ("LATCH_EN", "level", "3.3 V into 5 V logic", "(F4)"),
+    ("RUN_A", "level", "3.3 V into 5 V logic", "(F4)"),
 ]
 
 

@@ -27,7 +27,7 @@ def timer(rpm,nrest,ramp=.02):
         r,d,ref,qm,lag,el,s=go(np.arange(36)*S,rpm=rpm,nrest=nrest,ramp=ramp,T=36*max(S,3/rpm*5+.05)+2);w=max(w,el)
     return round(w,2)
 for rpm,ns in ((250,(16,)),(200,(16,14,13)),(150,(10,)),(300,(16,))):
-    for n in ns: print("longest motor-on time: rpm",rpm,"rest after",n,":",timer(rpm,n),"s (cut-off least 2.09)",flush=True)
+    for n in ns: print("longest motor-on time: rpm",rpm,"rest after",n,":",timer(rpm,n),"s",flush=True)
 print("chair rig, 50 ms rest, pump clock 0.1 % slow")
 for S in (62.5,70.8):
     r,d,ref,qm,*o=go(np.arange(255)*S/1e3*.999,V=14.4,T=255*S/1e3+3);k,l=dl(r,d);print(S,"most unconfirmed",qm,"refused",ref,"dark %.0f-%.0f light %.1f-%.1f"%(k.min(),k.max(),l.min(),l.max()),flush=True)

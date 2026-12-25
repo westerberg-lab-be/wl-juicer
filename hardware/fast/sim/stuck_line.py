@@ -1,9 +1,10 @@
 """The lock `stuck`: the reward line high for 1 s or longer, for the third time in
 10 minutes (specification, 5.2). Steps of 1 ms; the rules of the text, not a circuit.
 
-A time counts when the line has been high for 1 s, whatever the pump is doing. The
-next one can count only after the line has been low for 1 s. Breaks and flashes under
-3 ms are ignored, as in the request filter.
+A time counts when the FPGA reports that it went dark because of a high line, or when
+the microcontroller itself has seen the line high for 1 s: whichever comes first, once
+per time. The next one can count after 1 s of low line, or once the pump is ready again.
+Each chip has its own clock. Breaks and flashes under 3 ms are ignored.
 """
 import random
 import sys
@@ -13,8 +14,11 @@ WINDOW = 600_000
 
 
 class Pump:
-    def __init__(self, need_low=True, only_ready=False, times=3, window=WINDOW):
+    def __init__(self, need_low=True, only_ready=False, times=3, window=WINDOW, report=True, rearm=True,
+                 slow=1.0):
         self.k = need_low, only_ready, times, window
+        self.report, self.rearm, self.second = report, rearm, 1000 * slow   # the microcontroller's own second
+        self.lows = []
         self.t = 0
         self.raw_run, self.raw, self.line = 0, False, False
         self.high = self.low = 0
@@ -30,17 +34,20 @@ class Pump:
         if self.raw_run >= 3 and self.line != raw:
             self.line, edge = raw, raw
         self.high = self.high + 1 if self.line else 0
+        if self.line and self.low:
+            self.lows.append(self.low)
         self.low = 0 if self.line else self.low + 1
         if edge and self.ready and not self.locked:
             self.doses += 1
-        if self.low >= LOW or not need_low and self.low:
+        if self.low >= self.second or not need_low and self.low or self.rearm and self.ready and not self.line:
             self.free = True
-        if self.high >= 1000:
+        if self.report and self.high >= 1000 and self.ready or self.high >= self.second:
             if self.free and (self.ready or not only_ready) and not self.locked:
                 self.free = False
                 self.events = [e for e in self.events if self.t - e < window] + [self.t]
                 if len(self.events) >= times:
                     self.locked = self.t
+        if self.high >= 1000:
             self.ready, self.dark = False, self.t if self.ready else self.dark
         if not self.ready and not self.locked and self.t - self.dark >= DARK + LOW + TEST \
                 and self.low >= LOW + TEST:
@@ -55,8 +62,8 @@ def play(pattern, minutes=12, **k):
 
 
 def slow_pair(extra):
-    """wl-sync's slow pairs as we read them: high as soon as the light is on, until
-    `extra` ms after the pump has gone dark."""
+    """wl-sync's slow pairs: high as soon as the light is on, until `extra` ms after the
+    pump has gone dark. Its simulation (not reviewed): 1.94 to 2.96 s, then low for 1.23 s or longer."""
     def f(t, p):
         return p.ready or t - p.dark < extra
     return f
@@ -85,7 +92,8 @@ def flicker(seed):
 
 CASES = {        # pattern, must it lock (None: either)
     "slow pair, line falls with the light": (slow_pair(0), True),
-    "slow pair, line falls 2.9 s later": (slow_pair(2900), True),
+    "slow pair, line falls 1.94 s later": (slow_pair(1940), True),
+    "slow pair, line falls 2.96 s later": (slow_pair(2960), True),
     "line stuck high for good": (lambda t, p: t > 5000, False),
     "one hold of 5 min": (bursts(5000, 300_000, 1, 1), False),
     "one hold with a break of 0.5 s every 2 s": (bursts(5000, 1500, 2000, 100), False),
@@ -114,6 +122,16 @@ def main():
     runs = [play(flicker(s)) for s in range(12)]
     print("bad plug, 12 random series: locked in", sum(bool(p.locked) for p in runs),
           "| doses", min(p.doses for p in runs), "to", max(p.doses for p in runs))
+    print("two clocks: the microcontroller's second is longer than the FPGA's; slow pairs, locked at")
+    for slow in (1.0, 1.0001, 1.02, 1.2, 1.4):
+        row = [play(slow_pair(e), 2, slow=slow) for e in (0, 1940, 2960)]
+        old = [play(slow_pair(e), 2, slow=slow, report=False, rearm=False) for e in (0, 1940, 2960)]
+        show = lambda ps: " ".join(f"{q.locked / 1000:5.1f}" if q.locked else "never" for q in ps)
+        print(f"  {slow - 1:6.2%}: {show(row)} | with the earlier rule {show(old)}")
+        if any(q.doses != 3 or not q.locked for q in row):
+            wrong.append(f"two clocks {slow}")
+    p = play(slow_pair(2960), 2, times=99)
+    print(f"shortest low between two times in our model: {min(p.lows[1:]) / 1000:.2f} s")
     p = play(slow_pair(0), minutes=1, times=99)
     print(f"slow pair without the lock: {p.doses} doses in a minute")
     print("\nplanted faults")
@@ -121,6 +139,7 @@ def main():
         ("a break counts as a new time", dict(need_low=False), "one hold with a break of 0.5 s every 2 s"),
         ("counts only to four", dict(times=4), "slow pair, line falls with the light"),
         ("never forgets a time", dict(window=10**9), "three holds, one every 5.1 min"),
+        ("own second only, clock 2 % slow", dict(report=False, slow=1.02), "slow pair, line falls with the light"),
         ("counts only while ready, forgets after 60 s", dict(only_ready=True, window=60_000), "three holds of 10 s in 10 min"),
     ):
         pattern, want = CASES[case]

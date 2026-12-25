@@ -19,9 +19,11 @@ Needs Python with numpy and numba.
 | `settle_kiosk.py` | The same at the kiosk; `settle_kiosk_out.txt` is the full run | interface 6 | 2 s |
 | `minute_after_restart.py` | The minute limit holds across power cuts and restarts; two wrong rules are found | 5.3 | 6 s |
 | `prime_totals.py` | PRIME and PURGE never change the four totals; a planted wrong rule is found | 4.2 | 1 s |
-| `trip_latch.py` | Trips, dips and power cuts: no trip forgotten, no lock from one power cut, a lock at the second dose cut off within a minute; twelve planted faults are found | 5.2, 7.2 | 12 s |
-| `stuck_line.py` | The lock after the third stuck reward line, and what can reach it by accident; four planted faults are found | 5.2 | 45 s |
-| `status_length.py` | The longest status line: 500 bytes, the agreed ceiling | 5.4 | under 1 s |
+| `retry_ladder.py` | New tries after missing or cut-off doses: about 4 mL an hour at most booked but not given; the kiosk's wait and the pump's run side by side; three planted faults are found | 5.2 | 1 s |
+| `run_anyway.py` | The 12 hours survive restarts and never start afresh; how far they can stretch on the wall clock; two planted faults are found | 5.5 | 20 s |
+| `fourth_fiber.py` | Old, repeated or late messages unlock, force or change nothing; three planted faults are found | 4.3.1 | 6 s |
+| `stuck_line.py` | The lock after the third stuck reward line, also with two clocks that differ, and what can reach it by accident; five planted faults are found | 5.2 | 90 s |
+| `status_length.py` | The longest status line: 499 bytes; the agreed ceiling is 500 | 5.4 | under 1 s |
 
 `drive.py` (motor, drive, load), `fsm.py` (dose logic) and `kiosk_model.py` are used by the others.
 
