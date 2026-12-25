@@ -83,8 +83,8 @@ Symbols, footprints and the pin table: [`kicad/README.md`](kicad/README.md).
 | File | What | Time |
 |---|---|---|
 | `gen/gen_top.py` | Writes all sheets and the top sheet, `kicad/fast.kicad_sch`. One generator per sheet, `gen_sheet1.py` and so on; `sheetlib.py` places parts, `values.csv` has the order numbers of other resistor values | 1 s |
-| `gen/check_power.py` | Sheets 1 and 2 against `signals.csv`, a second list of their connections, and the voltage limits of every part; KiCad's check. `--selftest` plants 12 faults | 5 s |
-| `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 11 faults | 50 s |
+| `gen/check_power.py` | Sheets 1 and 2 against `signals.csv`, a second list of their connections, and the voltage limits of every part; KiCad's check. `--selftest` plants 13 faults | 5 s |
+| `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 13 faults | 60 s, `plant` 60 s |
 
 Values, results and limits of sheets 1 and 2: [`kicad/power.md`](kicad/power.md).
 

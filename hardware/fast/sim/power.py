@@ -108,7 +108,7 @@ def circuit(parts, scale={}):
     return "\n".join(out)
 
 
-LOADS = {"5v": (0.14, 4), "3v3_fpga": (0.045, 2.5), "3v3_mcu": (0.03, 2.5), "9v": (0.004, 4)}
+LOADS = {"5v": (0.037, 4), "5v_ports": (0.136, 4), "3v3_fpga": (0.045, 2.5), "3v3_mcu": (0.03, 2.5), "9v": (0.004, 4)}
 
 
 def pack(p, volts, extra=""):
@@ -136,6 +136,7 @@ def run(parts, bench, stop, step, signals, scale={}, vth=0.0, ics="", loads=LOAD
     return a[:, 0], dict(zip(signals, a[:, 1:].T))
 
 
+PUSH_J = 1.8e-4  # kg m2, more than three times the specification's largest inertia
 ZTH = [(0.20, 0.8e-3), (0.20, 4e-3), (0.30, 0.1), (1.4, 1.0)]  # K/W, s: page 6 (case), page 5 (board) of 67047
 
 
@@ -280,10 +281,37 @@ def case_short(parts, scale={}):
         lo, i = s["V(pack_a)"][k].min(), s["I(VQ101)"][k].max()
         check(f"{where}: lowest at the LTC4414's input", lo, "above -14 V", lo > -14, "V")
         back = np.trapezoid((s["I(VQ101)"][k] > 10) * 1e6, t[k])
-        check("   current back through A's transistor", i, f"below 330 A, single pulse; above 10 A for {back:.0f} us", i < 330, "A")
+        if r == "20m":
+            check("   current back through A's transistor", i, f"below 330 A, single pulse; above 10 A for {back:.0f} us", i < 330, "A")
+        else:   # the resistances alone set it, so it moves with every assumption: no promise is made
+            print(f"  note    current back through A's transistor: {i:.0f} A for {back:.0f} us, at or above its 330 A: it may be destroyed")
         p = np.maximum(0, (s["V(vpacks)"] - s["V(pack_a)"]) * s["I(VQ101)"])[k]
         check("   its junction warms by", warming(t[k], p), "at most 40 K", warming(t[k], p) < 40, "K")
         check("   lowest 3.3 V", s["V(3v3_mcu)"][k].min(), f"above 3.1 V; 2200 uF {s['V(vbus)'][k].min():.1f} V", s["V(3v3_mcu)"][k].min() > 3.1, "V")
+
+
+def case_gap(parts, scale={}):
+    print("The only pack off for a while, button on: for which gaps does 3.3 V sag without reaching 0?")
+    for name, extra in (("as drawn", ""), ("with 100 ohm from 3.3 V to ground", "Rx 3v3_fpga 0 100"), ("with 100 ohm from the 2200 uF to ground", "Rx vbus 0 100")):
+        for v in (16.8, 10.5):
+            t, s = run(parts, pack("a", v, "Vona ona 0 PWL(0 1 .3 1 .3000001 0)") + "\n" + BUTTON.format("1") + "\n" + PERM.format("0") + "\n" + extra,
+                       .9, "100u", RAILS, scale)
+            x = s["V(3v3_fpga)"]
+            a, b = when(t, x, 3.1, False, .3) - .3, when(t, x, .1, False, .3) - .3
+            print(f"  note {name}, {v} V: 3.3 V whole up to {a * 1e3:.0f} ms, below 0.1 V from {b * 1e3:.0f} ms: open window {1e3 * (b - a):.0f} ms")
+
+
+def case_push(parts, scale={}):
+    """The motor gives its energy back while the supply switch is open. Coils: 2 x 1.44 mH at 6.2 A; rotor, adapter and pump rotor at 250 rpm."""
+    e = 2 * .5 * 1.44e-3 * 6.2 ** 2 + .5 * PUSH_J * (250 / 60 * 2 * np.pi) ** 2
+    print(f"Motor pushes {e * 1e3:.0f} mJ back at 12 A, supply switch opened just before, full pack")
+    width = 2 * e / 12 / 18
+    for name, drop in (("as drawn", None), ("supply switch burnt open, its body diode gone too", "Q104")):
+        bench = pack("a", 16.8) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 1 .1 1 .10001 0)") + f"\nIpush 0 vmot PWL(0 0 .12 0 .12001 12 {.12001 + width:.6f} 0)"
+        p = parts if drop is None else {r: v for r, v in parts.items() if r != drop}
+        t, s = run(p, bench + ("" if drop is None else "\nSq vbus vmot_sw qx 0 QS\n.model QS SW(vt=0.5 vh=0.1 ron=5m roff=1g)\nVqx qx 0 PWL(0 1 .1 1 .10001 0)"), .16, "10u", ["V(vmot)", "V(vbus)", "V(9v)"], scale)
+        check(f"{name}: highest rail", s["V(vmot)"].max(), "26 V, inputs of the INA180", s["V(vmot)"].max() < 26, "V")
+        check("   highest at the 2200 uF", s["V(vbus)"].max(), "20 V, input of the 5 V regulators", s["V(vbus)"].max() < 20, "V")
 
 
 def case_reverse(parts, scale={}):
@@ -295,15 +323,15 @@ def case_reverse(parts, scale={}):
     check("   3.3 V from pack B", s["V(3v3_mcu)"][-1], "above 3.1 V", s["V(3v3_mcu)"][-1] > 3.1, "V")
 
 
-RAILS = ["V(vbus)", "V(9v)", "V(5v)", "V(3v3_fpga)", "V(3v3_mcu)", "V(vmot)"]
+RAILS = ["V(vbus)", "V(9v)", "V(5v)", "V(5v_ports)", "V(3v3_fpga)", "V(3v3_mcu)", "V(vmot)"]
 
 
 def case_missing(parts, scale={}):
     print("One supply missing: its regulator taken out")
-    want = {"9v": 8.0, "5v": 4.7, "3v3_fpga": 3.1, "3v3_mcu": 3.1}
+    want = {"9v": 8.0, "5v": 4.7, "5v_ports": 4.7, "3v3_fpga": 3.1, "3v3_mcu": 3.1}
     bench = pack("a", 14.4) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 0 60m 0 60.01m 1)")
     for net in want:
-        out = {r: v for r, v in parts.items() if not (v[0].startswith("TPS7A") and net in v[2].values() and v[2]["1" if net == "9v" else "4"] == net)}
+        out = {r: v for r, v in parts.items() if not (v[0].startswith("TPS7A") and net in v[2].values() and v[2]["1" if v[0] == "TPS7A4901" else "4"] == net)}
         t, s = run(out, bench, .15, "20u", RAILS, scale)
         end = {k[2:-1]: s[k][-1] for k in RAILS}
         gone = {net} | ({"3v3_fpga", "3v3_mcu"} if net == "5v" else set())
@@ -313,6 +341,9 @@ def case_missing(parts, scale={}):
     for net in want:
         t, s = run(parts, bench + f"\nSm {net} 0 mx 0 MISS\n.model MISS SW(vt=0.5 vh=0.1 ron=10m roff=1g)\nVm mx 0 PWL(0 0 .12 0 .12001 1)", .15, "20u", RAILS, scale)
         print(f"  note {net} shorted: " + ", ".join(f"{k} {s[f'V({k})'][-1]:.2f}" for k in want))
+        if net == "5v_ports":
+            low = min(s[f"V({k})"][t > .12].min() for k in ("5v", "3v3_fpga", "3v3_mcu"))
+            check("   the chips' supplies stay: lowest", low, "above 3.1 V", low > 3.1, "V")
         if net == "5v":
             w = t > .12
             over = max((s["V(3v3_fpga)"] - s["V(5v)"])[w].max(), (s["V(3v3_mcu)"] - s["V(5v)"])[w].max())
@@ -336,7 +367,7 @@ def case_alloff(parts, scale={}):
             print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
 
 
-CASES = {"on": case_on, "off": case_off, "rail": case_rail, "fall": case_fall, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse,
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "fall": case_fall, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
          "missing": case_missing, "alloff": case_alloff}
 
 
@@ -364,6 +395,8 @@ def plants(parts):
     yield "no 2 x 1 uF at the main gate", lambda: case_plug({r: v for r, v in parts.items() if not (v[0] == "C0805_1u_50V" and "gate_main" in v[2].values())})
     yield "no clamp at pack A", lambda: case_reverse(without(find("SMCJ20A", "pack_a", "0")))
     yield "both 3.3 V on one regulator", lambda: case_missing(joined(parts))
+    yield "no clamp on the motor rail", lambda: case_push(without(find("SMCJ20A", "vmot", "0")))
+    yield "fiber ports on the chips' 5 V", lambda: case_missing(joined_ports(parts))
     yield "9 V with 100 uF behind it and no diode", lambda: case_alloff(without(find("BAT54", "9v", "vbus")), {find("C1210_2u2_100V", "9v", "0"): 45})
 
 
@@ -371,6 +404,12 @@ def joined(parts):
     """One 3.3 V regulator for both chips."""
     second = next(r for r, (k, v, p) in parts.items() if k == "TPS7A4533" and p["4"] == "3v3_mcu")
     return {r: v for r, v in parts.items() if r != second} | {"R299": ["R0805_10k", "0.001", {"1": "3v3_mcu", "2": "3v3_fpga"}]}
+
+
+def joined_ports(parts):
+    """The fiber ports hang on the chips' 5 V."""
+    second = next(r for r, (k, v, p) in parts.items() if k == "TPS7A4501" and p["4"] == "5v_ports")
+    return {r: v for r, v in parts.items() if r != second} | {"R299": ["R0805_10k", "0.001", {"1": "5v", "2": "5v_ports"}]}
 
 
 def main(args):

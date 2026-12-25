@@ -34,12 +34,13 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | Pack pulled under 8 A, and put back | 3.3 V stays at 3.30, 5 V at 4.95 V; 2200 µF at least 10.4 V | 3.1 V, 4.7 V |
 | Fuller pack put back (4 to 6 V higher) | 43 to 55 A for a moment | 330 A, one pulse |
 | Pack shorted at its plate | 27 A back through its transistor; 3.3 V stays | 330 A |
-| Pack shorted on the board, at the terminal | **319 A for a few µs: at the limit,** so no promise | 330 A |
+| Pack shorted on the board, at the terminal | **320 to 340 A for a few µs: the pack's transistor may be destroyed.** No promise; all supplies stay up | 330 A |
 | Pack the wrong way round | −2.6 V at the LTC4414 | −14 V |
+| 5 V of the fiber ports shorted | All others stay | |
 | One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
 | 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
 
-`power.py plant` plants 11 faults, at least one per closing test. Each makes its test fail.
+`power.py plant` plants 13 faults, at least one per closing test. Each makes its test fail.
 
 **Shorted is not the same as missing.** A short on **one** 3.3 V pulls 5 V down to about 2 V, and the other 3.3 V with it: both chips go off, the motor stands. For the bench test "each 3.3 V taken away" open the rail, don't short it.
 
@@ -51,13 +52,21 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | 150 ms | 2.2 V | 20 A | dips to about 2.1 V, not to 0 |
 | 200 ms and more | under 2 V | 3 A | 0 V, a clean start |
 
-At about 150 ms the FPGA doesn't get the 200 µs at 0 V its sheet asks for. The start tests must cope with that.
+**In between, 3.3 V sags without reaching 0:** gaps of 119 to 139 ms from a full pack, 65 to 85 ms from one at 10.5 V [S]. The FPGA then doesn't get the 200 µs at 0 V its sheet asks for. Looked at and not drawn:
+| Cure | Result |
+|---|---|
+| 100 Ω from 3.3 V to ground | Window 17 instead of 20 ms; bridges 106 instead of 119 ms; 0.11 W |
+| 100 Ω from the 2200 µF to ground | Window 18 ms; bridges only 87 ms; 2.8 W for good |
+| The 5 V regulator's enable on a divider | It switches on at up to 2.0 V and off anywhere from 0.25 to 0.75 V [V]. Set to be on for certain at 8.5 V, it goes off at 1.1 to 3.2 V: later than 3.3 V fails |
+| A voltage detector on that enable | 3.3 V then falls in about 2 ms: the window shrinks and stays. One more part that can keep the pump off |
+
+So the start covers it: **after every start of its own the microcontroller pulls `FPGA_RESTART` once,** which makes the FPGA load itself again whatever its supply did. And staff switch off before they change the only pack.
 
 ## Load on the small rails
 | On 5 V | Largest, mA |
 |---|---|
-| Two lights, HFBR-1414 | 120 [A: 60 each; sheet 7 sets it] |
-| Two receivers | 16 [V] |
+| **Ports:** two lights, HFBR-1414 | 120 [A: 60 each; sheet 7 sets it] |
+| **Ports:** two receivers | 16 [V] |
 | Encoder | 16 [V] |
 | 5 V logic with 3.3 V at its inputs | about 15 [C] |
 | Sounder's amplifier, small amplifiers | about 6 [A] |
@@ -67,11 +76,22 @@ At about 150 ms the FPGA doesn't get the 200 µs at 0 V its sheet asks for. The 
 
 9 V: about 10 mA, 0.08 W.
 
-**The 5 V regulator gets hot:** at 16.8 V and 230 mA it takes 2.7 W, +76 K at 28 K/W [V]. Its sheet allows 125 °C. **With 60 °C in the box 5 V may give at most 195 mA** [C]. So the two lights together may take about 85 mA, or the board needs more copper than the sheet's test board. Sheet 7 and the layout have to meet this.
-Series resistors ahead of the regulator were drawn and taken out again: with 5 V shorted they would get about 25 W, while the regulator protects itself.
+### Heat of the 5 V regulators: two of them
+Target: the largest load plus 25 %, 16.8 V, 60 °C in the box, junction at most 125 °C, both lights on together. Worst output of 4.80 V; 10 mA for the regulator itself, the sheet's figure at 500 mA. Thermal resistance from the sheet's Table 4: still air, 1 oz copper, 2500 mm² on the back; on top 125 / 1000 / 2500 mm² give 33 / 25 / 23 K/W [V].
+
+| | Load + 25 % | Heat | 125 mm² | 1000 mm² | 2500 mm² |
+|---|---|---|---|---|---|
+| (a) one regulator, more copper | 288 mA | 3.6 W | 180 °C | 151 °C | **143 °C** |
+| (b) chips, logic, encoder | 114 mA | 1.5 W | 111 °C | **99 °C** | 95 °C |
+| (b) the four fiber ports | 170 mA | 2.2 W | 133 °C | **115 °C** | 111 °C |
+
+**(a) can't do it even with the largest copper in the sheet. (b) is drawn:** +5V for the chips and all else, +5V_PORTS for the ports alone. **For the layout: each gets at least 1000 mm² on top and its own 2500 mm² below, and they stand apart;** shared copper would heat both. A port that shorts its 5 V no longer takes the chips down: they stay at 3.30 V [S].
+
+- **Sheet 7:** the signals into the ports' circuit come from logic on +5V. They must bear the ports' rail being absent.
+- **No reading of its own:** without +5V_PORTS the light and the status line go dark, which the other side sees; the receivers read "no request, no stop".
 
 ## One regulator passing its input on
-**5 V at up to 16.8 V**
+**5 V of the chips at up to 16.8 V** (+5V_PORTS the same way destroys only the ports; a receiver destroyed like that can put its voltage on the reward input of both chips, so sheet 7 needs a series resistor and a clamp there)
 | Part on 5 V | Takes | Then |
 |---|---|---|
 | Both TPS7A4533 | 20 V | Hold; 3.3 V stays. About 0.6 W each |
@@ -123,13 +143,14 @@ Transistors, diodes and circuits. All capacitors and resistors are in `../gen/ch
 | U103 | INA180A2, inputs, VMOT_SW | 16.8 | 26 (abs. max) |
 | U103 | INA180A2, supply, +5V | 5.13 | 5.5 (in use; 6 abs. max) |
 | D201 | BAT54, reverse, VBUS | 16.8 | 30 (reverse voltage) |
-| U201 | TPS7A4501, input, VBUS | 16.8 | 20 (abs. max) |
-| U201 | TPS7A4501, input to output, VBUS | 16.8 | 20 (abs. max) |
-| U201 | TPS7A4501, ~SHDN, VBUS | 16.8 | 20 (abs. max) |
-| U202 | TPS7A4901, input, VBUS | 16.8 | 35 (in use; 36 abs. max) |
-| U202 | TPS7A4901, EN, VBUS | 16.8 | 35 (in use) |
-| U202 | TPS7A4901, output, +9V | 9.5 | 33 (abs. max) |
-| U203, U204 | TPS7A4533, input, +5V | 5.13 | 20 (abs. max) |
-| U203, U204 | TPS7A4533, ~SHDN, +5V | 5.13 | 20 (abs. max) |
+| U201, U202 | TPS7A4501, input, VBUS | 16.8 | 20 (abs. max) |
+| U201, U202 | TPS7A4501, input to output, VBUS | 16.8 | 20 (abs. max) |
+| U201, U202 | TPS7A4501, ~SHDN, VBUS | 16.8 | 20 (abs. max) |
+| U203 | TPS7A4901, input, VBUS | 16.8 | 35 (in use; 36 abs. max) |
+| U203 | TPS7A4901, EN, VBUS | 16.8 | 35 (in use) |
+| U203 | TPS7A4901, output, +9V | 9.5 | 33 (abs. max) |
+| U204, U205 | TPS7A4533, input, +5V | 5.13 | 20 (abs. max) |
+| U204, U205 | TPS7A4533, ~SHDN, +5V | 5.13 | 20 (abs. max) |
 
-**The rail clamp and the INA180 don't fit together in one case.** The clamp conducts from 22.2-24.5 V and reaches 32.4 V at 46 A; the INA180's inputs take 26 V. That matters only if the motor pushes amperes back into a full rail while the supply switch is open. The coils' own energy lifts the 470 µF to about 18.6 V [C].
+**The rail clamp and the INA180: no change needed.** The clamp alone could let the rail go to 32.4 V, the INA180 takes 26 V. But the supply switch's own body diode leads from the rail back to the 2200 µF, also when it is off. With 117 mJ pushed back at 12 A (both coils at 6.2 A, more than three times the largest inertia at 250 rpm) and a full pack the rail reaches **19.5 V** and the 2200 µF 18.9 V, below the 20 V of the 5 V regulators [S]. Without that diode the clamp holds 23.3 V [S], with a clamp at the top of its tolerance up to about 26.5 V [C]; but a switch that has burnt open feeds no motor either.
+Not taken: a resistor at the INA180's inputs. To hold its current to the 5 mA the sheet allows at 32.4 V it needs 1.3 kΩ, and already 10 Ω cost 0.9 % of the reading [V]. If more room is ever wanted: SMCJ18A, 29.2 V at 51 A, same footprint.

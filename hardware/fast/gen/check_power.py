@@ -20,12 +20,12 @@ FAST = HERE.parent
 sys.path.insert(0, str(HERE.parents[1] / "gen"))
 from check_juicer_netlist import parse_netlist  # noqa: E402
 
-SUPPLIES = {"GND": {1, 2}, "VBUS": {1, 2}, "VMOT": {1}, "+5V": {1, 2}, "+9V": {2}, "+3V3_FPGA": {2}, "+3V3_MCU": {2}}
-INSIDE = {1: {"PACK_A", "PACK_B", "VPACKS", "GATE_A", "GATE_B", "GATE_MAIN", "GATE_SW", "VMOT_SW", "IMOT_RAW"}, 2: {"V5_ADJ", "V9_FB"}}
+SUPPLIES = {"GND": {1, 2}, "VBUS": {1, 2}, "VMOT": {1}, "+5V": {1, 2}, "+5V_PORTS": {2}, "+9V": {2}, "+3V3_FPGA": {2}, "+3V3_MCU": {2}}
+INSIDE = {1: {"PACK_A", "PACK_B", "VPACKS", "GATE_A", "GATE_B", "GATE_MAIN", "GATE_SW", "VMOT_SW", "IMOT_RAW"}, 2: {"V5_ADJ", "V5P_ADJ", "V9_FB"}}
 
 # Highest steady voltage of each net with a full pack, 16.8 V, everything whole; 5 V at the top of its tolerance.
 TOP = {"GND": 0, "PACK_A": 16.8, "PACK_B": 16.8, "VPACKS": 16.8, "VBUS": 16.8, "VMOT_SW": 16.8, "VMOT": 16.8, "PWR_BTN": 16.8, "SW_GATE": 16.8,
-       "GATE_A": 16.8, "GATE_B": 16.8, "GATE_MAIN": 16.8, "GATE_SW": 16.8, "+9V": 9.5, "+5V": 5.13, "+3V3_FPGA": 3.4, "+3V3_MCU": 3.4, "V5_ADJ": 1.24, "V9_FB": 1.2,
+       "GATE_A": 16.8, "GATE_B": 16.8, "GATE_MAIN": 16.8, "GATE_SW": 16.8, "+9V": 9.5, "+5V": 5.13, "+5V_PORTS": 5.13, "+3V3_FPGA": 3.4, "+3V3_MCU": 3.4, "V5_ADJ": 1.24, "V5P_ADJ": 1.24, "V9_FB": 1.2,
        "IMOT_RAW": 5.13, "IMOT": 2.86, "V3F_SENSE": 1.86, "V5_SENSE": .86, "V9_SENSE": 1.67, "VBUS_SENSE": 2.95, "VMOT_SENSE": 1.53, "VPACK_A": 2.6, "VPACK_B": 2.6}
 # kind: list of (what, pin, other pin or None for ground, limit in V, source). Two-pin parts: pin 1 to pin 2.
 LIMITS = {
@@ -55,11 +55,12 @@ def expected():
         e += [f"Q SQM120P04-04L 1>{g} 2>{d} 3>{src}", f"D BAT54 1>{n} 3>{g}", f"D MMSZ5242B 1>{src} 2>{g}", f"R {src} {n} 4.7k", f"R {src} {g} 220k",
               f"C {d} {g} 100n", f"R {n} {g} {slow}"]
     e += ["C VPACKS GATE_MAIN 1u 2", "C VBUS GND 2200u", "R VMOT_SW VMOT 0.005", "U INA180A2 2>GND 3>VMOT_SW 4>VMOT 5>+5V 1>IMOT_RAW", "C VMOT GND 470u",
-          "D SMCJ20A 1>VMOT 2>GND", "R VMOT GND 1k", "U TPS7A4501 1>VBUS 2>VBUS 3>GND 4>+5V 5>V5_ADJ 6>GND",
+          "D SMCJ20A 1>VMOT 2>GND", "R VMOT GND 1k", "U TPS7A4501 1>VBUS 2>VBUS 3>GND 4>+5V 5>V5_ADJ 6>GND", "U TPS7A4501 1>VBUS 2>VBUS 3>GND 4>+5V_PORTS 5>V5P_ADJ 6>GND",
+          "R +5V V5_ADJ 3.09k", "R V5_ADJ GND 1.00k", "R +5V_PORTS V5P_ADJ 3.09k", "R V5P_ADJ GND 1.00k", "C +5V_PORTS GND 10u 2",
           "U TPS7A4901 1>+9V 2>V9_FB 4>GND 5>VBUS 8>VBUS 9>GND", "D BAT54 1>+9V 3>VBUS"]
     for r in ("+3V3_FPGA", "+3V3_MCU"):
         e += [f"U TPS7A4533 1>+5V 2>+5V 3>GND 4>{r} 5>{r} 6>GND", f"C {r} GND 10u 2"]
-    for r in ("VBUS", "VMOT", "+9V", "+5V", "+3V3_FPGA", "+3V3_MCU"):
+    for r in ("VBUS", "VMOT", "+9V", "+5V", "+5V_PORTS", "+3V3_FPGA", "+3V3_MCU"):
         e.append(f"TP TestPoint_5000 1>{r}")
     return e
 
@@ -193,7 +194,7 @@ def selftest(parts, rows):
 
     without = lambda ref: {r: v for r, v in parts.items() if r != ref}  # noqa: E731
     renamed = {r: [k, v, {a: "PWR_BUTTON" if n == "PWR_BTN" else n for a, n in p.items()}] for r, (k, v, p) in parts.items()}
-    u5, u33 = find("TPS7A4501"), find("TPS7A4533", "+3V3_MCU")
+    u5, u33 = find("TPS7A4501", "+5V"), find("TPS7A4533", "+3V3_MCU")
     cases = [
         ("PWR_BTN spelt PWR_BUTTON", renamed, "signal PWR_BTN is missing"),
         ("the same, seen as an unknown net", renamed, "net PWR_BUTTON"),
@@ -202,6 +203,7 @@ def selftest(parts, rows):
         ("clamp of the rail the wrong way round", with_pins(find("SMCJ20A", "VMOT"), p1="GND", p2="VMOT"), "D SMCJ20A 1>VMOT"),
         ("SENSE of the shunt amplifier swapped", with_pins(find("INA180A2"), p3="VMOT", p4="VMOT_SW"), "INA180A2"),
         ("5 V regulator behind the supply switch", with_pins(u5, p2="VMOT"), "TPS7A4501"),
+        ("fiber ports on the chips' 5 V", {r: [k, v, {a: "+5V" if n == "+5V_PORTS" else n for a, n in p.items()}] for r, (k, v, p) in parts.items()}, "4>+5V_PORTS"),
         ("small divider at pack A", with_value(find("R0805_10k", "PACK_A"), "47k"), "VPACK_A"),
         ("VBUS divider with 12k below", with_value(next(r for r, (k, v, p) in parts.items() if k == "R0805_10k" and set(p.values()) == {"VBUS_SENSE", "GND"}), "12k"), "more than 3.0"),
         ("BAT54 of the supply switch missing", without(find("BAT54", "GATE_SW")), "D BAT54 1>SW_GATE"),
