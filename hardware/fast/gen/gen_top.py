@@ -8,7 +8,7 @@ import sheetlib as L
 
 
 def main():
-    sheets = {n: importlib.import_module(f"gen_sheet{n[0]}").build(*n[1:].upper()) for n in L.SHEETS}
+    sheets = {n: importlib.import_module(f"gen_sheet{n.rstrip('ab')}").build(*n.lstrip("0123456789").upper()) for n in L.SHEETS}
     for s in sheets.values():
         s.write()
     L.stable_ids("top")

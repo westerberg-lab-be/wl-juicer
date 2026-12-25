@@ -165,7 +165,7 @@ def drawing_faults():
     """KiCad's electrical check, and whether the generators give the files in the repository."""
     out = []
     names = sorted(f.name for f in (FAST / "kicad").glob("*.kicad_sch"))
-    drawn = {n[0] for n in names}
+    drawn = {re.match(r"\d+", n)[0] for n in names if n[0].isdigit()}
     waiting = {s for r in csv.DictReader(open(FAST / "signals.csv", newline="")) if not set(re.split(r",\s*", r["from_sheet"] + "," + r["to_sheet"])) <= drawn
                for s in re.split(r",\s*", r["signal"])}  # their other end isn't drawn yet
     with tempfile.TemporaryDirectory() as d:

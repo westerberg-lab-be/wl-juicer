@@ -73,7 +73,7 @@ def row(n, pitch):
 
 KEMET = {"0603": two(.65, .95, 1.0), "0805": two(.65, 1.15, 1.45), "1210": two(1.85, 1.15, 2.7)}     # C1002, table 3, nominal: C is a pad's middle from the centre
 LANDS = {
-    "MMBT3904": SOT23, "BSS138": SOT23, "BAT54": SOT23, "BAT54S": SOT23,
+    "MMBT3904": SOT23, "BSS138": SOT23, "BAT54": SOT23, "BAT54S": SOT23, "AO3400A": SOT23,   # AOS prints no land: the same body
     "SQM120P04-04L": {1: (-6.35, -2.54, 3.429, 1.257), 2: (3.556, 0, 9.017, 10.668), 3: (-6.35, 2.54, 3.429, 1.257)},   # 73397
     "LTC4414": dual(8, .65, 2.17, .889, .42),
     "TPS7A4901": {**dual(8, .65, 2.2, 1.4, .45), 9: (0, 0, 1.57, 1.89)},
@@ -81,6 +81,7 @@ LANDS = {
     "FM25CL64B": SO8,   # the sheet prints only the body, to JEDEC MS-012: land of the same body from TI
     "ECS-2520MV-250": ECS, "ECS-2520MV-080": ECS, "STM32G081RBT6": quad(64, .5, 5.75, 1.2, .3),
     "WSR5R1000FEA": two(5.21, 3.94, 5.84), "SN74LVC541A": dual(20, .65, 3.5, 1.85, .45),
+    "MIC2091-1": {n: (x / 1.3 * 1.315, y, 1.0, .66) for n, (x, y, w, h) in SOT235.items()},   # DS20006611A, page 21
     # second round
     "LCMXO2-1200HC": quad(100, .5, 7.625, .75, .27),    # the sheet prints no land: the largest foot, 16 mm over the leads (FPGA-DS-02053, page 68)
     "TPS7A4501": {**{i: (-10.6, 1.7 * (i - 3), 3.4, 1.0) for i in range(1, 6)}, 6: (0, 0, 8.6, 10.7)},     # 4208208-3/C
@@ -109,6 +110,7 @@ SIDE = {"B5B-PH-K-S": (-1.7, 2.8), "OSTTC022162": (-4.2, 3.3), "B4P-VH": (None, 
 
 COVER = .9      # share of the sheet's pad that the footprint's pad must cover
 LESS = {"C0805_10u_25V": .86, "C0805_1u_50V": .86,   # KiCad's pad is 1.0 mm long, KEMET's 1.15; it still reaches from 0.45 mm to 0.45 mm beyond the chip
+        "MIC2091-1": .88,       # KiCad's pad is 0.60 mm wide, Microchip's 0.66, the lead at most 0.50
         "SN74LVC541A": .88}     # KiCad's pad is 0.40 mm wide, TI's example 0.45, the lead at most 0.38 (4214851/B): still wider than the lead
 SHIFT = .15     # mm, a pin's largest distance from its place, across the row or for a hole
 

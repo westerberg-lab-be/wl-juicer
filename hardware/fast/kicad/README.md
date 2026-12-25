@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 56 parts have a symbol, a footprint and pins read from the maker's sheet. **Every part has been read twice, independently, and both readings agree on every pin (2026-12-25).** Parts dropped with the rewrite of 2026-12-24 are out of all tables.
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 58 parts have a symbol, a footprint and pins read from the maker's sheet. **56 of them have been read twice, independently, and both readings agree on every pin (2026-12-25). AO3400A and MIC2091-1 came later and have been read once;** the second reading is open. Parts dropped with the rewrite of 2026-12-24 are out of all tables.
 
 | File | What |
 |---|---|

@@ -54,4 +54,6 @@ PRPC002SAAN-RC,Sullins,PRPC002SAAN-RC,35-PRPC002SAAN-RC-ND,KiCad Connector_Gener
 PRPC005SAAN-RC,Sullins,PRPC005SAAN-RC,35-PRPC005SAAN-RC-ND,KiCad Connector_Generic:Conn_01x05,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,"KiCad, unchanged"
 PRPC008SAAN-RC,Sullins,PRPC008SAAN-RC,35-PRPC008SAAN-RC-ND,KiCad Connector_Generic:Conn_01x08,Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical,"KiCad, unchanged"
 3557-2,Keystone,3557-2,36-3557-2-ND,own box,wl-fast:Fuseholder_Keystone_3557-2_Drill1.7mm,own
+AO3400A,Alpha & Omega,AO3400A,785-1000-1-ND,KiCad Transistor_FET:Q_NMOS_GSD,Package_TO_SOT_SMD:SOT-23,"KiCad, unchanged"
+MIC2091-1,Microchip,MIC2091-1YM5-TR,576-3891-1-ND,own box,Package_TO_SOT_SMD:SOT-23-5,"KiCad, unchanged"
 TestPoint_5000,Keystone,5000,36-5000-ND,KiCad Connector:TestPoint,TestPoint:TestPoint_Keystone_5000-5004_Miniature,"KiCad, unchanged"

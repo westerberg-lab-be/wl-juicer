@@ -224,10 +224,41 @@
 			)
 		)
 	)
+	(sheet
+		(at 292.1 101.6)
+		(size 63.5 25.4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "a61f1918-a847-5428-9c27-58dbfdfbb3cd")
+		(property "Sheetname" "7 Fibers"
+			(at 292.1 100.33 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "7-fibers.kicad_sch"
+			(at 292.1 128.27 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85"
+					(page "9")
+				)
+			)
+		)
+	)
 	(text "Fast reward pump. On paper only: nothing is built or measured."
 		(at 25.4 20.32 0)
 		(effects (font (size 2.54 2.54)))
-		(uuid "2b2248d8-6783-5d1e-aef4-eac6f1c9f273")
+		(uuid "9536a673-f497-5bb9-b172-391d40282077")
 	)
 	(sheet_instances
 		(path "/" (page "1"))

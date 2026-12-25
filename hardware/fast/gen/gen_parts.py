@@ -159,6 +159,11 @@ PARTS = {
     # third round, 2026-12-25
     "3557-2": ("box:1 2", "F", seq("A:passive A:passive B:passive B:passive"), "wl-fast:Fuseholder_Keystone_3557-2_Drill1.7mm", "Keystone", "3557-2", "36-3557-2-ND",
                "Holder for an ATOF blade fuse, 30 A; pins 1 and 2 are one clip, 3 and 4 the other. Fuse: Littelfuse 0287005.PXCN, 5 A, F4197-ND"),
+    # fourth round, 2026-12-25: sheets 7 and 8
+    "AO3400A": ("Transistor_FET:Q_NMOS_GSD", "Q", GSD, "Package_TO_SOT_SMD:SOT-23", "Alpha & Omega", "AO3400A", "785-1000-1-ND",
+                "N-channel MOSFET, 30 V, 5.7 A, 48 mohm at 2.5 V, SOT-23"),
+    "MIC2091-1": ("box:1 3 2", "U", seq("VIN:power_in GND:power_in EN:input ~{FAULT}:open_collector VOUT:power_out"), "Package_TO_SOT_SMD:SOT-23-5",
+                  "Microchip", "MIC2091-1YM5-TR", "576-3891-1-ND", "High-side switch, limits at 100 to 250 mA and tries again, 1.8-5.5 V, SOT-23-5"),
     "TestPoint_5000": ("Connector:TestPoint", "TP", conn(1), "TestPoint:TestPoint_Keystone_5000-5004_Miniature", "Keystone", "5000", "36-5000-ND", "Test post, red"),
 }
 VALUE = {"WSR5R1000FEA": "0.10", "WSL2512_5m": "0.005", "R2512_33R": "33", "R2512_1k": "1k", "R1210_47R": "47", "R0805_10k": "10k", "C_2200u_35V": "2200u",
@@ -273,7 +278,7 @@ def banks(part, pins):
 def symbol(part):
     src, ref, pins, fp, maker, mpn, dk, descr = PARTS[part]
     b = banks(part, pins) if src == "banks" else box(part, src[4:], pins) if src.startswith("box:") else from_library(part, src, pins)
-    sheets = {p: r["maker_url"] for r in csv.DictReader(open(OUT / "sheets.csv")) for p in re.split(r", ", r["parts"])}
+    sheets = {p: r["maker_url"] for r in reversed(list(csv.DictReader(open(OUT / "sheets.csv")))) for p in re.split(r", ", r["parts"])}   # a part's first sheet is its own; later ones are other values
     want = {"Reference": ref, "Value": VALUE.get(part, part), "Footprint": fp, "Datasheet": sheets[part], "Description": descr, "ki_keywords": part,
             "ki_fp_filters": fp.split(":")[1], "Manufacturer": maker, "MPN": mpn, "Supplier": "DigiKey", "Supplier PN": dk}
     have = K._top_properties(b[:b.find(f'(symbol "{part}_')])

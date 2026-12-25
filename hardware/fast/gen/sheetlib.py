@@ -26,8 +26,9 @@ NC = "NC"  # a pin left open on purpose
 # A letter behind the number: one drawing, made twice, with its own first part number and its own net names.
 SHEETS = {"1": ("1-packs-motor-rail", "Packs and motor rail"), "2": ("2-small-rails", "Small rails"),
           "3a": ("3a-phase-a", "Phase drive A"), "3b": ("3b-phase-b", "Phase drive B"),
-          "4": ("4-both-must-agree", "Both must agree"), "5": ("5-fpga", "FPGA"), "6": ("6-microcontroller", "Microcontroller")}
-FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350, "4": 400, "5": 500, "6": 600}
+          "4": ("4-both-must-agree", "Both must agree"), "5": ("5-fpga", "FPGA"), "6": ("6-microcontroller", "Microcontroller"),
+          "7": ("7-fibers", "Fibers")}
+FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350, "4": 400, "5": 500, "6": 600, "7": 700, "8": 800, "9": 900, "10": 950}   # sheet 10: from 950, so that the first digit of a number stays the sheet for all others
 VALUES = {r["name"]: r for r in csv.DictReader(open(HERE / "values.csv", newline=""))}
 SHEET_URL = {"RC": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
              "M220": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H224KA64-01A-EN_PDF_CERAMICCAPACITORSMD",
