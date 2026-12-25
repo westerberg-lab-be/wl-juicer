@@ -21,7 +21,7 @@ def switch(s, src, gate, node, drain, slow, holds):
 
 
 def build():
-    s = Sheet(1)
+    s = Sheet("1")
     for p in "AB":
         pack, sense = f"PACK_{p}", f"VPACK_{p}"
         s.row(f"Pack {p}: 10 A fuse at the plate, off the board. Clamp: a pack wired the wrong way round blows its fuse. LTC4414: ideal diode")

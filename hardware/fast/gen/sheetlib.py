@@ -23,7 +23,10 @@ PROJECT = "fast"
 ROOT_UUID = str(uuid.uuid5(SPACE, "root"))
 NC = "NC"  # a pin left open on purpose
 # number, file, title; the order of section 15.1. A sheet is on the top sheet once its file exists.
-SHEETS = {1: ("1-packs-motor-rail", "Packs and motor rail"), 2: ("2-small-rails", "Small rails")}
+# A letter behind the number: one drawing, made twice, with its own first part number and its own net names.
+SHEETS = {"1": ("1-packs-motor-rail", "Packs and motor rail"), "2": ("2-small-rails", "Small rails"),
+          "3a": ("3a-phase-a", "Phase drive A"), "3b": ("3b-phase-b", "Phase drive B")}
+FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350}
 VALUES = {r["name"]: r for r in csv.DictReader(open(HERE / "values.csv", newline=""))}
 SHEET_URL = {"RC": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
              "RT": "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"}
@@ -46,15 +49,16 @@ def _props(symbol):
 
 class Sheet:
     def __init__(self, number):
-        self.number, (self.file, self.title) = number, SHEETS[number]
+        self.number, (self.file, self.title) = number, SHEETS[str(number)]
         stable_ids(self.file)
-        first = 100 * number
+        number = str(number)
+        first = FIRST[number]
         self.sch = K.Sch(project=PROJECT, instance_path_prefix=f"/{ROOT_UUID}/{sheet_uuid(number)}",
                          ref_start={p: first for p in ("R", "C", "D", "Q", "U", "J", "TP", "F", "Y", "SW")} | {"#PWR": first})
         self.nets = {}  # (ref, pin) -> net
         self.x = self.y = 0
-        self.row_y, self.col = 38.1, 25.4
-        self.text(f"Sheet {number}: {self.title}", 17.78, 15.24, 2.54)
+        self.row_y, self.col = 43.18, 25.4
+        self.text(f"Sheet {number}: {self.title}", 17.78, 12.7, 2.54)
 
     def text(self, line, x, y, size):
         self.sch.text(line, x, y, size)
@@ -76,7 +80,7 @@ class Sheet:
         self.sch.body[-1] = s.replace(f"(at {x} {y} 0)\n\t\t(effects (font (size 1.27 1.27)) (justify left))",
                                       f"(at {x} {y} {angle})\n\t\t(effects (font (size 1.27 1.27)) (justify {just}))", 1)
 
-    def part(self, kind, nets, note=""):
+    def part(self, kind, nets, note="", fitted=True):
         """Place `kind` (a library part or a name in values.csv) at the next place. nets: pin number -> net, or one net per pin in order."""
         v = VALUES.get(kind)
         symbol = v["library_part"] if v else kind
@@ -84,7 +88,7 @@ class Sheet:
         value = v["value"] if v else props["Value"]
         if v:
             props |= {"MPN": v["MPN"], "Supplier PN": v["digikey"], "Datasheet": SHEET_URL[v["datasheet"]],
-                      "Description": f"{v['value']}, 0805, Yageo {v['datasheet']} series"}
+                      "Description": "wire link" if v["MPN"] == "none" else f"{v['value']}, {symbol[1:5]}, Yageo {v['datasheet']} series"}
         ref = self.sch.next_ref(props["Reference"])
         extra = {k: props[k] for k in ("Description", "Manufacturer", "MPN", "Supplier", "Supplier PN") if k in props}
         if note:
@@ -100,7 +104,7 @@ class Sheet:
         self.x = x + half + right
         y = self.y
         x, y = round(x, 2), round(round(y / 2.54) * 2.54, 2)
-        pins = self.sch.place("wl-fast", symbol, ref, value, x, y, footprint=props["Footprint"], extra_props=extra)
+        pins = self.sch.place("wl-fast", symbol, ref, value, x, y, footprint=props["Footprint"], extra_props=extra, dnp=not fitted)
         # reference and value: beside an upright part, above any other
         upright = {int(p.rot) for p in pins.values()} <= {90, 270} and len(pins) == 2
         top = max(p.y for p in pins.values())
@@ -108,7 +112,7 @@ class Sheet:
         if upright:
             tx, ty = x + 2.54, y - 1.27
         elif any(int(p.rot) == 270 for p in pins.values()):
-            tx, ty = x + 5.08, y - 5.08
+            tx, ty = x + (10.16 if len(pins) > 6 else 5.08), y - (10.16 if len(pins) > 6 else 5.08)
         body = self.sch.body[-1]
         for dy, old, name in ((0, y, ref), (2.54, y + 2.54, value)):
             was = f'"{name}"\n\t\t\t(at {x + 2.032} {old} 0)\n\t\t\t(effects (font (size 1.27 1.27)))'

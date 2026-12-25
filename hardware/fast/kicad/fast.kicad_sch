@@ -69,10 +69,72 @@
 			)
 		)
 	)
+	(sheet
+		(at 203.20000000000002 38.1)
+		(size 63.5 25.4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "14ad8007-39e5-5a12-9340-cbcd9693158b")
+		(property "Sheetname" "3a Phase drive A"
+			(at 203.20000000000002 36.83 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "3a-phase-a.kicad_sch"
+			(at 203.20000000000002 64.77 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 292.1 38.1)
+		(size 63.5 25.4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "ddf8caf5-c76b-54bc-8f71-38641239c9c4")
+		(property "Sheetname" "3b Phase drive B"
+			(at 292.1 36.83 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "3b-phase-b.kicad_sch"
+			(at 292.1 64.77 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85"
+					(page "5")
+				)
+			)
+		)
+	)
 	(text "Fast reward pump. On paper only: nothing is built or measured."
 		(at 25.4 20.32 0)
 		(effects (font (size 2.54 2.54)))
-		(uuid "768b9334-5120-57bb-9686-20763d57e743")
+		(uuid "37217a5a-8090-547a-ac8f-df66373528fa")
 	)
 	(sheet_instances
 		(path "/" (page "1"))

@@ -3,7 +3,7 @@ from sheetlib import NC, Sheet
 
 
 def build():
-    s = Sheet(2)
+    s = Sheet("2")
     for rail, adj, what in (("+5V", "V5_ADJ", "5 V for chips, logic, encoder and amplifiers"),
                             ("+5V_PORTS", "V5P_ADJ", "5 V for the four fiber ports alone: their heat and their faults stay away from the chips")):
         s.row(f"{what}. From ahead of the supply switch. Copper: at least 1000 mm2 on top and 2500 mm2 below")
