@@ -28,7 +28,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | **The same, worst corner:** slope capacitors −36 %, 2200 µF +20 %, threshold 1 V low (hot) | **4.3 A, +16 K; supply switch 5.3 A, +17 K** | 8 A, +40 K |
 | Main switch off, worst corner, capacitors at the gate +10 % | 23 ms, +7.5 K | 50 ms |
 | One of the two slope capacitors shorted, at either switch | Switches on and off as before, only slower: supply switch off under 8 A +28 K; 0 V behind it after "off" with 3 A drawn | +40 K, 1 V |
-| 3.3 V rising | 490 µs per volt at the fastest; 440 in the worst corner | 30 µs per volt (FRAM) |
+| 3.3 V rising | 500 µs per volt at the fastest; 440 in the worst corner | 30 µs per volt (FRAM) |
 | Main switch off under 8 A | off in 8 to 14 ms, +1.5 K | 50 ms |
 | Motor rail after the permission | 95 % in 2.6 to 3.7 ms, at most 3.5 A | 10 ms |
 | Supply switch, on or off under 8 A | +18 K | +40 K |
@@ -45,7 +45,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
 | 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
 
-`power.py plant` plants 22 faults, at least one per closing test. Each makes its test fail.
+`power.py plant` plants 27 faults, at least one per closing test. Each makes its test fail.
 
 **Rail fall: the limit of 600 ms is right, 500 would be too short.** 1 kΩ and 470 µF give 325 ms, whatever the voltage. On top: capacitor +20 % when new and up to +25 % over its life [V], +5 % when warm [A], four ceramics on sheets 3a and 3b +1.4 %, bleeder +2 %, converter 2.4 %, the chip's internal clock 1.75 %. All at once 552 ms. What the limit has to find, a shorted supply switch or an open bleeder, takes seconds or never falls: 600 finds it as surely as 400.
 
@@ -75,23 +75,41 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 
 **The second reading that confirms the current is the rail's fall,** with "run" off: 2 to 4 ms with a short, at least 195 ms without one (capacitor −20 % and −25 % over its life). It has its own divider and pin, apart from the current reading. The voltages can't confirm it: 0.03 to 0.4 V drown in the 1 % of the dividers, and with two stiff packs the pack falls by only 0.1 to 1 V.
 
-**Is the rail shorted, or is only the current reading broken?** [S, `power.py feel`] With `current` run anyway and a reading that is always high, the cut above can't be used. **One permission of a fixed time doesn't decide it:** a slow switch hardly conducts yet when a fast one is already too hot. At 13.5 V a slow one needs 0.97 ms for 0.5 V on the rail; with a 1 mΩ short and two stiff packs a fast one is at its limit after 0.90 ms. **Permissions that grow do:** the first 0.25 ms, each next one 12 % longer, 20 ms of pause, at most 25. After each one two readings that have nothing to do with the current amplifier:
+**Is the rail shorted, or is only the current reading broken?** [S, `power.py feel`] With `current` run anyway and a reading that is always high, the cut above can't be used. **One permission of a fixed time doesn't decide it:** a slow switch hardly conducts yet when a fast one is already too hot. At 13.5 V a slow one needs 0.97 ms for 0.5 V on the rail; with a 1 mΩ short and two stiff packs a fast one is at its limit after 0.90 ms. **Permissions that grow do:** the first 0.25 ms, each next one 12 % longer, 20 ms of pause, at most 25. Each is judged by two readings that have nothing to do with the current amplifier:
 
-| Rail reaches 1 V | 2200 µF sags by 0.15 V | Verdict |
-|---|---|---|
-| Yes, more than half is left 10 ms later | - | Healthy: the current reading is wrong |
-| Yes, less than half is left | - | Short, if twice in a row |
-| No | Yes | Short, if twice in a row |
-| No | No | The next, longer one. After the last: the switch doesn't close |
+| Rail reaches 1 V | 10 ms later | 2200 µF sags by 0.15 V | Verdict |
+|---|---|---|---|
+| Yes | More than half is left | - | **Healthy:** the current reading is wrong |
+| Yes | Less than half is left | - | A sign of a short |
+| No | Below 0.3 V | Yes, lowest by 2 ms after the permission's end | A sign of a short |
+| No | Below 0.3 V | Yes, but lowest later than that | Doesn't count: the contact of a pack opened |
+| No | - | No, or the rail is above 0.3 V | The next, longer one. After the last: the switch doesn't close, `supply` |
 
-10.5 to 16.8 V; one weak pack (165 mΩ) and two stiff ones (40 mΩ each); threshold −1 V with slope capacitors −36 %, and +0.5 V with +10 %; both filters 10 % high: the right verdict in every case.
+- **After a sign of a short the same length again. Four signs in a row: `short`.** Anything else in between starts the count afresh; a permission put off or not counted leaves it as it is.
+- **A look before each permission:** the 2200 µF is watched through the pause, from 5 ms after the last permission's end. If it falls by more than 0.05 V, the permission is put off to the next slot.
+- **20 permissions put off or not counted, together: `supply`.** So a contact that never rests ends after 1 s at most, and the pump tries again later.
+- The sag is taken from the mean of three readings, one each 0.1 ms, before the permission, and the lowest such mean up to 4 ms after it.
+
+Tried at 10.5, 13.5 and 16.8 V, healthy and with 1 mΩ also at 12 and 15 V; two stiff packs (40 mΩ each), a weak one (165 mΩ), one of 0.6 Ω; threshold −1 V with slope capacitors −36 %, +0.5 V with +10 % and electrolytics +20 %, the same with the 2200 µF at 80 %; both filters 10 % high. **The right verdict in every case.** "Below 0.3 V" is spare: no case here needs it while the other limits hold. With 0.06 V of sag and one sign instead of four it alone keeps a healthy pump from `short`.
 
 | | Q104 warms by, worst case | Told by |
 |---|---|---|
-| Healthy | 2.5 K | the rail; the 2200 µF sags by at most 0.05 V |
-| Short of 1 to 10 mΩ | 58 K (110 allowed) | the sag |
-| 50 mΩ | 45 K | the sag |
-| 0.3 to 1 Ω | 26 K | the rail's fall, or the sag |
+| Healthy | 2.5 K | the rail; the 2200 µF sags by 0.11 V at most (0.6 Ω, 10.5 V) |
+| Short of 1 to 10 mΩ | 40 K (110 allowed) | the sag |
+| 50 mΩ | 35 K | the sag |
+| 0.3 to 3 Ω | 21 K | the rail's fall, or the sag |
+
+**The only pack's contact opens** [S, `power.py loose`]. The small rails draw about 0.25 A from the 2200 µF, 0.11 V each ms.
+
+| Contact | A healthy pump is judged |
+|---|---|
+| Open for 4 ms at each of the first 8 permissions, from 6 ms before to 2 ms after its start; 2, 3 or 10 ms from its start | healthy, 8 or 9 put off or not counted |
+| Open for 1 ms at each of the first 8, for 1.8 ms at the first 2 | healthy, none put off |
+| Open for 4 of every 10 ms, or at random for 1 to 6 ms, for good (6 patterns) | `supply`; never `short` |
+| At random, and the rail shorted by 1 mΩ, 0.3 or 3 Ω | `supply`; never healthy |
+
+**A look of the permission's own length and 0.3 V alone didn't do:** 18 of 26 cases with an opening contact still ended as `short`, because it opened after the look had ended. The moment of the lowest reading tells the two apart: a short's sag ends with the permission, an open contact's goes on.
+**Left:** an opening of about 1.8 ms that begins with the permission, four times in a row, still ends as `short` [S]; at two in a row it doesn't. The pump then tries again by itself.
 
 **A soft short that comes while `current` is run anyway** [S, `power.py sag`; noise, drift and the packs' recovery assumed]. 1 to 3 Ω take 88 to 264 W from full packs. The current reading is out, but the 2200 µF sags with the packs, so its reading is compared **with itself over time;** then the divider's 1 % doesn't count.
 
@@ -124,21 +142,27 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 **The only pack taken off and put back with the button on:**
 | Off for | 2200 µF | Surge | 3.3 V |
 |---|---|---|---|
-| 50 ms | 11.7 V | 42 A | stays |
-| 100 ms | 6.7 V | 88 A | stays |
-| 150 ms | 2.2 V | 20 A | dips to about 2.1 V, not to 0 |
-| 200 ms and more | under 2 V | 3 A | 0 V, a clean start |
+| 50 ms | 11.0 V | 49 A | stays |
+| 100 ms | 5.2 V | 102 A | stays |
+| 120 to 145 ms | about 4 to 2 V | | dips, not to 0 |
+| 150 ms and more | under 2 V | 3 A | 0 V, a clean start |
 
-**In between, 3.3 V sags without reaching 0:** gaps of 119 to 139 ms from a full pack, 65 to 85 ms from one at 10.5 V [S]. The FPGA then doesn't get the 200 µs at 0 V its sheet asks for. Looked at and not drawn:
+**In between, 3.3 V sags without reaching 0:** gaps of 119 to 145 ms from a full pack, 65 to 90 ms from one at 10.5 V [S], with the capacitors of all sheets. The three 10 µF added beside the FPGA made this window 25 ms long instead of 21. The FPGA then doesn't get the 200 µs at 0 V its sheet asks for. Looked at and not drawn:
 | Cure | Result |
 |---|---|
-| 100 Ω from 3.3 V to ground | Window 17 instead of 20 ms; bridges 106 instead of 119 ms; 0.11 W |
-| 100 Ω from the 2200 µF to ground | Window 18 ms; bridges only 87 ms; 2.8 W for good |
+| 100 Ω from 3.3 V to ground | Window 20 instead of 25 ms; bridges 106 instead of 119 ms; 0.11 W |
+| 100 Ω from the 2200 µF to ground | Window 23 ms; bridges only 87 ms; 2.8 W for good |
 | The 5 V regulator's enable on a divider | It switches on at up to 2.0 V and off anywhere from 0.25 to 0.75 V [V]. Set to be on for certain at 8.5 V, it goes off at 1.1 to 3.2 V: later than 3.3 V fails |
 | A voltage detector on that enable | 3.3 V then falls in about 2 ms: the window shrinks and stays. One more part that can keep the pump off |
 
 So the start covers it: **after every start of its own the microcontroller pulls `FPGA_RESTART` once,** which makes the FPGA load itself again whatever its supply did. And staff switch off before they change the only pack.
 **When the only pack comes back after about 0.1 s, the motor rail jumps without a permission: to 4.3 V, to about 7.5 V in the worst corner, to 10.6 V with one capacitor shorted too** (the independent review's simulation). Harmless, because the pass gates are off, and no fault: the firmware must not lock or alert on it, at no voltage.
+
+## 60 µF at the FPGA's 3.3 V
+[S], with 80 % of the capacitors' value.
+- **Stable:** the regulator asks for at least 10 µF with 3 Ω or less; more is allowed, and bypass capacitors at the chips count too [V, TPS7A45, 9.1.1].
+- **Starting current:** at most 0.5 A into the capacitors instead of 0.33; the regulator gives 1.5 A. The rail rises without a dip, 127 µs per volt at its steepest.
+- **When the supply goes, the FPGA's 3.3 V now falls later than the microcontroller's.** That is the right way round: the permissions go first.
 
 ## Load on the small rails
 | On 5 V | Largest, mA |

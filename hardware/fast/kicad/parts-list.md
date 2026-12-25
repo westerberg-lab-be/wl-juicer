@@ -4,7 +4,7 @@ Task 10 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-
 
 | File | What |
 |---|---|
-| [`bom.csv`](bom.csv) | **The board, from the netlist:** 89 lines, 410 fitted parts for one board, how each is mounted. DigiKey first; the microcontroller from Farnell |
+| [`bom.csv`](bom.csv) | **The board, from the netlist:** 89 lines, 413 fitted parts for one board, how each is mounted. DigiKey first; the microcontroller from Farnell |
 | [`off-board.csv`](off-board.csv) | Everything else in and on the box, written by hand, with the place where each part was chosen |
 | [`stock.csv`](stock.csv) | Stock and state of every order number, **read 2026-12-25** |
 
@@ -30,7 +30,7 @@ Task 10 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-
 | | |
 |---|---|
 | Two packs, two plates, one charger, four fiber cables | about €665, **from the documents,** dealers' prices, not read again; the cables estimated |
-| **Assembly of one board at PCBWay** | **Not known.** 410 parts, 73 of them through hole or by hand; needs a quote, and the owner's word first |
+| **Assembly of one board at PCBWay** | **Not known.** 413 parts, 73 of them through hole or by hand; needs a quote, and the owner's word first |
 
 With packs, plates, charger and cables about **€2,140, plus the assembly.** Single prices stay out of this public document.
 
@@ -66,7 +66,7 @@ All other lines have enough for five juicers.
 **Four cables ST to ST, 50/125 µm only (OM2, OM3 or OM4), never 62.5/125.** At the far end 2.7 dB are left for the length and all plugs together ([`ports.md`](ports.md)).
 
 ## Placement with this list
-`../placement/place.py` takes its parts from `bom.csv`, so from the netlist: **all 418 footprints are placed, none overlaps, and KiCad's own check agrees** (it reports only silkscreen, which isn't part of a placement). A resistor pushed onto its neighbour is found (`plant`).
+`../placement/place.py` takes its parts from `bom.csv`, so from the netlist: **all 421 footprints are placed, none overlaps, and KiCad's own check agrees** (it reports only silkscreen, which isn't part of a placement). A resistor pushed onto its neighbour is found (`plant`).
 
 | | |
 |---|---|

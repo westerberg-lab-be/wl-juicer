@@ -330,6 +330,18 @@ A soft short pulls the rail down by less than the dividers' errors. Once the swi
 instead of 200 or more. **Lesson:** to tell a broken sensor from a real fault, look for a second effect of the fault that differs by a
 large factor, read through another pin.
 
+### A supply that sags doesn't prove a short
+The fast pump tells a shorted motor rail from a broken current reading by the sag of its
+big capacitor. The same sag comes when the only pack's contact opens for a few ms. A look
+just before the test doesn't help if the contact opens after the look. What does: a short's
+sag ends with the test pulse, an open contact's goes on. Simulate the contact opening at
+every moment around the pulse, not only before it.
+
+### A setting's name can depend on the pin's edge
+On Lattice's MachXO2 the input clamp is `CLAMP=ON` at three edges and `CLAMP=PCI` at the
+bottom one. The wrong word stood in the pin file until the maker's guide was read. A script
+now refuses values the guide doesn't name for that pin.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

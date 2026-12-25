@@ -51,8 +51,8 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All f
 
 - **Still open:** the file hasn't been through Lattice's software, and the guides refer to its help for the exact form of a line. **So compare its pin report with the file at every build,** line by line: pull, clamp, hysteresis, `SDM_PORT`, every port name.
 - The clock's 25 MHz, so that the software checks the timing against it. The figure comes from the oscillator in the drawing.
-- With `SDM_PORT=PROGRAMN` the DONE pin is an ordinary port once the FPGA runs [V]. Its test point then shows only the 10 kΩ, not that the chip has started. **The heartbeat shows that.**
-- **INITN has 10 kΩ to 3.3 V.** The guide asks for an external resistor in 5.2; by 5.14.1 and table 5.7 it matters only when the pin is in use. One resistor ends the question.
+- With `SDM_PORT=PROGRAMN` the DONE pin is an ordinary port once the FPGA runs [V]. Its test point then shows only its pull-up, not that the chip has started. **The heartbeat shows that.**
+- **INITN has 4.7 kΩ to 3.3 V.** The guide asks for an external resistor in 5.2; by 5.14.1 and table 5.7 it matters only when the pin is in use. One resistor ends the question.
 
 ## Programming plugs, inside the box
 | Pin | FPGA | Way | Microcontroller |
@@ -70,7 +70,7 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All f
 
 **The order of the pins is ours** [K]; no sheet of a programming cable was read. So compare the names, not the positions.
 
-**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, 10 kΩ up at CSSPIN [V]. SN, SCL and SDA are pulled up [V], with 10 and 4.7 kΩ [K]. DONE and INITN 10 kΩ [K]. PROGRAMN 10 kΩ [K].
+**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, and 4.7 kΩ up at CSSPIN, SN, SCL, SDA, DONE, INITN and PROGRAMN too [V, FPGA-TN-02154 p. 12]. **The last five had 10 kΩ until 2026-12-25** (CSSPIN, SN, DONE, INITN, PROGRAMN); specification and pin plan still say so.
 
 **Order at the first board** (review 11):
 1. Motor unplugged. **The FPGA first,** while the microcontroller is still blank.
@@ -116,12 +116,12 @@ FPGA-TN-02154-2.2, table 16.1, p. 27 [V].
 | 1.1, 1.2 Core supply | 3.3 V, HC version | met |
 | 1.3, 1.7, 1.8 Bank supplies | All four banks at 3.3 V, none open | met |
 | 1.4 Power estimate | Not made with Lattice's tool; it needs the finished design. At rest 3.5 mA typical | **open** |
-| 1.5 Filter: 100 nF at each pin; 2 × 10 µF for the core, 10 µF for each bank | 11 × 100 nF. **30 µF instead of 60 on the one 3.3 V:** 10 on sheet 5, 20 on sheet 2 | **less than asked** |
+| 1.5 Filter: 100 nF at each pin; 2 × 10 µF for the core, 10 µF for each bank | 11 × 100 nF. 60 µF on the one 3.3 V: 4 × 10 on sheet 5, one at each side of the chip, and 2 × 10 on sheet 2 | met |
 | 1.6 Grounds | All 8 | met |
 | 1.9, 2.7, 4.1, 4.2 Outside flash, LVDS, reference voltages | Not used | - |
 | 2.1, 2.5 Ways in, JTAG levels | JTAG; TDI, TMS, TDO 4.7 kΩ up, TCK 4.7 kΩ down | met |
-| 2.2 Pull-ups at PROGRAMN, INITN, DONE | 10 kΩ; Lattice recommends 4.7 kΩ, in its figures 1 kΩ at DONE | **weaker than asked** |
-| 2.3 SPI pins | SN and CSSPIN 10 kΩ instead of 4.7; only the blank chip listens there | **weaker than asked** |
+| 2.2 Pull-ups at PROGRAMN, INITN, DONE | 4.7 kΩ, as table 6.1 asks; its figures show 1 kΩ at DONE, where nothing listens here | met |
+| 2.3 SPI pins | SN and CSSPIN 4.7 kΩ. MCLK open: its 1 kΩ is only for an outside flash | met |
 | 2.4, 3.1 I²C pins, filter | 4.7 kΩ up; no filter, nothing is connected | met |
 | 2.6 No falling edge at PROGRAMN sooner after the supply is good than the chip needs to raise INITN | A matter of the firmware: the microcontroller pulls it "as soon as the 3.3 V is in its window" (4.3). Loading takes 1.9 ms, typical | **wants a pause** |
 | 4.3 Clamps at bank 2 | Pins 30, 40 and 42 stand there | met |
@@ -133,7 +133,7 @@ FPGA-TN-02154-2.2, table 16.1, p. 27 [V].
 - **The oscillator** has 100 nF; Lattice's figure 13.1 shows a ferrite and 1 µF as well, against jitter. Nothing here needs that.
 
 ## The restart can't do more than restart
-The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
+The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. **Against 4.7 kΩ that is easy:** 0.75 mA, with the FPGA's own pull-up 1.1 mA at most. The transistor has 10 Ω at most with 2.75 V at its gate [V], so the pin stands at about 0.01 V; 0.8 V are allowed [C]. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
 
 ## The fiber ports' 5 V is read at PA4
 `+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again, `ports`.** About 0 V only warns, because the reading alone may be broken; in between, 0.5 to 4.6 V, the pump isn't ready; at 6 to 20 V light and status go dark. The reading is calibrated once at the build (specification, 3.1, 5.1). For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
@@ -158,7 +158,7 @@ Test points at the spare pins 70, 71, 96, 97 and PF1, PB8.
 ## Supplies
 | Where | Capacitors | Source |
 |---|---|---|
-| FPGA, 11 supply pins | 100 nF each, 10 µF for all, beside the 20 µF on sheet 2 | [K]; Lattice asks for 60 µF in all, see above |
+| FPGA, 11 supply pins | 100 nF each, 4 × 10 µF, beside the 20 µF on sheet 2 | FPGA-TN-02154, table 3.1 [V] |
 | Microcontroller, VDD | 100 nF and 10 µF; the sheet asks for 4.7 | DS12231, figure 13 [V] |
 | VBAT | 3.3 V and 100 nF | [K] |
 | VREF+ | 10 Ω, 1 µF, 100 nF | 100 nF [V], the rest [K] |

@@ -30,7 +30,7 @@ Task 8 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 **No message, with every rule on,** also the four that KiCad leaves out by default. So there is no warning to explain.
 
 ## What joins the sheets
-- **220 nets, 418 parts, 1,183 pins.** 116 pins are open, each with a reason: 42 at the FPGA and 13 at the microcontroller as their pin plans say, the rest unused outputs, empty contacts and pins the maker leaves open.
+- **220 nets, 421 parts, 1,189 pins.** 116 pins are open, each with a reason: 42 at the FPGA and 13 at the microcontroller as their pin plans say, the rest unused outputs, empty contacts and pins the maker leaves open.
 - Each signal of `signals.csv` lies on exactly the sheets named there. Apart from them only eight supplies join sheets, and `COIL_B1` and `COIL_B2`, which run from 3b to the motor's plug on 3a (the script counts 3a and 3b as one sheet).
 - **No net is driven from two places,** also not through resistors, except the gate of each pass transistor. There limiter and hold transistor both pull down, on purpose.
 
@@ -41,4 +41,4 @@ Task 8 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 - **No row asks for a part that isn't drawn.**
 
 ## Number of parts
-**418 footprints. The placement trial now takes exactly these parts,** from the netlist by way of [`bom.csv`](bom.csv): 48 % of the board, no overlap ([`parts-list.md`](parts-list.md)). The first trial of the specification (9.4) had 462, counted by hand.
+**421 footprints. The placement trial now takes exactly these parts,** from the netlist by way of [`bom.csv`](bom.csv): 48 % of the board, no overlap ([`parts-list.md`](parts-list.md)). The first trial of the specification (9.4) had 462, counted by hand.
