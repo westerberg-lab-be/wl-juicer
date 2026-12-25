@@ -57,7 +57,9 @@ def circuit(parts, k):
     for ref, (kind, value, p) in sorted(parts.items()):
         if value == "link" or kind in ("TestPoint_5000", "B4P-VH", "OSTTC022162"):
             continue
-        if ref[0] == "R":
+        if kind == "WSR5R1000FEA":  # with the most inductance its sheet gives, 5 nH
+            out += [f"{ref} {p['1']} {ref}x {number(value)}", f"L{ref} {ref}x {p['2']} 5n"]
+        elif ref[0] == "R":
             out.append(f"{ref} {p['1']} {p['2']} {number(value)}")
         elif ref[0] == "C":
             out.append(f"{ref} {p['1']} {p['2']} {number(value) * (0.8 if value == '1u' else 1)}{' IC=' + str(k['V']) if p['1'] == 'vdrv_a' else ''}")
@@ -103,7 +105,7 @@ def run(parts, name="c", **kw):
     # a high LEG puts its coil end to the low side (the TC4427A doesn't invert, the bridge does): leg 1 low = coil end 1 at the rail
     legs = [k["leg1"] or f"PULSE(3.3 0 0 1u 1u {{{h}-1u}} {{2*{h}}})", k["leg2"] or f"PULSE(0 3.3 0 1u 1u {{{h}-1u}} {{2*{h}}})"]
     body = circuit(parts, k)
-    sense = 1 / sum(number(v) for r, (_, v, p) in parts.items() if r[0] == "R" and "half_a" in p.values())
+    first = next(r for r, (kind, v, p) in parts.items() if kind == "WSR5R1000FEA" and "sense_a" in p.values())  # its current, without the voltage of its inductance
     lows = "+".join(f"(v({p['2']})-v({p['3']}))*@r.x{ref.lower()}.rs[i]" for ref, p in k["low"])
     save = " ".join(f"@r.x{ref.lower()}.rs[i]" for ref, p in k["low"])
     deck = f"""* phase drive, sheet 3
@@ -135,7 +137,7 @@ Be cy coil_a2 V={k['E']}*sin(3.14159265*time/{h}+{k['phi']})
 .save all {save}
 .control
 run
-let is=v(sense_a)*{sense:.4f}
+let is=(v(sense_a)-v({first.lower()}x))/{number(parts[first][1])}
 let over=is gt 6.0
 let ic=i(Lcoil)
 let ps=(v(dpass_a)-v(sense_a))*is
