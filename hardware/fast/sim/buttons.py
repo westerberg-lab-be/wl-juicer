@@ -22,6 +22,27 @@ def prime(contact, end, released=1.0):
     return ml / t * 60 if t else 0
 
 
+def prime_total(contact, limit=True, latch=True):
+    """The owner's rule: two fills within 10 minutes, then CLEAR first. Returns the mL in all,
+    the time, and the most mL in any 10 minutes (by the start of each press)."""
+    t, seen_open, waits, last = 0.0, 1.0, False, []
+    total = most = 0.0
+    for closed, opened in contact:
+        last = [(at, n) for at, n in last if at > t - 600]
+        left = 2 * TURNS - sum(n for _, n in last)
+        if waits and not latch and left > 0:
+            waits = False
+        if seen_open >= 1.0 and not waits:
+            n = min(closed / TURN, TURNS, left if limit else TURNS)
+            total += n * ML
+            last.append((t, n))
+            most = max(most, sum(n for _, n in last) * ML)
+            waits = limit and n >= left - 1e-6
+        seen_open = opened
+        t += closed + opened
+    return total, t, most
+
+
 def flicker(r, closed, opened, n=4000):
     return [(r.expovariate(1 / closed), r.expovariate(1 / opened)) for _ in range(n)]
 
@@ -62,6 +83,16 @@ def main():
     print(f"  worst: closed 13 s, open 1 s, again and again: {least:.1f}")
     check("a fast flicker gives less than 2 mL a minute", prime(flicker(random.Random(6), 0.05, 0.05), 1e9) < 2)
     check("the worst wire still gives juice again and again", least > 50)
+    bad = [(13.0, 1.0)] * 1000
+    two = prime_total(bad)[0]
+    print(f"  the same with the owner's rule, CLEAR after two fills: {two:.1f} mL, then nothing until CLEAR")
+    check("at most two fills", two <= 2 * TURNS * ML + 0.01)
+    check("and so for every random wire, in any 10 minutes", all(
+        prime_total(flicker(random.Random(s), a, b, 300))[2] <= 2 * TURNS * ML + 0.01
+        for s in range(200) for a, b in ((5, 1), (13, 2), (13, 20), (8, 200))))
+    ml, t, _ = prime_total([(12.9, 288.0)] * 100)
+    print(f"  not caught: one contact of 12.9 s about every 5 minutes: {ml / t * 60:.1f} mL a minute, {ml / t * 3600:.0f} mL an hour")
+    check("as the text says, 2.8 mL a minute", 2.7 < ml / t * 60 < 2.9)
     print("CLEAR while a check has failed")
     waits = [(8.0 * n, 8.0 * n + 2.5) for n in range(9)]              # looks 5.5 s for the light, presses again
     check("somebody who waits for the result never starts run anyway", clear(waits)[1] == 0)
@@ -69,6 +100,8 @@ def main():
     check("CLEAR works while PRIME is stuck", clear([(0, 3)], prime_low=True)[0] == 1)
     check("a short between the two wires clears nothing", clear([(5, 8)], prime_changes=[5.0, 8.0])[0] == 0)
     print("planted faults")
+    check("no rule of two fills, found", prime_total(bad, limit=False)[0] > 10 * two)
+    check("PRIME comes back by itself after 10 minutes, found", prime_total(bad, latch=False)[0] > 5 * two)
     check("10 s between the presses, found", clear(waits, window=10)[1] > 0)
     check("no 1 s of release, found", worst_old > 3 * prime(flicker(random.Random(6), 0.3, 0.1), 1e9) and worst_old > 40)
     check("any pressed PRIME blocks CLEAR, found", clear([(0, 3)], prime_low=True, any_level=True)[0] == 0)
