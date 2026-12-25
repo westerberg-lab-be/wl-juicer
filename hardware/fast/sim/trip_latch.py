@@ -3,11 +3,16 @@
 
 After a model by the independent reviewer (2026-12-24). A sender asks for juice
 all the time, so the motor starts whenever it may.
+C  locked by `cuts`, the rule below
 F  "permit" again after a real trip that no lock remembers
 T  "permit" in a run of 5 V whose cut-offs were not tested
 N  a lock although nothing was wrong but the supply from outside
 S  the pump is dead without a lock that says why
 "starts": how often the motor started. Planted faults must be found.
+
+Second part of the rules: a dose cut off by the supply for the second time within a
+minute locks (`cuts`). Kept in the FRAM: "dose open" and "one was cut off", the
+second for 60 s of running time that begin again at each start.
 """
 import sys
 
@@ -15,7 +20,8 @@ DT = 0.25                    # ms
 DROP = 0.3 / 1760e-6 / 1000  # V per ms: 0.3 A from 2200 uF less 20 %
 BASE = dict(latch_windows=False, window_lock=True, keep33=3, stuck=None, sup=200,
             por_check=True, at_packs=False, amps=True, v5_rule=True,
-            self_restart=True)
+            self_restart=True, cuts=True, fram=True, one_record=True, own_counts=False,
+            forget=60000)
 
 
 def run(events, end=16000, **change):
@@ -31,6 +37,8 @@ def run(events, end=16000, **change):
     pulse_until = -1.0
     flags, starts, hot_amps, ready_at, moving = set(), 0, -99.0, None, False
     permit = gone = False
+    dose_open = cut_once = by_cuts = False    # in the FRAM
+    left = 0.0
     for i in range(int(end / DT)):
         t = i * DT
         while todo and todo[0][0] <= t:
@@ -86,10 +94,10 @@ def run(events, end=16000, **change):
         if up33_since is None:
             m = None                          # its next start is a power-on reset
         elif t < killed or (m and m.get("again")):
-            m = dict(own=True)
+            m = dict(own=True, dip=bool(m and m.get("again")))
         ready = False
         if up33 and t >= killed:
-            m = m if m and "t" in m else dict(t=t, own=bool(m), done=False, was=False, rails=False, low=None, locked=locked)
+            m = m if m and "t" in m else dict(t=t, own=bool(m), dip=bool(m and m["dip"]), done=False, was=False, rails=False, low=None, locked=locked)
             sense = 15.0 if k["at_packs"] else bus
             strong = k["amps"] and t - hot_amps <= 10
             if not m["done"] and windows and sup_ok and t - m["t"] > 20:
@@ -129,6 +137,25 @@ def run(events, end=16000, **change):
         if enabled and cut_now:
             tripped = True
         permit = sup_ok and enabled and not tripped and not cut and windows and ready
+        # a dose cut off by the supply; the microcontroller is awake here
+        if m and "t" in m and up33 and t >= killed:
+            if m["t"] == t:                   # it has just started
+                left = k["forget"]
+                if not k["fram"]:
+                    cut_once = False
+                if m["own"] and not m.get("dip") and not k["own_counts"]:
+                    dose_open = False         # its own restart: the supply is good
+            left -= DT
+            if left <= 0:
+                cut_once = False
+            if dose_open and not permit:
+                if sense < 10 or m["t"] == t:
+                    if cut_once and k["cuts"] and not locked:
+                        locked = by_cuts = True
+                    cut_once, left = True, k["forget"]
+                    dose_open = not k["one_record"] and m["t"] != t
+                else:
+                    dose_open = False         # another cause, with its own rule
         # the pump: ready 4.5 s after "permit" is back, then the sender's next request
         gone = gone or (real and not permit)
         if not permit:
@@ -136,15 +163,17 @@ def run(events, end=16000, **change):
         else:
             ready_at = t + 4500 if ready_at is None else ready_at
             if t >= ready_at and not moving:
-                moving, starts = True, starts + 1
+                moving, starts, dose_open = True, starts + 1, True
             if real and gone and not locked:
                 flags.add("F")
             if not tested:
                 flags.add("T")
-    if locked and not fault:
+    if locked and not fault and not by_cuts:
         flags.add("N")
     if on and not permit and not locked:
         flags.add("S")
+    if by_cuts:
+        flags.add("C")
     return "".join(sorted(flags)) or "-", starts, locked
 
 
@@ -172,10 +201,22 @@ CASES = {
     "3.3 V dip 1 ms": ON + [(6000, "v33", 1)],
     "short, cut off after 0.25 ms": ON + [(6000, "short", 40, 0.25)],
     "short, 5 V gone before a cut-off": ON + [(6000, "short", 40, 5)],
+    "one cut, contact bounces 5 times": ON + [e for i in range(5) for e in ((6000 + 90 * i, "off"), (6070 + 90 * i, "on"))],
+    "one long cut, contact bounces": ON + [(6000, "off"), (9000, "on"), (9060, "off"), (9700, "on")],
+    "two cuts 70 s apart": ON + [(6000, "off"), (6060, "on"), (76000, "off"), (76060, "on")],
+    "two long cuts 70 s apart": ON + [(6000, "off"), (7000, "on"), (78000, "off"), (79000, "on")],
+    "two cuts 10 s apart": ON + [(6000, "off"), (6060, "on"), (16000, "off"), (16060, "on")],
+    "two cuts 50 s apart": ON + [(6000, "off"), (6060, "on"), (56000, "off"), (56060, "on")],
+    "two long cuts 10 s apart": ON + [(6000, "off"), (7500, "on"), (17500, "off"), (19000, "on")],
+    "30 s without power, then a cut": ON + [(6000, "off"), (36000, "on"), (56000, "off"), (57000, "on")],
+    "40 s without power, then a cut": ON + [(6000, "off"), (46000, "on"), (66000, "off"), (67000, "on")],
+    "microcontroller restarts twice": ON + [(6000, "watchdog"), (15000, "watchdog")],
     "microcontroller restarts": ON + [(6000, "watchdog")],
     "trip while it restarts": ON + [(6000, "watchdog"), (6002, "trip")],
 }
 MUST_LOCK = [n for n in CASES if n.startswith(("trip", "5 V", "9 V", "3.3 V", "short"))]
+BY_CUTS = ["two cuts 10 s apart", "two cuts 50 s apart", "two long cuts 10 s apart",
+           "30 s without power, then a cut", "40 s without power, then a cut"]
 PLANTS = {   # change: the case that must go wrong, and how
     "supply windows in the latch, no restart of its own": (dict(latch_windows=True, self_restart=False, v5_rule=False), "power cut 50 ms", "N"),
     "voltage read ahead of the button": (dict(at_packs=True), "off, then on after 1.5 s", "N"),
@@ -184,6 +225,11 @@ PLANTS = {   # change: the case that must go wrong, and how
     "no lock for a window with good packs": (dict(window_lock=False), "9 V dip 1 ms", "unlocked"),
     "no rule for 9 A": (dict(amps=False), "short, 5 V gone before a cut-off", "F"),
     "stays dead after a power cut": (dict(self_restart=False), "power cut 60 ms", "N"),
+    "`cuts` not kept in the FRAM": (dict(fram=False), "two long cuts 10 s apart", "unlocked"),
+    "one cut dose counted twice": (dict(one_record=False), "one cut, contact bounces 5 times", "C"),
+    "its own restart taken for a power cut": (dict(own_counts=True), "microcontroller restarts twice", "C"),
+    "a cut never forgotten": (dict(forget=10**9), "two cuts 70 s apart", "C"),
+    "no rule for cut doses": (dict(cuts=False), "two cuts 10 s apart", "unlocked"),
 }
 
 
@@ -191,9 +237,9 @@ def main():
     wrong = []
     print(f"{'case':32s} result  starts  locked")
     for name, ev in CASES.items():
-        flags, starts, locked = run(ev)
+        flags, starts, locked = run(ev, end=max(16000, ev[-1][0] + 8000))
         print(f"{name:32s} {flags:6s} {starts:6d}  {'yes' if locked else 'no'}")
-        if flags != "-" or (name in MUST_LOCK) != locked:
+        if flags != ("C" if name in BY_CUTS else "-") or (name in MUST_LOCK + BY_CUTS) != locked:
             wrong.append(name)
     print("\nenable stuck high / low:", [run(ON, stuck=s) for s in (True, False)])
     if not all(run(ON, stuck=s)[2] for s in (True, False)):
@@ -203,11 +249,11 @@ def main():
         for every in (1000, 4700, 5200, 10000):
             flags, starts, locked = run(blink(off, every), end=70000)
             print(f"  {off:3d} ms off every {every / 1000:4.1f} s: {starts:2d} starts, {'locked' if locked else 'no lock'} {flags}")
-            if set(flags) - {"-", "S"}:
+            if set(flags) - {"-", "S", "C"} or starts > 2:
                 wrong.append(f"blink {off}/{every}")
     print("\nplanted faults")
     for name, (change, case, want) in PLANTS.items():
-        flags, _, locked = run(CASES[case], **change)
+        flags, _, locked = run(CASES[case], end=max(16000, CASES[case][-1][0] + 8000), **change)
         ok = want in flags or (want == "unlocked" and not locked)
         print(f"  {name}: {case}: {flags}, {'locked' if locked else 'no lock'}: {'found' if ok else 'NOT FOUND'}")
         if not ok:

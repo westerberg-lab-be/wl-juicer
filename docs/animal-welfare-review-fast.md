@@ -46,11 +46,13 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 | **Juice comes faster than the animal swallows** | **Spilling, or choking** | Not known until it is watched. Nothing in the pump can see it. **Full speed from the first session, and a person watching in each animal's first session only** (the owner). A problem that begins later could be missed |
 | A request is seen twice | One extra dose, about 0.065 mL | One pulse is one dose; a doubled pulse is two |
 | The program repeats itself by mistake | **Up to 20 mL within a minute,** then nothing | The pump's limit acts, then it locks |
-| **The sync box fails twice at once:** the circuit that counts the commands sent, and the timer that says "pump ready", which sticks at ready (chair rig) | One press of the reward button keeps juice coming, about 13 mL a minute, **until a person stops it**. With another pair of failures about 6 to 9 mL a minute | It stays below 20 mL a minute, so the pump doesn't notice. The owner wants no limit on a longer-term total in the pump (2026-12-24). **Whether the sync box stays as it is hasn't been put to the owner yet;** its project asks after its review. **A person or the task software has to notice it.** No software reports either failure today: the timer's reaches an alarm line that nothing reads yet, the counter's reaches none. How to stop it: next section. Simulated by the sync box's project, not yet reviewed there |
+| **The sync box fails twice at once,** the fast kind: the circuit that counts the commands sent, and the timer that says "pump ready", which sticks at ready (chair rig) | One press of the reward button keeps juice coming, at most 13.6 mL a minute, **until a person stops it**. With another pair of failures up to about 9 mL a minute | It stays below 20 mL a minute, so the pump doesn't notice. The owner wants no limit on a longer-term total in the pump (2026-12-24). **A person or the task software has to notice it.** No software reports either failure today. How to stop it: next section. The sync box is to get a stop of its own (see "Still open"); not designed yet. Simulated by the sync box's project for 198 pairs of failures, corrected by its review, being repeated |
+| **Same, the slow kind** (8 pairs of failures, only with this pump) | A dose about every 5 s **with nobody pressing,** then nothing: **about 3 doses, 0.2 mL, until the pump locks.** Without the lock it would be up to 44 mL an hour | The reward line sticks each time, and the third time within 10 minutes locks the pump (the owner). Simulated with our own rules; the sync box's project has yet to confirm one point |
+| **The supply cuts out in the middle of doses,** for example a loose battery contact | At most 2 doses may be missing and count as given. **Then no juice until a person comes** | The second dose cut off within a minute locks the pump (the owner). A single power cut never locks. The pump can't know how long it was without power, so it counts only running time: two such cuts with a long time off between them can lock as well |
 | **One dose is missing** (the motor didn't arrive) | That dose is lost, or partly given. The reward ends there. No juice for about 5 s, then the pump is ready again. **The missing dose is not given later** | One automatic retry; the dose is recorded as "unknown" and counts as given in the daily juice. The animal may have had slightly less |
 | The kiosk counts too few on a healthy pump: it answered late, or saw a false flash or a flicker of the pump's light | The reward ends early, 1 or 2 doses more than it counted were given | The pump's own totals show the true amount. In simulation after late answers, after a false flash or flicker of the pump's light, or with a pump setting that isn't allowed |
 | A second dose is missing within 100 doses | No juice until a person comes | The pump locks |
-| An extra dose, the minute limit, or a failed self-check | **No juice until a person holds CLEAR for 2 s, then lets go.** Switching off and on doesn't help. The owner also wants a switch in Xcon; the pump has no way in for it yet | The pump locks, so a fault can't repeat unseen |
+| An extra dose, the minute limit, or a failed self-check | **No juice until a person holds CLEAR for 2 s, then lets go.** Switching off and on doesn't help. The owner also wants a switch in Xcon; agreed on paper, not built | The pump locks, so a fault can't repeat unseen |
 | Power fails, then returns | **No wait:** the pump is ready again after about 5 s. What it gave in the last minute still counts, so the limit per minute holds, also with several power cuts [simulated, not built] | The dose that was turning may be lost, or given and not counted; it counts as given |
 | Same, and the minute was nearly used up | The pump gives what is left, then nothing until at most about 65 s after the power returned. It gets ready by itself, **if no request comes for 1 s** | It can't know how long the power was off, so it takes the strictest case |
 | **After a power cut or a stop, a program keeps asking without a pause of 1 s** | **No juice for as long as it asks.** The pump doesn't lock, so there is no lock to alert to. Xcon is asked for an alert here too | The pump waits for a quiet request line before it starts |
@@ -63,25 +65,30 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 
 ## For staff: juice that nobody asked for
 
+**The order matters.**
+
 1. **Switch the pump off** at its front. That stops the doses.
-2. **Unplug the reward fiber before you switch it on again.** This also covers other faults, and it stops the task's rewards too.
-3. **Don't press the reward button on that sync box,** and take the box out of use until it is repaired.
+2. **Unplug the reward fiber BEFORE you switch it on again.** It stops the task's rewards too.
+3. **Don't press the reward button on that sync box,** also not while the pump is off or dark.
+4. **Take the box out of use** until it is repaired.
 
-**Why step 3:** in simulation, switching off and on ended every one of 198 runaways, and no dose followed in 30 s. But the faults are still in the box: one new press of its reward button gave 4 to 72 doses in the time watched, so most likely another run without end (wl-sync, its own quick run of 2026-12-24, not reviewed; it modelled a stop and a new start of the pump, not a power cut, where the same is expected).
+**Why step 2:** the slow kind of the fault goes on after switching off and on; only unplugging ends it (or, now, the pump's own lock after about 3 doses). With other faults, such as a broken output stage in the sync box, juice could start again about 5 s after switching on.
 
-**Why step 2 all the same:** with other faults, such as a broken output stage in the sync box, the juice could start again about 5 s after switching on. The simulation doesn't have those.
+**Why step 3:** switching off and on ends the fast kind only if nobody presses meanwhile. A press while the pump is off or still dark can start the juice again. In simulation of the held line below, a press shortly before its release did so in 42 of 198 cases. The faults stay in the box in any case (wl-sync, corrected by its own review of 2026-12-24, being repeated).
 
 Unplugging that fiber alone also stops it, but the doses already accepted still come: up to 16, about 1 mL.
 
-*Not approved yet:* the task computer could stop it by holding its reward line on, until a person has looked. In simulation at most 1 more dose came, and holding it for 0.75 s or longer ended every one of 198 runaways (wl-sync, its own quick run of 2026-12-24, not reviewed). It can't help if the sync box's output or power has failed.
+*Not approved yet:* the task computer could stop the fast kind by holding its reward line on, until a person has looked. **It works only if nobody presses the reward button meanwhile:** a press from about 1.6 s before the release on started the juice again in 42 of 198 cases. It doesn't end the slow kind, and it can't help if the sync box's output or power has failed. The third hold within 10 minutes locks the pump.
 
 **After any lock:** find the cause first, then hold CLEAR for 2 s, then let go. Held for more than 10 s it does nothing: press again. After the minute limit, wait a minute as well: clearing doesn't empty the count, and the next request could lock the pump again.
+- **After `stuck`** (the reward line stuck three times): do the four steps above first. If the fault is still there, each unlock lets about 3 more doses through.
+- **After `cuts`** (the supply cut off two doses): check the plugs and the packs. The animal may have had up to 2 doses less than recorded.
 
 **At every change of the pump tube:** take it only from the lab's stock, which holds this one type: Pumpsil 913.A024.016, bore 2.4 mm, wall 1.6 mm. Check the size printed on it. If it can't be read or is another, don't fit it. Then look for wear, leaks and air, and see that juice comes at the spout.
 
 **Unlocking from Xcon, once that exists:** find out why the pump locked. Look at the animal and the juicer, in person or on camera, and confirm it with your name. On a rig without a camera, someone has to go and look. **After `trip`, the power must be off for 10 s at the box first.** After the minute limit or an extra dose, think of the animal first: it may have had too much.
 
-*Open:* a stop from the sync box, or a separate stop input at the pump, is being discussed. The sync box's project will ask the owner.
+*Planned, not built:* a stop from Xcon on a fiber of its own, which also locks the pump if held for 2 s, and a stop inside the sync box. The owner said yes to both in the sync box's project, as that project reports; to be confirmed with the owner. **Until both are built, the four steps above are what there is.**
 
 ## What the pump can't see
 
@@ -124,10 +131,10 @@ Xcon is the program that runs the sessions. **This is what the owner wants from 
 - **Daily juice:** it adds up the juice per animal and day and **warns** at the amount the owner sets for that animal. **It doesn't stop:** rewards go on past the amount until a person stops them. If nobody reacts, only the pump's limit of 20 mL a minute remains.
 - **A dose with an unknown result counts as given** in that total, also toward the daily minimum.
 - **Locked pump, nobody near:** it alerts a named person, who looks at the animal and the pump within 30 minutes. If the session can't go on, staff give fluid another way that day.
-- **Our addition, not the owner's word:** the same alert if the pump sends nothing, or isn't ready for more than about 70 s for any reason, except while someone holds it stopped on purpose.
-- **A switch that clears a lock,** besides the button at the box. How the signal reaches the pump isn't settled (4.3.1). It must be a person's deliberate act; no fault and no program may clear a lock.
+- **Our proposal, not the owner's word; Xcon's project agrees to it:** the same alert if the pump sends nothing, or isn't ready for more than about 70 s for any reason, except while someone holds it stopped on purpose.
+- **A switch that clears a lock,** besides the button at the box. The signal reaches the pump on a fiber of its own; agreed on paper with Xcon's project, not built (4.3.1). It must be a person's deliberate act; no fault and no program may clear a lock.
   - **Before it unlocks:** a person looks at the animal and the juicer, in person or on camera, and confirms it with their name. The name and the reason for the lock are recorded.
-  - **It may clear every lock,** also after the minute limit or an extra dose. Only after a hardware cut-off (`trip`) must the power be off at the box first.
+  - **It may clear every lock,** also after the minute limit or an extra dose. Only after a hardware cut-off (`trip`) must the power be off at the box first. **One more exception, which the owner hasn't been told yet:** if the pump's memory or its random generator fails, the lock can only be cleared at the box.
   - Xcon never unlocks by itself, nor after a restart. One confirmation clears one lock, once.
 
 ## Better than the slow pump
@@ -142,6 +149,7 @@ Xcon is the program that runs the sessions. **This is what the owner wants from 
 - **Juice comes much faster:** spilling and choking have to be watched for.
 - **More can come by mistake:** up to 20 mL in a minute, against about 8.6 mL. And a steady fault below 20 mL a minute isn't stopped at all.
 - The smallest reward is larger.
+- **Two more locks** (the reward line stuck three times, two doses cut off by the supply): less juice by mistake, but also more ways for an animal to wait for a person.
 - **After a lock an animal can be without juice until a person comes:** up to 30 minutes and more, once the alert exists; without it, longer.
 - **A wrong tube, a broken tongue or an empty bottle can go unnoticed,** because nothing is weighed after the first time.
 - A tone that the animal may hear.
@@ -172,7 +180,7 @@ Xcon is the program that runs the sessions. **This is what the owner wants from 
 - [ ] Light times measured on the real board.
 - [ ] Listening test done; highest knob position marked.
 - [ ] A person watches the animal at the spout through its first session, looks for spilling, coughing and choking, and can stop the pump at once. **Any coughing or choking stops the session.**
-- [ ] Staff know: how to stop juice that nobody asked for (off at the front, unplug the reward fiber, don't press that sync box's reward button, box out of use), CLEAR (hold for 2 s, then let go), what each lock means, and that a locked pump gives nothing.
+- [ ] Staff know: how to stop juice that nobody asked for (in this order: off at the front; unplug the reward fiber before switching on; no press on that sync box's reward button, also not while the pump is off or dark; box out of use), CLEAR (hold for 2 s, then let go), what each lock means, and that a locked pump gives nothing.
 - [ ] This review finished and signed.
 
 ## What the owner has decided
@@ -208,6 +216,13 @@ All on 2026-12-24. "Typed" are the owner's own words; "chosen" is the answer pic
 | Slightly more than 20 mL in a minute | Chosen: "Accept 21 mL" | **Not the recommended answer** (15 doses lower, exactly 20 mL). The count stays at the full limit; about 1 mL more can come within a minute in rare cases |
 | Before unlocking from Xcon | Chosen: "In person or on camera (Recommended)". **Final;** replaces "Look on camera, confirm (Recommended)" of the same day | The person confirms with their name that they looked at the animal and the juicer, either there or on camera. This also works on a rig without a camera, if someone has gone to look |
 | Which locks Xcon may clear | Chosen: "All from Xcon" | **Not the recommended answer** (only at the box after the minute limit or an extra dose). Every lock, except after a hardware cut-off (`trip`), which always needs the power off at the box first |
+| The reward line sticks again and again | Chosen: "Yes, lock after the third (Recommended)" | A second rare double fault of the sync box gives one dose about every 5 s, up to about 44 mL an hour, with nobody pressing. The pump locks after the third time within 10 minutes that the reward line stays on for a second or longer. The fault then gives about 3 doses, 0.2 mL; a person is alerted; normal rewards never look like this |
+| The supply cuts out again and again | Chosen: "Yes, lock the second time (Recommended)" | Every cut can swallow a dose that counts as given, so the animal could get less than recorded. The pump locks when the power cuts off a dose for the second time within a minute. **Not said with the question:** the pump can't measure the time without power, so two cuts far apart can also lock |
+
+**Answered in the sync box's project, as that project reports; to be confirmed with the owner before anything is ordered. The owner's exact words aren't here:**
+- The stop from Xcon on its own fiber: yes, and a stop held for 2 s locks the pump.
+- The sync box gets a stop of its own: no pulse without an open sequence, none longer than about 6 s. Not designed yet.
+- The sync box reads its dose dial back and compares it with the number that staff enter.
 
 **Decided for the slow pump, and carried over by the design, not by the owner:** the PURGE button that stays in, "Add a button that stays in (Recommended)".
 
@@ -218,7 +233,7 @@ All on 2026-12-24; the owner's words are in the table above.
 1. Full speed from the first session: an animal could spill or choke.
 2. A watcher in the first session only: a problem that begins later could be missed.
 3. Looking only: a broken tongue, a wrong tube or an empty bottle can go unnoticed. With a wide tube every limit is up to 1.6 times too high: about 16 mL per reward and 32 mL a minute. The protection, as recommended: only one tube type in stock, and its size checked at every change.
-4. No limit on a longer-term total in the pump: a steady fault below 20 mL a minute runs on until a person stops it. This covers the pump only. **The sync box's side, where such a fault can arise, is still open.**
+4. No limit on a longer-term total in the pump: a steady fault below 20 mL a minute runs on until a person stops it. This covers the pump only. **The sync box's side, where such a fault can arise, is to get a stop of its own; not designed yet.**
 5. Up to about 30 mL once, if PRIME is stuck and the counter fails too.
 6. The pump's own sound in the booth: a possible cue.
 7. A dose with an unknown result counts as given: the animal may have had slightly less.
@@ -232,7 +247,8 @@ The start without a wait after a power cut was also chosen against the recommend
 
 1. **The amount of juice per day** for each animal at which Xcon warns.
 2. **Who answers the alert,** and who stands in for them.
-3. **A stop for juice nobody asked for,** and whether the sync box stays as it is with its double fault: its project will ask.
+3. **To confirm:** the three answers that the sync box's project reports (above).
+4. **To be told:** a lock after a failure of the pump's memory or random generator can only be cleared at the box, not from Xcon.
 
 ## Signature
 

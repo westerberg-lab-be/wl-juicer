@@ -31,7 +31,7 @@ tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`]
 | B | 3, 4, 5, 6, 7 | Yes | 1 and 2 |
 | C | 8, then 9, then 10 | No | all of B |
 | D | F1, M1 | Yes, also beside B and C | 2 |
-| E | X1, X2 | Yes, beside everything | nothing; X2's order waits for the agreement on 4.3.1 and the owner |
+| E | X1, X2 | Yes, beside everything | nothing; X2's order waits for the owner's confirmation of the stop |
 | P | P1, then P2 | Beside everything | **the first pump head in the lab** |
 | Later | J1 | - | F1, M1 **and an assembled board:** task 10, P2, the routing, the owner's yes to the price |
 
@@ -53,9 +53,10 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
 - [x] List every signal that crosses a sheet: `hardware/fast/signals.csv`, checked by `hardware/fast/gen/check_signals.py`.
 - [x] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time. On paper; the rules are in the specification, 3.1.1, 4.2 and 7.2.
-- [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1): the unlock message with the pump's own lock number, the stop that locks after 2 s (**not decided:** wl-sync asks the owner), `HELLO`, and the new status fields `lock` and `rx`.
+- [x] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1). Agreed on paper on 2026-12-24. The owner's yes to the stop and its lock is reported by wl-sync; **confirm it with the owner before anything is ordered.** The port is planned as fitted.
+- [ ] **Start the pin plans once the rest of task 1 is checked.** Both pin tables agree on all 30 parts read so far.
 - [ ] The microcontroller's pin for the fourth fiber must be a serial receive pin; the FPGA's may be any input.
-- [ ] Plan the pins, the reserved fourth input and the number line (4.3) included; count them.
+- [ ] Plan the pins, the fourth fiber's input and the number line (4.3) included; count them.
 - **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the pins fit the 64-pin microcontroller (48 counted). Its sheet and stock confirm the type; otherwise back to 48 pins, with 44 usable, and four signals must go.
 
 ## Group B
@@ -99,8 +100,8 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
 - **In:** tasks 1, 2; sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
-- [ ] **Before the fiber sheet:** the fourth fiber's message is agreed (task 2), and the owner has decided about the stop. **wl-sync asks the owner, once, with all options;** don't ask separately. No answer means: reserved, not fitted. If the switch uses this port, it is fitted for that.
-- [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
+- [x] **Before the fiber sheet:** the fourth fiber's message is agreed on paper (task 2), and it is fitted.
+- [ ] Draw the sheets. The fourth fiber's receiver is fitted; without a fiber, or without the part, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
 - [ ] Give the encoder's and the thermal switch's plug each its own series resistor or limiter, so that a short there doesn't pull 5 V down.
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
@@ -166,7 +167,10 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Simulate both chips together: slow passes of the loop, single false edges, requests during a closure, power cuts during a memory write.
 - [ ] The minute limit across restarts (5.3): both chips, each alone, a torn or unreadable memory, **a silent write failure that the restart cures (for the number and for the lock)**, a broken number line, cut after cut, a sender that never pauses. Compare with `hardware/fast/sim/minute_after_restart.py`.
 - [ ] **The arithmetic of the minute's number, on its own:** compare it with a plain list of the times of all doses, over random series. Nothing in the pump would find a mistake there. **Planted faults:** one dose too few, and a dose dropped 1 s too early; the test must find both.
-- [ ] **The fourth fiber (4.3.1), if agreed:**
+- [ ] **The lock `stuck` (5.2),** compared with `hardware/fast/sim/stuck_line.py`: a line high for 0.9 and 1.1 s; three times in 9.9 and 10.1 minutes; lows of 0.9 and 1.1 s between them; one hold of 5 minutes with breaks; in every state; with a missing dose in between; after a restart and an unlock. **Planted faults:** a break counts as a new time; counts to four; never forgets; counts only while ready.
+- [ ] **The lock `cuts` (5.2),** compared with `hardware/fast/sim/trip_latch.py`: one cut of 1 ms to 2 s at every step of a dose, with bounces and with the power lost while the record is written: never a lock. Two cuts with 59 and 61 s of running between them, short and long; PRIME cut off; a restart by the watchdog. **Planted faults:** the mark only in RAM; one dose counted twice; a restart by the watchdog counted; never forgotten.
+- [ ] **The longest line:** made by the code itself with every counter full, against `hardware/fast/sim/status_length.py`. `wait` only alone, `retry` never beside `stall`. **Planted fault:** without these two rules the line is too long.
+- [ ] **The fourth fiber (4.3.1):**
   - Unlocks: right message; wrong number, reason or checksum; one bit flipped at every place; the same message twice; a recording from an earlier lock; a second reason added while the message is on its way; not locked; `trip` without the power off; both chips restarted between lock and message; memory replaced.
   - Stop: light of 1, 49, 51 ms, 1.9 and 2.1 s; in a dose, in PRIME, while locked; light that ends when the sender restarts; light still on at CLEAR.
   - Noise: random light and dark for hours unlocks nothing. **Planted faults:** a pump that takes any number, and one that keeps the old number when a reason is added, and one that shows the number before it is stored; the test must find all three. Power lost at every step between lock, storing and first line: no number comes twice. Generator or memory failed: `lock=1`, and no message unlocks.
@@ -175,7 +179,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] **The trip (7.2):** a fall of the line of 1 µs; 5 V lost before, during and after the writing of the lock, at every step of it; every row of the table in 7.2; switching off and power cuts of 1 to 200 ms, with and without a movement, leave no lock and no dead pump; the microcontroller restarting alone doesn't trip the latch. Compare with `hardware/fast/sim/trip_latch.py`. **Planted faults:** a line high at power-on taken as "already enabled"; enable held as a level; the packs' voltage read ahead of the button; no lock when a window opens with good packs; no rule for 9 A; no restart of its own after a dip; the thermal switch or the permission taken for a cut-off.
 - [ ] "Permit" lost at every step of a dose and of PRIME: nothing resumes, the totals add up, 15 steps of coasting don't lock, 16 do; without a movement 3 do. After an `unknown` dose the comparison with the shaft starts afresh and doesn't lock.
 - [ ] Remove each check once.
-- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes (500 with the fourth fiber's fields) and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
+- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 500 bytes, the ceiling agreed with wl-xcon, and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
 
 ### Task X1: Light decoder for wl-xarcade
 - **In:** the interface, sections 1 and 7, for `q250` only.
