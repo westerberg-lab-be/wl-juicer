@@ -76,7 +76,17 @@ So: above 3.15 V or below 0.08 V the sensor is broken. The leak of the BAT54S is
 ## Speaker
 As in section 3.7 of the specification, with 220 kΩ at the amplifier's input, so that an open wiper is silent.
 
-**As drawn it is quieter than the specification says.** 10 kΩ ahead of a 10 kΩ knob halve the voltage, and the microcontroller's output reaches only to 0.2 V from its rails [V]: about 1.45 V peak to peak at the amplifier, not 4 V. That is about 44 dB at 1 m instead of 53 [C, from the sheet's 84 dB]. A tone at 4 kHz is still heard from about 30 dB [A]. **Not settled:** a gain of 2.8 at the amplifier, two resistors, would give 53 dB.
+**A gain of 2.8 at the amplifier, 18 and 10 kΩ, gives the 53 dB the specification asks for** [C, from the sheet's 84 dB]. As a follower it gave 44: 10 kΩ ahead of a 10 kΩ knob halve the voltage, and the microcontroller's output reaches only to 0.2 V from its rails [V].
+
+- **4.1 V peak to peak at the amplifier,** typical; 51 to 54 dB with the spread of knob and supplies. The sounder's own spread comes on top.
+- **The firmware sets the tone's size, once per board.** In the worst corner its top would need 4.89 V, and the amplifier has 4.65: it would clip and ring in the recordings.
+
+| Fault | What happens |
+|---|---|
+| **18 kΩ open** | **A square wave, about 56 dB: 3 dB above the limit of 3.7.** The knob hardly turns it down. Heard by staff; the tone's size in the firmware changes nothing |
+| 10 kΩ open | Follower: 44 dB |
+
+**For section 3.7, by its author:** "op-amp follower" becomes "op-amp with a gain of 2.8"; "53 dB is the electrical limit" holds for a whole board only, and 56 dB with that resistor open; the tone's size is a setting per board. The booth test should allow for the 3 dB.
 
 ## Every outside wire shorted
 **The worst case is shown: the box taken as 0 V.** It is joined to the board's ground only through 1 MΩ and 10 nF (top sheet), so a single wire that touches the box does nothing. Each plug alone; two faults at once aren't in the table.
@@ -105,7 +115,7 @@ As in section 3.7 of the specification, with 220 kΩ at the amplifier's input, s
 **Wires of two cables touching** weren't calculated one by one. All button wires and the float bear 16.8 V. A speaker wire on `PRIME`'s is in section 8.
 
 ## What the script checks
-Parts and connections against a list written by hand; current and gate levels; both rails missing; both receivers and all buttons at 5 and 16.8 V; low and high levels; temperature; every wire shorted; plugs exchanged. **`--selftest` plants 20 faults; each is found.**
+Parts and connections against a list written by hand; current and gate levels; both rails missing; both receivers and all buttons at 5 and 16.8 V; low and high levels; temperature; every wire shorted; plugs exchanged. **`--selftest` plants 21 faults; each is found.**
 
 ## For the first board
 1. What a receiver reads without its 5 V, and while it rises and falls: no light for 3 ms.

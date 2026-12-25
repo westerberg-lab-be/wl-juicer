@@ -55,7 +55,7 @@ def expected():
     e += ["J B8B-PHDSS 1>TEMP_W 2>NC 3>NC 4>NC 5>NC 6>NC 7>GND 8>NC", f"R 10k {M} TEMP_W", "R 2.2k TEMP_W TEMP", "C 100n TEMP GND", f"D BAT54S 1>GND 2>{M} 3>TEMP"]
     e += ["J B2B-XH-A 1>FLOAT_W 2>GND", "D SM05 1>FLOAT_W 2>FLOAT_W 3>GND"]
     e += [f"D BAT54S 1>GND 2>{M} 3>TONE", "R 10k TONE KNOB_TOP", "J B5B-XH-A 1>KNOB_TOP 2>KNOB_WIPER 3>GND 4>SOUND 5>GND", "D SM05 1>KNOB_TOP 2>KNOB_WIPER 3>GND"]
-    e += ["R 1k KNOB_WIPER AMP_IN", "R 220k AMP_IN GND", "U TLV9001 1>AMP_OUT 2>GND 3>AMP_IN 4>AMP_OUT 5>AMP_5V", "R 1k AMP_OUT SOUND", "R 100 +5V AMP_5V", "C 1u AMP_5V GND", "C 100n AMP_5V GND"]
+    e += ["R 1k KNOB_WIPER AMP_IN", "R 220k AMP_IN GND", "U TLV9001 1>AMP_OUT 2>GND 3>AMP_IN 4>AMP_FB 5>AMP_5V", "R 18k AMP_OUT AMP_FB", "R 10k AMP_FB GND", "R 1k AMP_OUT SOUND", "R 100 +5V AMP_5V", "C 1u AMP_5V GND", "C 100n AMP_5V GND"]
     return e
 
 
@@ -100,6 +100,18 @@ def light(parts, a):
     if None in (r, up, down):
         return None
     return (R5[0] - VF[1]) / (r * 1.01 + .05), (R5[1] - VF[0]) / (r * .99), (R5[1] - VF[0]) ** 2 / (r * .99), sig[1] * down / (down + up), (LOST - VF[0]) / (r * .99)
+
+
+def tone(parts):
+    """V peak to peak at the amplifier with the knob fully up, dB at 1 m, and the highest V wanted in the worst corner against what the amplifier has there.
+    The microcontroller's output goes from 0.2 V to 0.2 V below its supply [V]; knob 10 kohm, 20 %. The sounder: 84 dB at 10 cm with a square wave of 10 V, 20 nF at 4,250 Hz [V]."""
+    a, up, down, out = res(parts, "TONE", "KNOB_TOP"), res(parts, "AMP_OUT", "AMP_FB"), res(parts, "AMP_FB", "GND"), res(parts, "AMP_OUT", "SOUND")
+    if not (a and out):
+        return None
+    gain = 1 + up / down if up and down else 1
+    x = 1 / (2 * math.pi * 4250 * 20e-9)
+    volts = (3.3 - .4) * 10e3 / (10e3 + a) * gain
+    return volts, 64 + 20 * math.log10(volts * x / math.hypot(x, out) * math.pi / 40), (R33[1] - .2) * 12e3 / (12e3 + a) * gain, R5[0] - .15
 
 
 def dark(parts):
@@ -176,6 +188,8 @@ def faults(parts, rows):
 
     feed = R5[0] - ENC_AMPS * SWITCH_OHM
     out += [f"encoder gets {feed:.2f} V"] if feed < ENC_LEAST else []
+    loud = tone(parts)
+    out += ["speaker: a resistor is missing"] if loud is None else [f"speaker: {loud[1]:.0f} dB, wanted 51 to 54"] if not 51 <= loud[1] <= 54 else []
     lim = [p for k, v, p in parts.values() if k == "MIC2091-1"]
     out += ["the encoder's 5 V has no limiter: a short pulls 5 V down"] if not lim or lim[0]["5"] != "ENC_5V" or "+5V" in {p["1"] for k, v, p in parts.values() if k == "B5B-PH-K-S"} else []
 
@@ -238,6 +252,7 @@ def selftest(parts, rows):
         ("power button at pins 2 and 3", put(find("B3B-XH-A", "PWR_BTN"), p1="NC", p2="PWR_BTN"), "exchanged: PWR_BTN meets GND"),
         ("temperature divider with 220 kohm", value(find(r, M, "TEMP_W"), "220k"), "TEMP: "),
         ("sounder without its 1 kohm", value(find(r, "AMP_OUT", "SOUND"), "10"), "missing or wrong: R 1k AMP_OUT SOUND"),
+        ("sound amplifier as a follower", {r: v for r, v in parts.items() if r != find("R0805_10k", "AMP_FB", "GND")}, "speaker: 44 dB"),
         ("receiver of the request on the chips' 5 V", put(find("HFBR-2412TZ", "REQ_RX"), p2="+5V"), "HFBR-2412TZ"),
         ("link of the fourth fiber behind the transistor", put(find("PRPC002SAAN-RC"), p2="FOURTH"), "PRPC002SAAN-RC"),
     ]
@@ -261,6 +276,8 @@ if __name__ == "__main__":
     me.solve = lambda p, *a: real(p | {r: v for r, v in chips.items() if r not in p}, *a)
     bad = me.faults(parts, rows)
     print("\n".join(bad) if bad else f"sheets 7 to 10: {len(parts)} parts as listed, light, levels, shorted wires and exchanged plugs in order")
+    if me.tone(parts):
+        print("speaker: {:.2f} V peak to peak, {:.0f} dB at 1 m; worst corner {:.2f} V wanted at the top, {:.2f} there".format(*me.tone(parts)))
     for a in ("LIGHT", "STATUS"):
         lo, hi, w, g, i = me.light(parts, a)
         print(f"{a}: {lo * 1e3:.0f} to {hi * 1e3:.0f} mA, {w:.2f} W, gate at least {g:.2f} V; with 16.8 V on the rail {i:.2f} A")

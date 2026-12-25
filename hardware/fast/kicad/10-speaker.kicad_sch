@@ -2109,7 +2109,7 @@
 		(effects (font (size 2.54 2.54)) (justify left))
 		(uuid "ceb25f85-027e-5f91-99d7-eb09a1456db3")
 	)
-	(text "Tone from the microcontroller, 10 kohm, volume knob, follower, 1 kohm, sounder. Nothing here goes to the FPGA"
+	(text "Tone from the microcontroller, 10 kohm, volume knob, amplifier with a gain of 2.8, 1 kohm, sounder. Nothing here goes to the FPGA"
 		(at 17.779999999999998 21.59 0)
 		(effects (font (size 1.778 1.778)) (justify left))
 		(uuid "e30ceee9-c1af-5e29-8963-84b9191c7d22")
@@ -2633,7 +2633,7 @@
 	)
 	(symbol
 		(lib_id "wl-fast:TLV9001")
-		(at 254.0 43.18 0)
+		(at 251.46 43.18 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -2641,39 +2641,39 @@
 		(dnp no)
 		(uuid "1d602611-acde-56b1-bafb-434fdfa1fcc8")
 		(property "Reference" "U951"
-			(at 259.08 38.1 0)
+			(at 256.54 38.1 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Value" "TLV9001"
-			(at 259.08 40.64 0)
+			(at 256.54 40.64 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
-			(at 254.0 43.18 0)
+			(at 251.46 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" "https://www.ti.com/lit/gpn/tlv9001"
-			(at 254.0 43.18 0)
+			(at 251.46 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Description" "Op-amp, rail to rail, 1.8-5.5 V, SOT-23-5"
-			(at 254.0 43.18 0)
+			(at 251.46 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Manufacturer" "Texas Instruments"
-			(at 254.0 43.18 0)
+			(at 251.46 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "TLV9001IDBVR"
-			(at 254.0 43.18 0)
+			(at 251.46 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier" "DigiKey"
-			(at 254.0 43.18 0)
+			(at 251.46 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier PN" "296-TLV9001IDBVRCT-ND"
-			(at 254.0 43.18 0)
+			(at 251.46 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "2" (uuid "d85d6e43-8c8d-5f4a-95d6-3df7c2a16c22"))
@@ -2691,57 +2691,57 @@
 	)
 	(global_label "GND"
 		(shape bidirectional)
-		(at 251.46 50.8 270)
+		(at 248.92 50.8 270)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "0db109a8-f631-54d9-af3b-ec6822f7e0e7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 251.46 50.8 0)
+			(at 248.92 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(global_label "AMP_5V"
 		(shape bidirectional)
-		(at 251.46 35.56 90)
+		(at 248.92 35.56 90)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "60f7bd40-c387-56ed-ae99-2f3cf59c3f60")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 251.46 35.56 0)
+			(at 248.92 35.56 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(global_label "AMP_OUT"
 		(shape bidirectional)
-		(at 261.62 43.18 0)
+		(at 259.08 43.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "b14ea83d-ce31-5f64-9096-9ec3d2df375f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 261.62 43.18 0)
+			(at 259.08 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(global_label "AMP_IN"
 		(shape bidirectional)
-		(at 246.38 40.64 180)
+		(at 243.84 40.64 180)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "f0a0ea44-bf08-5f53-9e14-4ff83dd669d9")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 246.38 40.64 0)
+			(at 243.84 40.64 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "AMP_OUT"
+	(global_label "AMP_FB"
 		(shape bidirectional)
-		(at 246.38 45.72 180)
+		(at 243.84 45.72 180)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "91dd4ad5-e264-52ef-91b7-94385d7ff4de")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 246.38 45.72 0)
+			(at 243.84 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(symbol
 		(lib_id "wl-fast:R0805_10k")
-		(at 284.48 43.18 0)
+		(at 281.94 43.18 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -2749,39 +2749,39 @@
 		(dnp no)
 		(uuid "31f0d5df-67e9-58a6-8a41-933771c1cd28")
 		(property "Reference" "R954"
-			(at 287.02 41.91 0)
+			(at 284.48 41.91 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Value" "1k"
-			(at 287.02 44.45 0)
+			(at 284.48 44.45 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 284.48 43.18 0)
+			(at 281.94 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
-			(at 284.48 43.18 0)
+			(at 281.94 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Description" "1k, 0805, Yageo RC series"
-			(at 284.48 43.18 0)
+			(at 281.94 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Manufacturer" "Yageo"
-			(at 284.48 43.18 0)
+			(at 281.94 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "RC0805FR-071KL"
-			(at 284.48 43.18 0)
+			(at 281.94 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier" "DigiKey"
-			(at 284.48 43.18 0)
+			(at 281.94 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier PN" "311-1.00KCRCT-ND"
-			(at 284.48 43.18 0)
+			(at 281.94 43.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "7d2a669a-795f-5170-9b9e-0f074a3fa76f"))
@@ -2796,28 +2796,182 @@
 	)
 	(global_label "AMP_OUT"
 		(shape bidirectional)
-		(at 284.48 39.37 90)
+		(at 281.94 39.37 90)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "4bb48a56-f1b0-5f9e-812d-f35085bdce4a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 284.48 39.37 0)
+			(at 281.94 39.37 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(global_label "SOUND"
 		(shape bidirectional)
-		(at 284.48 46.99 270)
+		(at 281.94 46.99 270)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "0fbf102f-11e3-5550-9595-a9818c6cea33")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 284.48 46.99 0)
+			(at 281.94 46.99 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 294.64 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "3ab8d79a-e5d0-5b52-8c5b-83aa04e305ef")
+		(property "Reference" "R955"
+			(at 297.18 41.91 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "18k"
+			(at 297.18 44.45 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "18k, 0805, Yageo RC series"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-0718KL"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-18.0KCRCT-ND"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "gain 2.8; open: about 56 dB"
+			(at 294.64 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "ed230c0b-f8e6-517c-b2b7-7d49b663f299"))
+		(pin "2" (uuid "96dfd613-d3f7-518e-ab0d-9d3aa91d465e"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/1b721aa9-5e59-5ed4-9dcf-19be184c4dab"
+					(reference "R955") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "AMP_OUT"
+		(shape bidirectional)
+		(at 294.64 39.37 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "946113c8-7815-58f5-8494-cf773563d140")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 294.64 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AMP_FB"
+		(shape bidirectional)
+		(at 294.64 46.99 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "3751023b-5fc9-5d3f-8089-d3184bb5c018")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 294.64 46.99 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 309.88 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "4d8a4d16-9932-5d0d-bc53-017b10800bae")
+		(property "Reference" "R956"
+			(at 312.42 41.91 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "10k"
+			(at 312.42 44.45 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 309.88 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 309.88 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "10 kohm, 1 %, 0805; other values are the same series, RC0805FR-07...L"
+			(at 309.88 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 309.88 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-0710KL"
+			(at 309.88 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 309.88 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-10.0KCRCT-ND"
+			(at 309.88 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "9456be92-8423-56d7-8583-580419b17e62"))
+		(pin "2" (uuid "5a6b7061-1609-5432-9f8f-e2f15d94a073"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/1b721aa9-5e59-5ed4-9dcf-19be184c4dab"
+					(reference "R956") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "AMP_FB"
+		(shape bidirectional)
+		(at 309.88 39.37 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "5d67c52f-65f3-5da5-90f3-3167c34b9a56")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 309.88 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 309.88 46.99 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "c6152b8d-b23d-5088-a8ef-13bdc51e3844")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 309.88 46.99 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(text "The amplifier's own feed: a dead short takes at most 51 mA from 5 V"
 		(at 17.779999999999998 74.93 0)
 		(effects (font (size 1.778 1.778)) (justify left))
-		(uuid "ed230c0b-f8e6-517c-b2b7-7d49b663f299")
+		(uuid "4e0ff396-38a8-5af5-9572-a0e4542083dd")
 	)
 	(symbol
 		(lib_id "wl-fast:R1210_47R")
@@ -2827,8 +2981,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "946113c8-7815-58f5-8494-cf773563d140")
-		(property "Reference" "R955"
+		(uuid "6c014e14-a4dc-517a-aa2d-216b4bf64969")
+		(property "Reference" "R957"
 			(at 30.48 95.25 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
@@ -2864,12 +3018,12 @@
 			(at 27.94 96.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "96dfd613-d3f7-518e-ab0d-9d3aa91d465e"))
-		(pin "2" (uuid "3ab8d79a-e5d0-5b52-8c5b-83aa04e305ef"))
+		(pin "1" (uuid "bc122c91-16e4-5ee2-9c6d-4bd1c36d909e"))
+		(pin "2" (uuid "69ef8230-451f-568b-a98c-53c81c9dae61"))
 		(instances
 			(project "fast"
 				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/1b721aa9-5e59-5ed4-9dcf-19be184c4dab"
-					(reference "R955") (unit 1)
+					(reference "R957") (unit 1)
 				)
 			)
 		)
@@ -2878,7 +3032,7 @@
 		(shape bidirectional)
 		(at 27.94 92.71 90)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "3751023b-5fc9-5d3f-8089-d3184bb5c018")
+		(uuid "e4fa0f88-0e82-5df3-bcb9-f0e6910afbe3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 27.94 92.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -2888,7 +3042,7 @@
 		(shape bidirectional)
 		(at 27.94 100.33 270)
 		(effects (font (size 1.27 1.27)) (justify right))
-		(uuid "9456be92-8423-56d7-8583-580419b17e62")
+		(uuid "fd83c195-b2a5-5b2a-894a-30296b70966a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 27.94 100.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -2902,7 +3056,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "5d67c52f-65f3-5da5-90f3-3167c34b9a56")
+		(uuid "c9ed3511-68af-52f9-ad41-428a472afc73")
 		(property "Reference" "C951"
 			(at 45.72 95.25 0)
 			(effects (font (size 1.27 1.27)) (justify left))
@@ -2939,8 +3093,8 @@
 			(at 43.18 96.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "5a6b7061-1609-5432-9f8f-e2f15d94a073"))
-		(pin "2" (uuid "4d8a4d16-9932-5d0d-bc53-017b10800bae"))
+		(pin "1" (uuid "1777d96a-6368-59a8-a49a-cb5149f7f582"))
+		(pin "2" (uuid "bd2a0b27-348e-5ae0-acea-0bcebb39deea"))
 		(instances
 			(project "fast"
 				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/1b721aa9-5e59-5ed4-9dcf-19be184c4dab"
@@ -2953,7 +3107,7 @@
 		(shape bidirectional)
 		(at 43.18 92.71 90)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c6152b8d-b23d-5088-a8ef-13bdc51e3844")
+		(uuid "22b8a251-12a3-5e59-991f-b23939df4e6f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 43.18 92.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -2963,7 +3117,7 @@
 		(shape bidirectional)
 		(at 43.18 100.33 270)
 		(effects (font (size 1.27 1.27)) (justify right))
-		(uuid "4e0ff396-38a8-5af5-9572-a0e4542083dd")
+		(uuid "453c07cd-c075-5362-8070-2f3c43d52235")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 43.18 100.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -2977,7 +3131,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6c014e14-a4dc-517a-aa2d-216b4bf64969")
+		(uuid "438b7d01-4896-5298-ae64-3cb0dc07172b")
 		(property "Reference" "C952"
 			(at 58.42 95.25 0)
 			(effects (font (size 1.27 1.27)) (justify left))
@@ -3014,8 +3168,8 @@
 			(at 55.88 96.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "bc122c91-16e4-5ee2-9c6d-4bd1c36d909e"))
-		(pin "2" (uuid "69ef8230-451f-568b-a98c-53c81c9dae61"))
+		(pin "1" (uuid "ffcfb370-8337-5697-b98f-ee705b581b6c"))
+		(pin "2" (uuid "d0b31e33-0ed2-51a5-84ee-3a14b7a76f06"))
 		(instances
 			(project "fast"
 				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/1b721aa9-5e59-5ed4-9dcf-19be184c4dab"
@@ -3028,7 +3182,7 @@
 		(shape bidirectional)
 		(at 55.88 92.71 90)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "e4fa0f88-0e82-5df3-bcb9-f0e6910afbe3")
+		(uuid "d30b25d6-d420-5674-ae80-a83ad5b6a6d1")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 55.88 92.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3038,7 +3192,7 @@
 		(shape bidirectional)
 		(at 55.88 100.33 270)
 		(effects (font (size 1.27 1.27)) (justify right))
-		(uuid "fd83c195-b2a5-5b2a-894a-30296b70966a")
+		(uuid "ddb240fa-a0ea-5162-9687-005c2d93547e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 55.88 100.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3052,7 +3206,7 @@
 		(in_bom no)
 		(on_board no)
 		(dnp no)
-		(uuid "1777d96a-6368-59a8-a49a-cb5149f7f582")
+		(uuid "49bac3d2-7251-5f73-b619-14bf7794d29c")
 		(property "Reference" "#PWR951"
 			(at 81.28 93.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3069,7 +3223,7 @@
 			(at 81.28 96.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "bd2a0b27-348e-5ae0-acea-0bcebb39deea"))
+		(pin "1" (uuid "a8a3614c-f76f-5c29-882a-e613872d622d"))
 		(instances
 			(project "fast"
 				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/1b721aa9-5e59-5ed4-9dcf-19be184c4dab"
@@ -3082,16 +3236,21 @@
 		(shape input)
 		(at 81.28 96.52 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c9ed3511-68af-52f9-ad41-428a472afc73")
+		(uuid "aa182dfa-9102-5d28-befe-7e38c58f9445")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 81.28 96.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(text "The plug stands at least 80 mm from the buttons' plugs, and its cable goes along the other wall (specification, section 8)."
+	(text "The firmware sets the tone's size, once per board, so that its top doesn't clip."
 		(at 17.779999999999998 127.00000000000001 0)
 		(effects (font (size 1.524 1.524)) (justify left))
-		(uuid "22b8a251-12a3-5e59-991f-b23939df4e6f")
+		(uuid "ba2668f2-bb6a-547a-9dab-9bf701f00785")
+	)
+	(text "The plug stands at least 80 mm from the buttons' plugs, and its cable goes along the other wall (specification, section 8)."
+		(at 17.779999999999998 129.54000000000002 0)
+		(effects (font (size 1.524 1.524)) (justify left))
+		(uuid "9d5f1260-2ffc-5c83-8546-42554b6d4a2b")
 	)
 	(embedded_fonts no)
 )

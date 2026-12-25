@@ -124,6 +124,9 @@ def faults(messages, parts, types, rows, trace):
     for g, who in sorted(driven.items()):
         if len(who) > 1 and {k for _, k, _ in who} != WIRED_OR.get(g):
             out.append(f"net {g} is driven {len(who)} times: {', '.join(f'{r} {k} pin {n}' for r, k, n in who)}")
+    box = Counter(k for k, v, f, p in parts.values() if "CHASSIS" in p.values())
+    if box != Counter(("MountingHole_Pad", "R1206_1M_800V", "C1206_10n_1kV")) or sum(k == "MountingHole" and not p for k, v, f, p in parts.values()) != 5:
+        out.append(f"box: one hole with a pad, 1 Mohm and 10 nF, and five bare holes wanted; found {dict(box)}")
     for s, (a, b) in signals.items():
         who = driven.get(top(s), [])
         if not who and s not in PASSIVE:
@@ -169,6 +172,7 @@ def selftest(messages, parts, types, rows, trace):
         ("LIGHT said to come from sheet 6", parts, [r | {"from_sheet": "6", "to_sheet": "4, 5"} if r["signal"] == "LIGHT" else r for r in rows], trace, "signal LIGHT: driven by"),
         ("TEMP left open at the microcontroller", put(m, pin(m, "TEMP"), "NC"), rows, trace, "is open without a reason"),
         ("a net with one end", put(m, pin(m, "TEMP"), "TEMP_X"), rows, trace, "net TEMP_X has one end"),
+        ("0 V at the hole to the box", put("H1", "1", "GND"), rows, trace, "box: one hole"),
         ("a row of section 8 without a line", parts, rows, trace[:20] + trace[21:], "section 8, row 21"),
         ("a part of section 8 taken out", {r: v for r, v in parts.items() if r != find("INA180A2")}, rows, trace, "no part INA180A2@IMOT_RAW"),
     ]
