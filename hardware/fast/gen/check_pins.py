@@ -39,7 +39,7 @@ COUNTS = [
     (r"Y\d", BUF, 1, "ENC_A ENC_B ENC_Z"),
     (r"IN[AB]", "TC4427A", 2, "LEG_A1 LEG_A2 LEG_B1 LEG_B2"),
 ]
-ANALOG = "VPACK_A VPACK_B VBUS_SENSE VMOT_SENSE IMOT ISENSE_A_MCU ISENSE_B_MCU TEMP V9_SENSE V5_SENSE V3F_SENSE".split()
+ANALOG = "VPACK_A VPACK_B VBUS_SENSE VMOT_SENSE IMOT ISENSE_A_MCU ISENSE_B_MCU TEMP V9_SENSE V5_SENSE V5P_SENSE V3F_SENSE".split()
 # lines that leave the board: they may go below ground
 OUTSIDE = "VPACK_A VPACK_B TEMP FLOAT BTN_PRIME BTN_PURGE BTN_PURGE_LATCH BTN_CLEAR".split()
 # what each signal needs of its pin; the part in brackets is the unit: the same within a group, no other group on it
@@ -70,7 +70,7 @@ MUST = {
           "BTN_CLEAR FLOAT": "pull-up to 3.3 V of this chip", "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V", "SWCLK": "10 kohm to ground"},
     FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on", "PERM_MOTOR PERM_READY": "BAT54 to the FPGA's 3.3 V", "PERM_MOTOR NUMBER PERM_READY": "PULLMODE=NONE",
            "LEG_A1 LEG_B1": "1 kohm in series of its own", "LEG_A1 LEG_A2 LEG_B1 LEG_B2": "10 kohm in series",
-           "RUN_A RUN_B I_START LIGHT HEARTBEAT ACCEPTED FRAME READY REQ FOURTH": "1 kohm in series",
+           "RUN_A RUN_B I_START LIGHT HEARTBEAT ACCEPTED FRAME READY": "1 kohm in series",
            "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V"},
 }
 
@@ -78,6 +78,8 @@ MUST = {
 HIGH, RAIL = 5.3, (3.1, 3.5)               # V: the most that passes as good 5 V; the window of a good 3.3 V (5.1)
 SOUND, COLD = 3.4, 0                       # V: the most a sound 3.3 V regulator gives [TPS7A45 sheet]; C: the cold end, where a diode drops most
 FPGA_MAX, FPGA_HIGH = 3.75, 2.0            # V: absolute maximum at a pin; high from here (LVCMOS33) [XO2 sheet]
+MCU_HIGH = 0.7 * RAIL[1]                   # V: surely high for the microcontroller, at its highest supply [Table 51]
+SMALL = {"V5P_SENSE": 5.25}                # V: the only analog input allowed where a pin bears 0.3 V without supply, and the most ahead of its divider
 MCU_ABOVE = 4.0                            # V above its supply at an FT pin, internal pulls off [Table 18]
 DROP, LEAK, PART = 0.05, 10e-6, 0.01       # V lost in an output at 1 mA [C, 0.4 V at 8 mA]; A into a pin with its clamp on; resistors
 SCHOTTKY, CLAMPED = 0.24, 1e-4             # V across a BAT54 at 0.1 mA, the most at 25 C [its sheet]
@@ -207,6 +209,11 @@ def pushed_back(pull, series):
     return RAIL[1] + (HIGH - RAIL[1]) * pull * (1 + PART) / (pull * (1 + PART) + series * (1 - PART))
 
 
+def pulled_low(pull, series):
+    """Volts on a line that both chips read, if a broken FPGA drives its input low."""
+    return RAIL[0] * series * (1 - PART) / (series * (1 - PART) + pull * (1 + PART))
+
+
 def crossing(rows, plans, supply=SOUND):
     """One chip's 3.3 V at 5 V: does any line harm the other chip? Returns findings and figures."""
     out, volts = [], {}
@@ -253,7 +260,11 @@ def crossing(rows, plans, supply=SOUND):
                     out.append(f"{s}: its pull-up isn't at the FPGA's 3.3 V")
                     continue
                 most = pushed_back(float(m[1]), float(m[2]))
-                volts[s] = f"{most:.2f} V"
+                own = re.search(r"3\.3 V; ([\d.]+) kohm in series", far)
+                least = pulled_low(float(m[1]), float(own[1])) if own else 0
+                volts[s] = f"{most:.2f} V, held low by the FPGA {least:.2f} V"
+                if least < MCU_HIGH:
+                    out.append(f"{s}: a broken FPGA alone can make a press or request, {least:.2f} V")
             else:
                 if s in YESES:                                               # the other way round: this chip must not say yes for the FPGA
                     m = re.search(r"10 kohm to ground at the AND gate; ([\d.]+) kohm in series of its own", near)
@@ -280,7 +291,9 @@ def plan_mcu(at, comes, real, table):
         if (s in ANALOG) != (r["function"] == "ADC"):
             out.append(f"{s}: analog at one place, not at the other")
         if s in ANALOG and p in PORTS["dac"]:
-            out.append(f"{s}: {p} bears only 0.3 V without supply")
+            m = re.match(r"divider, ([\d.]+) kohm in series and ([\d.]+) kohm to ground", r["outside"])
+            if s not in SMALL or not m or SMALL[s] * float(m[2]) / (float(m[2]) + float(m[1]) * (1 - 2 * PART)) > 0.3:
+                out.append(f"{s}: {p} bears only 0.3 V without supply")
         if s in OUTSIDE and p in PORTS["no current below ground"]:
             out.append(f"{s}: comes from outside the board, and {p} bears no current below ground")
         if drives and p in PORTS["pull-down after reset"]:
@@ -459,6 +472,10 @@ def plants(rows, pins, plans):
         ("the encoder at the timer of the step count", *swap(MCU, "ENC_A", "PB4", "TIM3_CH1"), "is taken by"),
         ("the FPGA's frame at an ordinary pin", *swap(MCU, "FRAME", "PB8", "GPIO"), "isn't a pin for serial"),
         ("an analog input at PA4", *swap(MCU, "V9_SENSE", "PA4"), "only 0.3 V"),
+        ("the ports' 5 V at PA4 behind a divider like that of the other 5 V", *at(MCU, "V5P_SENSE", outside="divider, 10 kohm in series and 10 kohm to ground, 100 nF"), "only 0.3 V"),
+        ("the ports' 5 V at PA4 without its divider", *at(MCU, "V5P_SENSE", outside="1 kohm in series"), "only 0.3 V"),
+        ("1 kohm from the request to the FPGA: broken, it alone makes a request", *at(FPGA, "REQ", outside="1 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series"), "a broken FPGA alone"),
+        ("4.7 kohm from a button to the FPGA", *at(FPGA, "BTN_PRIME", outside="2 kohm pull-up to the FPGA's 3.3 V; 4.7 kohm in series"), "a broken FPGA alone"),
         ("a pack reading at PB0", *swap(MCU, "VPACK_A", "PB0"), "no current below ground"),
         ("a permission at PD0", *swap(MCU, "PERM_MOTOR", "PD0"), "pull-down after reset"),
         ("a permission at PC13", *swap(MCU, "PERM_MOTOR", "PC13"), "can't source"),

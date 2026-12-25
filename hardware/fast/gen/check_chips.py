@@ -47,10 +47,10 @@ def expected():
     return e + ["Q BSS138 1>RESTART_GATE 2>GND 3>FPGA_RESTART"]
 
 
-# Drawn ahead of the pin plans; their author enters it. As soon as a plan says it, the line here must go.
-AHEAD = {("STM32G081RBT6", "21"): {"signal": "V5P_SENSE", "direction": "in", "function": "ADC", "outside": "divider"}}
-
-
+# Where the sheets differ from the pin plans, with what is drawn now. As soon as both are the same, the line here must go.
+# Planned since 2026-12-25, not drawn yet: 10 kohm instead of 1 from these five lines to the FPGA (specification, 3.1.1).
+NOT_YET = {s: {"outside": f"{pull} kohm pull-up to the FPGA's 3.3 V; 1 kohm in series"} for s, pull in (("74", 2), ("75", 2), ("78", 2), ("98", 1), ("99", 1))}
+AHEAD = {("LCMXO2-1200HC", n): old for n, old in NOT_YET.items()}
 def plans(ahead=True):
     out = {k: {r["pin"]: r for r in csv.DictReader(open(FAST / f"pins-{f}.csv", newline=""))} for k, f in (("LCMXO2-1200HC", "fpga"), ("STM32G081RBT6", "microcontroller"))}
     for (k, n), new in AHEAD.items() if ahead else ():
@@ -137,7 +137,7 @@ def faults(parts, all_parts, drawn):
     out = [f"missing or wrong: {' '.join(i)}" for i in (want - have)] + [f"not expected: {' '.join(i)}" for i in (have - want)]
     out += pin_faults(parts, all_parts, drawn)
     now = plans(ahead=False)
-    out += [f"{k} pin {n}: the plan has it now, take it out of AHEAD" for (k, n), new in AHEAD.items() if all(now[k][n][c] == v for c, v in new.items())]
+    out += [f"{k} pin {n}: the plan and the sheet are the same now, take it out of AHEAD" for (k, n), new in AHEAD.items() if all(now[k][n][c] == v for c, v in new.items())]
     f, m = chip(parts, "LCMXO2-1200HC"), chip(parts, "STM32G081RBT6")
     out += [f"JTAG: the FPGA's pin {n} is {s}, but on {f[n]}" for n, (s, d) in JTAG.items() if f[n] != s]
     reach = {n for n in m.values() if n not in ("GND", M, NC)}
@@ -233,7 +233,7 @@ if __name__ == "__main__":
             (FAST / "pins" / n).write_text(t)
     bad = faults(parts, all_parts, drawn) + file_faults(parts)
     print("\n".join(bad) if bad else f"sheets 5 and 6: {len(parts)} parts as listed, 164 pins as in the plans, JTAG as in Lattice's guide, pin files up to date")
-    print(f"drawn ahead of the pin plans, for their author to enter: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD)}")
+    print(f"the sheet still differs from the pin plan: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD)}")
     if "--selftest" in sys.argv:
         bad += selftest(parts, all_parts, drawn)
     sys.exit(bool(bad))

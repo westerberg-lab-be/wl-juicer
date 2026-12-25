@@ -58,7 +58,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [x] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1). `UNLOCK`, the stop and `HELLO` agreed on paper on 2026-12-24; `RUN`, `SET` and `CONFIRM` too, by wl-xcon (same wire, no change for the pins). The owner's yes to the stop and its lock is reported by wl-sync; **confirm it with the owner before anything is ordered.** The port is planned as fitted.
 - [x] Compare the signal list with the pin table by script: `hardware/fast/gen/check_pins.py`. Every chip pin that a signal names exists, with a fitting type, and there are enough of each kind. It found that the gate for the start/run offset has to be on sheet 4: `START_5V` is new.
 - [x] **The microcontroller counts the commanded steps itself** (5.1): `LEG_A1` and `LEG_B1` at TIM3 in encoder mode, 43 of 59 pins. Shown by `hardware/fast/sim/step_count.py`. Levels, load on the FPGA, a resistor of its own for each line, the legs at rest, `ALIGN` and the leg test are answered in 5.1. Commanded steps only; nothing is measured.
-- [x] **The pin plans:** `hardware/fast/pins-microcontroller.csv` and `pins-fpga.csv`; the reasons are in `hardware/fast/signals.md`. `check_pins.py --selftest` checks them against the signal list, the pin table and the rules, and finds 60 planted faults. It also calculates the pin voltages of one chip when the other one's 3.3 V rises to 5 V (specification, 3.1.1).
+- [x] **The pin plans:** `hardware/fast/pins-microcontroller.csv` and `pins-fpga.csv`; the reasons are in `hardware/fast/signals.md`. `check_pins.py --selftest` checks them against the signal list, the pin table and the rules, and finds 64 planted faults. It also calculates the pin voltages of one chip when the other one's 3.3 V rises to 5 V (specification, 3.1.1).
 - [x] Read the alternate functions a second time, independently: both readings agree (2026-12-25).
 - [x] The fourth fiber is at a serial receive pin of the microcontroller, PC0, and at an ordinary input of the FPGA. The number line is planned.
 - [x] The FPGA maker's guide read for the kept pins (specification, 4.3), and RM0444 for the boot pin and for copying the step count (5.1, 5.7), 2026-12-25.
@@ -109,6 +109,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [x] **Check the directions of the programming plug by hand,** line by line against the sheet: TMS, TCK, TDI into the FPGA, TDO out of it. KiCad doesn't notice a swapped JTAG line, because these four pins are also ordinary ports and stand as bidirectional in the symbol.
 - [x] **The restart after every start of the microcontroller** (specification, 4.3): nothing new on the sheet. Check that a restart line that is cut or held low can't turn the motor.
 - [x] Write the script that makes both pin files.
+- [ ] **10 kΩ instead of 1 at the FPGA** ahead of `REQ`, `FOURTH` and the three buttons (3.1.1). The pin plan has it, sheet 5 not yet; `check_chips.py` names the five pins until it does.
 - **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA; pulling PROGRAMN low can only make it load its own flash again.
 
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
