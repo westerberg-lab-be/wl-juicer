@@ -145,7 +145,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 - **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person: CLEAR at the pump (the switch in Xcon is only planned, 8.5). If such a word stands beside another, it wins.
 - As before, a line names every reason since the line before, in the order of this table. The lasting state is in the next line, at most 1.1 s later.
 - `armed=0` never comes with `why=none`.
-- "CLEAR" is the button at the box, for every lock. The owner also wants a switch in Xcon: planned, way not settled (8.5).
+- "CLEAR" is the button at the box, for every lock. The owner also wants a switch in Xcon: planned, not agreed (8.5, 8.6).
 
 ## 5. After a missing dose
 
@@ -363,22 +363,35 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - **The same alert if the pump isn't ready for more than about 70 s, whatever the reason** (our addition, not the owner's word). Example: a sender that never pauses for 1 s keeps the pump dark with `why=quiet`. The animal gets nothing, and no staff word appears.
   - **Not during a deliberate hold** of the reward line (8.3).
   - A PRIME or PURGE needs no exception: one press and the start after it take at most about 25 s. If `gate` lasts longer, a button is still pressed, and the alert is right.
-- **A switch that clears a lock** (the owner: "Or a switch in xcon"). **Planned, way not settled; the pump has no way in for it today.** Our recommendation, and wl-sync's: the reserved fourth fiber, steady light = stop, a pattern of pulses of different lengths = unlock. The requirements are in the specification, 4.3.1. In short:
-  - only a person's act sends it, once; never a program by itself;
-  - it counts only if it begins after the lock; any wrong length discards it;
-  - a stop, its end, a long light, a flicker, a broken fiber or a restarting sender unlock nothing;
-  - `trip` still needs the power off for 10 s first; the count of the minute isn't emptied;
-  - one pattern per confirmation, never repeated; none after a restart of wl-xcon;
-  - it is accepted only while the pump is locked, and once per lock; a plain level never unlocks;
-  - after a restart of the pump, dark must be seen before a pattern counts.
+- **A switch that clears a lock** (the owner: "Or a switch in xcon"). **Planned, not agreed, not fitted; the pump has no way in for it today.** You proposed a serial message on a fourth fiber. Our version of it is below, with three changes. The full text and the reasons: specification, 4.3.1.
+  - **Before it unlocks** ("In person or on camera"; this replaces "Look on camera, confirm" of the same day): a person confirms with their name that they looked at the animal and the juicer, there or on camera. This also works on a rig without a camera, if someone has gone to look. The name and the reason for the lock are recorded. The pump can't check any of this.
+  - **Which locks:** all of them ("All from Xcon"), also `limit` and `extra`. Only `trip` needs the power off at the box first.
 
-  wl-xcon and wl-sync must agree first.
+### 8.6 The fourth fiber, planned
+**wl-xcon and wl-sync must agree first. Whether the stop is fitted is the owner's decision; wl-sync asks.**
 
-  **What the owner wants before it unlocks** ("In person or on camera"; this replaces "Look on camera, confirm" of the same day): a person confirms with their name that they looked at the animal and the juicer, there or on camera. This also works on a rig without a camera, if someone has gone to look. The name and the reason for the lock are recorded. The pump can't check any of this.
+9600 baud, 8N1. Dark is idle, light is a 0 bit.
 
-  **Which locks:** all of them ("All from Xcon"), also `limit` and `extra`. Only `trip` needs the power off at the box first.
+| You send | The pump |
+|---|---|
+| `UNLOCK lock=2718281829 why=limit *HH` | Does what CLEAR does, if number, reason and checksum all fit. `trip` still needs the power off for 10 s first |
+| Steady light (a serial break) for at least 3 s | Stops after 50 ms, PRIME and PURGE included. **After 2 s it is locked,** `why=stop` |
+| `HELLO *HH` | Only counts it: the test that the fiber works. At the start of each session |
 
-  **Only a proposal of ours, not decided, and it would limit "All from Xcon":** a pattern that comes while nothing is locked, or a second lock within 10 minutes of an unlock from Xcon, switches this way off until CLEAR is held at the box. It is meant for a sender that repeats the pattern by a fault.
+**Changed against your proposal**
+1. **The number comes from the pump.** The status line shows `lock=`, a new number for every lock and for every reason added to it. You copy it. You store nothing, and an old message never fits again.
+2. **A stop held for 2 s locks the pump** (part of the question the owner is asked about the stop). Otherwise a restart of your computer would end the stop, and the pump would get ready with nobody having looked. So you needn't hold the light for minutes. Shorter light is only a pause; the pump gets ready again after about 5 s.
+3. **A stop also ends PRIME and PURGE.**
+
+**What you keep to**
+- `why` in the message is copied from the locking words of the status line, in the same order. Checksum as there.
+- **One message per confirmation, never repeated by the program,** none after a restart. The program never unlocks by itself.
+- At least 20 ms of dark before the message; all of it within 500 ms.
+- **The result is only in the status line.** `lock=0` within 100 ms: accepted; `armed=1` follows after about 5 s. No change within 2 s: refused or lost. Then a person looks and confirms again.
+- A stop may be repeated and needs no confirmation. Check that `why=stop` comes with a `lock` number; if not, send it again.
+- With no status line there is no number, so no unlock. A stop still works.
+
+**New in the status line, only if this is agreed:** `lock=` (0 = not locked, any other number = locked), `rx=good,bad`, and the word `stop`. The longest line then has 500 bytes, still under your buffer of 512.
 
 ## 9. For wl-sync only
 
@@ -428,7 +441,7 @@ These four are real differences in what each project counts or records. The revi
 - **Light times, pacing and calibration of `q200` and `q250s50`.** Until they are agreed, both stay unused.
 - The limits after the weighing (wl-xcon).
 - The held line as a deliberate stop (8.3): wl-sync's simulation is to be reviewed, and the use approved.
-- The fourth fiber port at the pump, for a stop and for the switch in Xcon (8.5): its place is reserved, nothing is fitted. If it is, it brings a new `why` word. Who sends, and the lengths of the pattern: wl-xcon and wl-sync.
+- The fourth fiber, for the unlock and the stop (8.6): its place is reserved, nothing is fitted. wl-xcon and wl-sync must agree to the message; the owner decides on the stop.
 - A maximum delay and a running count for the sync box's staff doses at the chair rig (between wl-xcon and wl-sync).
 - The early end of a lost result (Stop, then Hello) hasn't been simulated; only the 90 s wait has.
 - All light times are to be measured on the first real board, before any animal.

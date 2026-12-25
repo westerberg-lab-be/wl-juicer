@@ -31,7 +31,7 @@ tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`]
 | B | 3, 4, 5, 6, 7 | Yes | 1 and 2 |
 | C | 8, then 9, then 10 | No | all of B |
 | D | F1, M1 | Yes, also beside B and C | 2 |
-| E | X1 | Yes, beside everything | nothing |
+| E | X1, X2 | Yes, beside everything | nothing; X2's order waits for the agreement on 4.3.1 and the owner |
 | P | P1, then P2 | Beside everything | **the first pump head in the lab** |
 | Later | J1 | - | F1, M1 **and an assembled board:** task 10, P2, the routing, the owner's yes to the price |
 
@@ -53,7 +53,8 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
 - [ ] List every signal that crosses a sheet.
 - [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time.
-- [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the way for the switch in Xcon** (4.3.1): the fourth fiber, steady light = stop, a pattern = unlock. Who sends it, which lengths, and that both chips can read it on the reserved pins.
+- [ ] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1): the unlock message with the pump's own lock number, the stop that locks after 2 s, `HELLO`, and the new status fields `lock` and `rx`.
+- [ ] The microcontroller's pin for the fourth fiber must be a serial receive pin; the FPGA's may be any input.
 - [ ] Plan the pins, the reserved fourth input and the number line (4.3) included; count them.
 - **Closed when:** every signal between 9 V, 5 V, 3.3 V and rail has a safe state for "one supply missing"; the microcontroller needs at most 44 pins (the spec counts 43 with the reserved input and the number line). Otherwise the 64-pin type is taken.
 
@@ -91,8 +92,8 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
 - **In:** tasks 1, 2; sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
-- [ ] **Before the fiber sheet:** the way for the switch in Xcon is agreed (task 2), and the owner has decided about the stop. **wl-sync asks the owner, once, with all options;** don't ask separately. No answer means: reserved, not fitted. If the switch uses this port, it is fitted for that.
-- [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read "no stop, no unlock".
+- [ ] **Before the fiber sheet:** the fourth fiber's message is agreed (task 2), and the owner has decided about the stop. **wl-sync asks the owner, once, with all options;** don't ask separately. No answer means: reserved, not fitted. If the switch uses this port, it is fitted for that.
+- [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
 
@@ -157,9 +158,12 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Simulate both chips together: slow passes of the loop, single false edges, requests during a closure, power cuts during a memory write.
 - [ ] The minute limit across restarts (5.3): both chips, each alone, a torn or unreadable memory, **a silent write failure that the restart cures (for the number and for the lock)**, a broken number line, cut after cut, a sender that never pauses. Compare with `hardware/fast/sim/minute_after_restart.py`.
 - [ ] **The arithmetic of the minute's number, on its own:** compare it with a plain list of the times of all doses, over random series. Nothing in the pump would find a mistake there. **Planted faults:** one dose too few, and a dose dropped 1 s too early; the test must find both.
-- [ ] If the fourth fiber is fitted: every fault of 4.3.1 unlocks nothing.
+- [ ] **The fourth fiber (4.3.1), if agreed:**
+  - Unlocks: right message; wrong number, reason or checksum; one bit flipped at every place; the same message twice; a recording from an earlier lock; a second reason added while the message is on its way; not locked; `trip` without the power off; both chips restarted between lock and message; memory replaced.
+  - Stop: light of 1, 49, 51 ms, 1.9 and 2.1 s; in a dose, in PRIME, while locked; light that ends when the sender restarts; light still on at CLEAR.
+  - Noise: random light and dark for hours unlocks nothing. **Planted faults:** a pump that takes any number, and one that keeps the old number when a reason is added; the test must find both.
 - [ ] Remove each check once.
-- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
+- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes (500 with the fourth fiber's fields) and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
 
 ### Task X1: Light decoder for wl-xarcade
 - **In:** the interface, sections 1 and 7, for `q250` only.
@@ -167,6 +171,24 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Make the recordings from `hardware/fast/sim/`, marked as simulated.
 - [ ] Write the decoder; agree its form with wl-xarcade before it is delivered.
 - **Closed when:** every recording gives the right count; with noise added it never counts more doses than were given. Delivered **with the firmware, before wl-xarcade's bench day.** Repeated with recordings from the first real board, before any animal.
+
+### Task X2: The sender of the fourth fiber
+**Designed by wl-xcon, calculated, neither built nor simulated.** About $65 in parts, one per rig. It is a USB serial cable (FTDI TTL-232R-5V) and an HFBR-1414TZ with a constant-current driver, so that the light doesn't follow the USB voltage.
+- **Circuit:** LED from +5 V to the collector of Q2 (2N4401BU), its emitter through 18.7 Ω to ground. A TLV431ALPRAG holds that resistor's voltage: reference at Q2's emitter, cathode at Q2's base, 1 kΩ from there to +5 V. Q1 (2N4401) pulls Q2's base low; its own base sits at TXD through 4.75 kΩ, with 10 kΩ to ground. 4.75 kΩ from TXD to +5 V. So TXD high, open or absent = dark; TXD low (a 0 bit or a break) = light.
+- **Figures** [C, wl-xcon]: 63.5-68.3 mA, launched power -19.8 to -10.8 dBm, about 73 mA of the 75 mA the cable may give.
+- **In:** 4.3.1; the maker's sheets of the cable and its chip, **in their current editions** (not confirmed: chip 2.15, cable 2.02).
+- **Out:** simulation, a judgment, a test record.
+- [ ] **We owe, before any order: simulate the TLV431's loop** through Q2 and the LED: phase margin, overshoot of the light at each edge, light at switch-on, over 4.5-5.25 V, 5-45 °C and the parts' spread. Show that the simulation finds a loop that rings.
+- [ ] **We owe, before any order: judge the 2 mA left under the 75 mA,** with all tolerances and the cable's own current. The alternative is 19.6 Ω instead of 18.7 Ω: about 5 % less light and current. Check the received power with it.
+- [ ] wl-xcon switches off USB suspend for this port.
+- [ ] The owner places or approves the order.
+- [ ] **On arrival, with a scope at the receiver's output:**
+  - rising and falling edges, and no ringing (ours);
+  - flicker at plug-in, at unplugging, and at a restart of the computer: **its longest light must stay below 50 ms,** otherwise the pause time of 4.3.1 goes up;
+  - TXD when idle and with no program running: dark;
+  - a break held for minutes: light steady, parts not hot, and the break doesn't end by itself;
+  - light power at the pump's receiver, through the real cable: between -24 and -10 dBm.
+- **Closed when:** all of it is recorded, and the 50 ms and 2 s of 4.3.1 are confirmed or changed.
 
 **Task S1 (a rotation sensor in the head) is dropped:** the owner chose "Visual inspection only. Weigh sensor as a revision down the road" on 2026-12-24.
 

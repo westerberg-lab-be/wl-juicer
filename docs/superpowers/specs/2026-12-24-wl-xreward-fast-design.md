@@ -381,39 +381,65 @@ In: request, encoder A/B/Z, PRIME, PURGE, the permission, trip latch, straps, **
 - **"Run" also goes to the microcontroller,** as the start signal for the leg test. One pin more: 41 of 44, 42 with the reserved input below, 43 with the number line.
 - **Number line, microcontroller to FPGA** (new, 2026-12-24): after a restart, and only before the next permission `ready`, it hands over one number: the doses of the last minute (5.3). One wire, one pin on each side, sent with its complement and a checksum. **It can't ask for a dose, raise the limit or clear a lock.**
 - Programming pins on an inside connector only; none wired to the microcontroller.
-- **Reserved, not fitted: a fourth fiber port, "light means stop"** [K]. Whether the stop is ever fitted is an open decision of the owner (section 14). **The same port is the recommended way for the owner's switch in Xcon** (4.3.1).
+- **Reserved, not fitted: a fourth fiber port for unlock and stop from Xcon** [K], 4.3.1. Whether the stop is ever fitted is an open decision of the owner (section 14).
   - Reserved now: the receiver's footprint, one FPGA pin (6 spare left, the number line counted), one microcontroller pin and the place in the front wall, X 142 mm, closed with a plug. Both chips read it. **An empty place reads "no stop".**
-  - As a stop it could only take the permission away: no dose; PRIME still works. After it the pump gets ready by itself.
-  - Its weak side: a broken or unplugged fiber isn't noticed, so it would need a test at the start of each session.
-  - If fitted, it needs a new `why` word, agreed with wl-xcon and wl-sync first.
-#### 4.3.1 Unlocking from Xcon: planned, way not settled
-The owner wants a lock to be cleared by the button at the box "or a switch in xcon" (2026-12-24). **The pump has no way in for it today.** wl-xcon and wl-sync must agree before anything is drawn. The button at the box stays.
+#### 4.3.1 The fourth fiber: unlock and stop from Xcon. Planned, not agreed, not fitted
+The owner wants a lock to be cleared by the button at the box "or a switch in xcon" (2026-12-24). **The pump has no way in for it today.** wl-xcon proposed a serial message, and both peers prefer a separate fiber to the reward line. **wl-xcon and wl-sync must agree to the text below before anything is drawn. Whether the stop is fitted is the owner's decision; wl-sync asks.** The button at the box stays.
 
-| Way | For | Against |
-|---|---|---|
-| **(a) The reserved fourth fiber: steady light = stop, a pattern = unlock. Recommended** [K] | Apart from the reward line. Its place and pins are reserved | One more fiber, receiver and sender: roughly €50-90 a juicer with cable [A, no prices read]. Something must send it |
-| (b) A pattern on the reward fiber | No new parts | It would be logged as reward commands, and a pulse over 100 ms raises wl-sync's stuck-line alarm. "May dose again" would share the wire whose faults the lock guards against, and holding that line is the possible stop |
-| (c) A hand switch on its own wire or fiber, without Xcon | No software in between | Not in Xcon, so not what the owner asked for. Same port and parts as (a) |
+**Why not the reward fiber:** a message there would be logged as reward commands, a pulse over 100 ms raises wl-sync's stuck-line alarm, and "may dose again" would share the wire whose faults the lock guards against. The fourth fiber comes from Xcon's computer and doesn't pass through the sync box, so it also works when that box has failed.
 
-wl-sync advises (a) too. Its own simulation of 341 single faults in its box (one draw, not reviewed): 331 gave no high longer than 20 ms, 7 gave one that never ends, 3 gave two of about 3 s each; none gave a pattern of several long pulses. A chattering contact, or a supply that comes and goes, wasn't in it and could make any length.
+**The line:** 9600 baud, 8N1. **Dark is idle.** Light is a 0 bit, as on the status fiber. A dark, cut or unplugged fiber, an unfitted receiver and a sender without power all mean: no stop, no unlock.
 
-**Requirements for (a)**
-1. The unlock is a pattern of several light pulses of **different** lengths. One wrong length, of light or of dark, discards all of it; a new try needs a stretch of dark first.
-2. It counts only if it **begins** after the lock, like the button.
-3. The end of a stop never reads as an unlock. Neither does one long light, or its end.
-4. A broken, dark, stuck or flickering fiber, and a sender that restarts, unlock nothing. **After a restart of the pump, dark must be seen before a pattern counts:** a pattern already under way is ignored.
-5. An empty place reads "no stop, no unlock".
-6. **Only a person's act sends it, never a program by itself.** One confirmation sends one pattern, never repeated, and none after a restart of the program.
-7. **It is accepted only while the pump is locked, and once per lock.** A plain level never unlocks.
-8. It clears what the button clears, no more. `trip` still needs the power off for 10 s first. The count of the minute stays, and so do the dark, the quiet line and the self-test.
+**Unlock: one message, read by the microcontroller only**
 
-**It doesn't help against the double fault of section 11, point 10:** that one never locks the pump. If the pump is locked for another reason, an unlock lets that fault go on.
+`UNLOCK lock=2718281829 why=limit *HH`
 
-**Before it unlocks** [O: "In person or on camera"]: a person confirms with their name that they looked at the animal and the juicer, there or on camera. The name and the reason for the lock are recorded. The pump can't check any of this: it is Xcon's to keep.
+| Part | Rule |
+|---|---|
+| `lock` | **The pump's own number for this lock** (new field in the status line, below). The sender copies it |
+| `why` | The locking words exactly as the status line shows them, in the same order |
+| `*HH`, line end | Checksum as in the status line |
 
-**Which locks** [O: "All from Xcon", against the recommendation]: every lock, also after the minute limit or an extra dose. After `trip` the power must be off at the box first.
+- **The number comes from the pump, not from the sender** (changed against the proposal). A sender's own counter would have to survive restarts, a new computer and a new memory chip on two sides, and would either lock staff out or let an old message count again. Here the sender stores nothing.
+  - 32 bits, in the FRAM in the same record as the lock, read back like it (5.3). It starts at a random number, like `conf`, and goes up by one with **every new lock and every reason added to a lock.** It is never used twice, and it survives a restart together with the lock.
+  - So a recording, a repeat or a late message never fits a later lock, and a message for another pump doesn't fit this one. "Once per lock" follows by itself.
+  - If the FRAM can't be read (`memory`), the old number is gone: the chip's random generator draws a new one. An old message then fits with a chance of 1 in 4 billion.
+  - If a second reason comes while a person is looking, the number changes and the unlock is refused: the person confirmed something else.
+- **Accepted only if everything fits:** the pump is locked; number and reason match; checksum right; at least 20 ms of dark before the first letter; the whole message within 500 ms; no framing error. One mistake discards all of it.
+- **It does what CLEAR does, no more.** `trip` still needs the power off for 10 s first. The count of the minute, the dark, the quiet line and the self-test stay.
+- **How the sender learns the result:** only from the status line. Accepted: `lock=0` within 100 ms, `armed=1` about 5 s later. **No change within 2 s: refused or lost.** The sender says so and **doesn't repeat by itself;** a person looks and confirms again.
 
-**Open proposal of ours, not decided** [K]: a sender that repeats the pattern by a fault could clear lock after lock, because each new lock accepts one again. So a pattern that comes while nothing is locked, or a second lock within 10 minutes of an unlock from Xcon, could switch this way off until CLEAR is held at the box. **That would limit "All from Xcon".**
+**Stop: steady light, seen by both chips without reading text**
+
+| Light without a break | What happens |
+|---|---|
+| up to 1 ms | Part of a letter (at most 9 bits, 0.94 ms) |
+| **50 ms** | **Pause:** the FPGA goes to `STOPPED` and empties its queue; the microcontroller takes `ready` away and, 30 ms later, the motor permission. A dose that is turning ends as `unknown` |
+| **2 s** | **Locked, `why=stop`** (new word), kept in the FRAM like every lock. CLEAR or an unlock ends it |
+
+- **Why 50 ms:** 50 times longer than any letter, and less than one dose. A shorter flicker does nothing. A longer one costs a pause of about 5 s and the rest of that reward, never juice. **Both times are to be checked against wl-xcon's arrival tests.**
+- **Why a deliberate stop locks** (changed against the proposal, and against the earlier text here): the light can end without anybody wanting it, when the sender's computer restarts, its cable is pulled or its USB port sleeps. **Then a pump that gets ready by itself would let the same fault pour again, with nobody having looked.** With the lock the sender needn't hold the light, a dead sender can't undo a stop, and the look and the name come with the unlock. The price: a sender stuck at light locks the pump until somebody comes. It needs somebody anyway. **The lock belongs to the question the owner is asked about the stop:** after it the animal gets no juice until a person unlocks.
+- **After a pause below 2 s** the pump gets ready by itself: dark for at least 3.4 s, then the quiet line and the self-test. A pause is treated as a disturbance, not as a decision. So the sender holds a stop for at least 3 s, then checks for `why=stop` with a `lock` number, and sends it again if that is missing.
+- **It stops PRIME and PURGE too** (changed: they were to go on). The motor permission falls, which opens the supply switch apart from the FPGA. So it also ends a pump whose dose logic runs away. The button must be pressed again afterwards.
+- **A stop while locked** adds the word `stop`, once, and so gives a new number after 2 s. An unlock on its way then no longer fits.
+- **An unlock during a stop** can't arrive: the light is steady, no letter gets through. While the light is on, nothing unlocks for long: after CLEAR the lock comes back in 2 s. Staff unplug the fiber.
+- A stop may be repeated at any time and needs no confirmation.
+
+**Its weak side: a dead fiber isn't noticed when a stop is needed.** So a third message, `HELLO *HH`, changes nothing and is only counted. Xcon sends it at the start of each session, and again about once a minute if it likes, and sees the count rise.
+
+**New in the status line, if this is agreed:** `lock=` (0 = not locked; **any other number = locked,** one rule for every reader), `rx=good,bad` (messages with a right checksum, messages refused or damaged; each stops counting at 65535, and starts at 0 with `boot`), and the word `stop`. The longest line grows from 464 to 500 bytes [C], still under 512, **with 12 bytes to spare: no further field after these.**
+
+**It stays with Xcon** [O]
+- **Before it unlocks** ("In person or on camera"): a person confirms with their name that they looked at the animal and the juicer, there or on camera. The name and the reason for the lock are recorded.
+- **Which locks** ("All from Xcon", against the recommendation): every lock, also after the minute limit or an extra dose; after `trip` with the power off at the box first.
+- **One message per confirmation.** The program never unlocks by itself, nor after a restart. The pump can't check any of this. A program that reads the number and answers alone would pass; nothing at the pump can tell.
+
+**Our earlier proposal is withdrawn:** after a stray pattern or a second lock within 10 minutes, only CLEAR at the box. The pump's own number already stops a sender that repeats itself, and "All from Xcon" stays whole.
+
+**An unlock doesn't help against the double fault of section 11, point 10:** that one never locks the pump, and an unlock after another lock lets it go on. **A stop does end it,** and here it also locks.
+
+**At the pump:** HFBR-2412TZ, as the reward input; pull-up to 3.3 V, dark = high = idle. One pin at each chip; the microcontroller's must be a serial receive pin. The port gets an opaque cap when no fiber is in it: room light can read as light, which here means a false stop, never an unlock.
+**The sender** (by wl-xcon, calculated, neither built nor simulated, about $65): the plan, task X2.
 ### 4.4 Properties to be proven formally
 1. The light rises only (a) at the confirmation of an accepted dose: 50 steps issued since its start and the shaft at the threshold; or (b) on entering `READY` after at least 3.5 s of dark.
 2. Dose rises never exceed accepted requests, and each increment of `given` makes exactly one dose rise, followed by at least 22.5 ms of light unless the permission drops.
@@ -493,7 +519,7 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
 - An extra dose never gets a retry: `extra`, locked at once.
 - **A jam during PRIME or PURGE** (shaft more than 2 steps behind) counts as a missing dose: `retry` the first time, `stall` and locked the second time within 100 doses. It adds nothing to `unknown`, because nobody sent a request; `staff` only counts what the shaft turned.
 
-- **CLEAR:** the press must *begin* after the lock, so a stuck button clears nothing. A tripped cut-off also needs the power off for 10 s first. **For every lock** [O]. The owner also wants a switch in Xcon for it: planned, way not settled (4.3.1).
+- **CLEAR:** the press must *begin* after the lock, so a stuck button clears nothing. A tripped cut-off also needs the power off for 10 s first. **For every lock** [O]. The owner also wants a switch in Xcon for it: planned, not agreed (4.3.1).
 - **CLEAR doesn't empty the count of the minute.** After `limit`, the next request may lock the pump again until the oldest doses are 60 s old. So wait a minute, and look for the cause.
 
 ### 5.3 What is remembered
@@ -596,7 +622,7 @@ XREWARD seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 
 - **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person at the pump. If such a word stands beside another, it wins.
 - As before, a line names every reason since the line before, in the order of this table. The lasting state is in the next line, at most 1.1 s later.
 - `armed=0` never comes with `why=none`.
-- "CLEAR" is the button at the box. The switch in Xcon is planned, its way not settled (4.3.1).
+- "CLEAR" is the button at the box. The switch in Xcon is planned, not agreed (4.3.1).
 
 **The rest of the line**
 - **Why the weighed dose isn't sent:** it belongs to wl-xcon. To store it the juicer would need a way in, and its fibers have none: the light only asks for doses. It could also go stale after a tube change without anyone seeing it.
@@ -694,7 +720,9 @@ Extra juice beyond what was asked [C].
 | **Writing to the memory hangs** | Read-back, within 20 ms: locked, `memory` | none; one dose may be unfinished |
 | Wrong number, at a power cut (two faults, or wrong arithmetic in the firmware) | Tests only | at most one full limit too much **per restart** |
 | **Sender never pauses for 1 s after a dark** | `why=quiet`, no lock | none; **no juice** until it pauses |
-| Unlock fiber (4.3.1, if fitted) broken, dark, stuck, flickering | Not a pattern: unlocks nothing. Steady light = stop | none |
+| Fourth fiber (4.3.1, if fitted) broken or dark | `rx` doesn't rise at the session's test message | none; no unlock, **no stop** |
+| Same, flickering or stuck at light | Not a message, so it unlocks nothing. 50 ms of light = pause, 2 s = locked, `stop` | none |
+| An old or repeated unlock message | The number no longer fits | none |
 | FPGA restarts alone | Heartbeat: locked, `clock`; `fboot`. The doses of the last minute count as just given (5.3) | none; the running dose is unknown |
 | Power or FPGA fails between shaft and counter | Restart counts | at most 1 dose given, not counted |
 | Light output stuck on | AND with the microcontroller; no dark, so no count | none |
@@ -865,7 +893,7 @@ Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-b
 
 1. wl-xcon: the limits after the weighing with a + b × N (1.1).
 2. Open, and the owner's to decide; wl-sync asks: a stop from the sync box, or the separate stop input at the pump, whose place is reserved (4.3). wl-xcon and wl-sync are told before the fiber sheet and the pin plan are drawn.
-   **With it: the way for the switch in Xcon** (4.3.1), who sends the pattern, and its lengths. wl-xcon and wl-sync must agree first. wl-sync relies on nothing in the old 60 s wait, but on at least 3.4 s of dark after any stop or power cut; that stays.
+   **With it: the serial message for the switch in Xcon** (4.3.1): the pump's own number for each lock, a stop that locks after 2 s, and the new status fields. wl-xcon and wl-sync must agree first. wl-sync relies on nothing in the old 60 s wait, but on at least 3.4 s of dark after any stop or power cut; that stays.
 3. wl-sync: reran its faults with these figures, nothing worse in kind. It lengthens its button's pulse to 5.9-13.3 ms; our limits are in 4.2.
 
 **Bench, or first board**
