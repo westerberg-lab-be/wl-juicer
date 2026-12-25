@@ -1,0 +1,101 @@
+pin,name,signal,direction,bank,bank_supply,outside,blank,why
+1,PL2C/L_GPLLT_IN,HEARTBEAT,out,3,3.3 V,1 kohm in series,low: missing,the side of the microcontroller
+2,PL2D/L_GPLLC_IN,READY,out,3,3.3 V,1 kohm in series,low: not ready,as HEARTBEAT
+3,PL3A/PCLKT3_2,FRAME,out,3,3.3 V,1 kohm in series,low: no frame,as HEARTBEAT
+4,PL3B/PCLKC3_2,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+5,VCCIO3,-,supply,3,3.3 V,3.3 V of this chip,-,-
+6,GND,-,supply,-,-,ground,-,-
+7,PL3C,ACCEPTED,out,3,3.3 V,1 kohm in series and 15 nF at the microcontroller,low: none,as HEARTBEAT
+8,PL3D,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+9,PL4A,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+10,PL4B,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+11,VCCIO3,-,supply,3,3.3 V,3.3 V of this chip,-,-
+12,PL5A/PCLKT3_1,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+13,PL5B/PCLKC3_1,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+14,PL5C,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+15,PL5D,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+16,PL8A,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+17,PL8B,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+18,PL8C,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+19,PL8D,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+20,PL9A/PCLKT3_0,ENC_B,in,3,3.3 V,buffer drives it,reads only,as ENC_A
+21,PL9B/PCLKC3_0,ENC_A,in,3,3.3 V,buffer drives it,reads only,beside the buffer
+22,GND,-,supply,-,-,ground,-,-
+23,VCCIO3,-,supply,3,3.3 V,3.3 V of this chip,-,-
+24,PL10C,ENC_Z,in,3,3.3 V,buffer drives it,reads only,as ENC_A
+25,PL10D,-,spare,3,3.3 V,open,weak pull-down,free; pull-down stays on
+26,VCCIO2,-,supply,2,3.3 V,3.3 V of this chip,-,-
+27,PB4C/CSSPIN,-,kept,2,3.3 V,10 kohm pull-up to the FPGA's 3.3 V,start-up or programming pin,kept free
+28,PB4D,LEG_B1,out,2,3.3 V,10 kohm in series at the driver; 1 kohm in series of its own to the microcontroller,low: low sides off,as LEG_A1
+29,PB6A,LEG_B2,out,2,3.3 V,10 kohm in series at the driver,low: low sides off,beside LEG_B1
+30,PB6B,NUMBER,in,2,3.3 V,1 kohm in series and 2.2 kohm to ground; clamp on,reads only; low,bottom bank with clamps; the divider keeps 5.3 V from a failed microcontroller supply below 3.75 V
+31,PB6C/MCLK/CCLK,-,kept,2,3.3 V,open; pull-up inside until loaded,start-up or programming pin,kept free
+32,PB6D/SO/SPISO,-,kept,2,3.3 V,open,start-up or programming pin,kept free
+33,GND,-,supply,-,-,ground,-,-
+34,PB9A/PCLKT2_0,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
+35,PB9B/PCLKC2_0,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
+36,PB11C,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
+37,PB11D,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
+38,PB11A/PCLKT2_1,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
+39,PB11B/PCLKC2_1,-,spare,2,3.3 V,open,weak pull-down,keep free: beside a permission
+40,PB15A,PERM_READY,in,2,3.3 V,33 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on,reads only; can't raise the line,as PERM_MOTOR
+41,PB15B,-,spare,2,3.3 V,open,weak pull-down,keep free: beside a permission
+42,PB18A,PERM_MOTOR,in,2,3.3 V,33 kohm in series; BAT54 to the FPGA's 3.3 V; clamp on,reads only; can't raise the line,33 kohm: this chip can't give the permission itself; only spare pins and ground beside it
+43,PB18B,-,spare,2,3.3 V,open,weak pull-down,keep free: beside a permission
+44,GND,-,supply,-,-,ground,-,-
+45,PB18C,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
+46,VCCIO2,-,supply,2,3.3 V,3.3 V of this chip,-,-
+47,PB18D,-,spare,2,3.3 V,open,weak pull-down,free; pull-down stays on
+48,PB20C/SN,-,kept,2,3.3 V,10 kohm pull-up to the FPGA's 3.3 V: the SPI port of a blank chip stays shut,start-up or programming pin,kept free
+49,PB20D/SI/SISPI,-,kept,2,3.3 V,open,start-up or programming pin,kept free
+50,VCC,-,supply,-,-,3.3 V of this chip,-,-
+51,PR10D,LEG_A2,out,1,3.3 V,10 kohm in series at the driver,low: low sides off,beside LEG_A1
+52,PR10C,LEG_A1,out,1,3.3 V,10 kohm in series at the driver; 1 kohm in series of its own to the microcontroller,low: low sides off,drives the bridge and the step count
+53,PR9D,RUN_A,out,1,3.3 V,10 kohm to ground at the AND gate; 1 kohm in series,low: off,short way to the AND gates
+54,PR9C,RUN_B,out,1,3.3 V,10 kohm to ground at the AND gate; 1 kohm in series,low: off,as RUN_A
+55,VCCIO1,-,supply,1,3.3 V,3.3 V of this chip,-,-
+56,GND,-,supply,-,-,ground,-,-
+57,PR9B,I_START,out,1,3.3 V,10 kohm to ground at the AND gate; 1 kohm in series,low: start current,as RUN_A
+58,PR9A,LIGHT,out,1,3.3 V,10 kohm to ground at the AND gate; 1 kohm in series,low: dark,as RUN_A
+59,PR8D,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+60,PR8C,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+61,PR8A,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+62,PR5D/PCLKC1_0,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+63,PR5C/PCLKT1_0,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+64,PR5B,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+65,PR5A,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+66,PR4D,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+67,PR4C,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+68,PR4B,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+69,PR4A,-,spare,1,3.3 V,open,weak pull-down,free; pull-down stays on
+70,PR3B,-,spare,1,3.3 V,test pad,weak pull-down,free; pull-down stays on
+71,PR3A,-,spare,1,3.3 V,test pad,weak pull-down,free; pull-down stays on
+72,GND,-,supply,-,-,ground,-,-
+73,VCCIO1,-,supply,1,3.3 V,3.3 V of this chip,-,-
+74,PR2B,BTN_PRIME,in,1,3.3 V,2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,reads only; its pull-down can't pull the line low against 2 kohm,short way to the button plugs
+75,PR2A,BTN_PURGE,in,1,3.3 V,2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,as BTN_PRIME,as BTN_PRIME
+76,PT17D/DONE,-,kept,0,3.3 V,"10 kohm pull-up to the FPGA's 3.3 V, test pad",start-up or programming pin,kept free
+77,PT17C/INITN,-,kept,0,3.3 V,open; pull-up inside,start-up or programming pin,kept free
+78,PT16C,BTN_PURGE_LATCH,in,0,3.3 V,2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,as BTN_PRIME,as BTN_PRIME
+79,GND,-,supply,-,-,ground,-,-
+80,VCCIO0,-,supply,0,3.3 V,3.3 V of this chip,-,-
+81,PT15D/PROGRAMN,FPGA_RESTART,in,0,3.3 V,10 kohm pull-up to the FPGA's 3.3 V; drain of the BSS138,pull-up inside: runs,"the one pin that loads the flash again; SDM_PORT = PROGRAMN in the settings, else it is an ordinary port"
+82,PT15C/JTAGENB,-,kept,0,3.3 V,open; ordinary port while the JTAG port is enabled,start-up or programming pin,kept free
+83,PT15B,-,spare,0,3.3 V,open,weak pull-down,free; pull-down stays on
+84,PT15A,-,spare,0,3.3 V,open,weak pull-down,free; pull-down stays on
+85,PT12D/SDA/PCLKC0_0,-,kept,0,3.3 V,4.7 kohm pull-up to the FPGA's 3.3 V: the I2C port of a blank chip stays quiet,start-up or programming pin,kept free
+86,PT12C/SCL/PCLKT0_0,-,kept,0,3.3 V,4.7 kohm pull-up to the FPGA's 3.3 V: the I2C port of a blank chip stays quiet,start-up or programming pin,kept free
+87,PT12B/PCLKC0_1,-,spare,0,3.3 V,open,weak pull-down,free; pull-down stays on
+88,PT12A/PCLKT0_1,CLOCK,in,0,3.3 V,oscillator drives it,reads only,clock input of the FPGA's own network
+89,NC,-,open,-,-,open,-,-
+90,PT11D/TMS,-,kept,0,3.3 V,programming plug; 4.7 kohm pull-up to the FPGA's 3.3 V,start-up or programming pin,kept free
+91,PT11C/TCK,-,kept,0,3.3 V,programming plug; 4.7 kohm to ground,start-up or programming pin,kept free
+92,GND,-,supply,-,-,ground,-,-
+93,VCCIO0,-,supply,0,3.3 V,3.3 V of this chip,-,-
+94,PT10D/TDI,-,kept,0,3.3 V,programming plug; 4.7 kohm pull-up to the FPGA's 3.3 V,start-up or programming pin,kept free
+95,PT10C/TDO,-,kept,0,3.3 V,programming plug; 4.7 kohm pull-up to the FPGA's 3.3 V,start-up or programming pin,kept free
+96,PT10B,-,spare,0,3.3 V,test pad,weak pull-down,free; pull-down stays on
+97,PT10A,-,spare,0,3.3 V,test pad,weak pull-down,free; pull-down stays on
+98,PT9B,FOURTH,in,0,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,reads only; its pull-down can't make a stop against 1 kohm,as REQ
+99,PT9A,REQ,in,0,3.3 V,1 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series,reads only; its pull-down can't make a request against 1 kohm,short way to the receivers
+100,VCC,-,supply,-,-,3.3 V of this chip,-,-
