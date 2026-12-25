@@ -43,6 +43,113 @@ def prime_total(contact, limit=True, latch=True):
     return total, t, most
 
 
+def two_windows(contact, slow=None, turns=TURNS, clears=()):
+    """The owner's rule and, NOT IN THE DESIGN, a second, slow window: `slow` = (fills, s).
+    contact: (start, closed). CLEAR at the times `clears` empties both counts [assumed].
+    Returns the mL in all, the most mL in any hour, when PRIME begins to wait, and the
+    presses that gave less than they asked for."""
+    rules = [(2, 600)] + ([slow] if slow else [])
+    clears, given, waits, first, cut = sorted(clears), [], False, None, 0
+    since, end = -1e9, -1e9
+    for at, closed in contact:
+        while clears and clears[0] <= at:
+            since, waits = clears.pop(0), False
+        if at - end < 1.0:
+            end = at + closed
+            continue
+        end = at + closed
+        lefts = [n * turns - sum(q for a, q in given if a > max(at - s, since)) for n, s in rules]
+        want = min(closed / TURN, turns)
+        q = 0 if waits else min(want, *lefts)
+        cut += q < want - 1e-6
+        if q:
+            given.append((at, q))
+        if not waits and q >= min(lefts) - 1e-6:
+            waits, first = True, at if first is None else first
+    hour = max((sum(q for a, q in given if at <= a < at + 3600) for at, _ in given), default=0)
+    return sum(q for _, q in given) * ML, hour * ML, first, cut
+
+
+def worst_wire(slow, turns=TURNS, hours=48):
+    """The most mL an hour that a regular wire can go on giving without ever being caught:
+    contacts of any length, in groups, one group each period."""
+    best = 0, None
+    full = turns * TURN
+    for closed in (full / 4, full / 2 - 0.06, full / 2, full - 0.06, full):
+        for group in (1, 2, 3, 4, 7, 8):
+            for gap in (1.0, 120.0, 301.0, 601.0):
+                for period in (301, 601, 901, 1201, 1801, 3601, 7201, 14401):
+                    if group * (closed + gap) > period:
+                        continue
+                    c = [(k * period + g * (closed + gap), closed)
+                         for k in range(int(hours * 3600 / period)) for g in range(group)]
+                    ml, _, first, _ = two_windows(c, slow, turns)
+                    if first is None and ml / hours > best[0]:
+                        best = ml / hours, (round(closed, 1), group, gap, period)
+    return best
+
+
+# What staff do with PRIME and PURGE: minutes. Every press a whole fill, the most it can be.
+SESSIONS = {
+    "fill, 3 h of work, purge": [0, 180],
+    "same, with a tube change (purge, fill) in the middle": [0, 90, 92, 180],
+    "same, and every fill pressed twice": [0, 1, 90, 92, 93, 180],
+    "45 min with a tube change": [0, 20, 22, 45],
+    "45 min with a tube change, every fill pressed twice": [0, 1, 20, 22, 23, 45],
+    "three animals, 30 min each, fill and purge each time": [0, 28, 30, 58, 60, 88],
+    "rinse after the session: purge, fill, purge, fill, purge": [0, 2, 4, 6, 8],
+    "one hour: fill, topped up after 15 and 30 min, purge": [0, 15, 30, 45],
+    "not normal: five whole fills, 12 min apart": [0, 12, 24, 36, 48],
+}
+
+
+def session(minutes, slow):
+    """How often CLEAR is needed. Staff clear as soon as a press gives nothing or too little."""
+    clears = []
+    while True:
+        presses = [(60.0 * m, TURNS * TURN) for m in minutes]
+        for n in range(1, len(presses) + 1):
+            if two_windows(presses[:n], slow, clears=clears)[3]:
+                clears.append(presses[n - 1][0] - 5)
+                break
+        else:
+            return len(clears)
+
+
+def slow_window(check):
+    print("a second, slow window (NOT in the design, a question for the owner)")
+    out = {}
+    for slow in (None, (3, 3600), (4, 3600), (6, 3600), (6, 14400)):
+        (a, how), (b, _) = worst_wire(slow), worst_wire(slow, 240)
+        name = f"{slow[0]} fills in {slow[1] // 3600} h" if slow else "as designed, 2 in 10 min only"
+        need = [session(m, slow) for m in SESSIONS.values()]
+        out[slow] = a, need
+        print(f"  {name}: at most {a:.0f} mL an hour go on ({b:.0f} after the weighing), {a / 60:.2f} a minute; "
+              f"CLEARs per session {need}; worst wire {how}")
+    for n, name in enumerate(SESSIONS):
+        print(f"    session {n + 1}: {name}")
+    ml, _, first, _ = two_windows([(300.9 * k, 12.9) for k in range(500)], (4, 3600))
+    print(f"  the wire that isn't caught today, with 4 fills in an hour: {ml:.0f} mL, then PRIME waits, after {first / 60:.0f} min")
+    old, new = out[None], out[(4, 3600)]
+    check("today about 170 mL an hour", 165 < old[0] < 171)
+    check("with four fills in an hour never more than four fills in any hour", all(
+        two_windows(c, (4, 3600))[1] <= 4 * TURNS * ML + 0.01 for c in (
+            list(random_wire(random.Random(s), m)) for s in range(60) for m in (60, 300, 900))))
+    check("and about 56 mL an hour can still go on", 55 < new[0] < 57)
+    check("with four in an hour no normal session needs one CLEAR more", new[1][:-1] == old[1][:-1])
+    check("five whole fills 12 minutes apart do need one", new[1][-1] == old[1][-1] + 1)
+    check("with three in an hour a session topped up twice needs one", out[(3, 3600)][1][7] == old[1][7] + 1)
+    return out
+
+
+def random_wire(r, mean):
+    at = 0.0
+    for _ in range(200):
+        closed = min(r.expovariate(1 / 8), 40)
+        yield at, closed
+        at += closed + r.expovariate(1 / mean)
+
+
 def flicker(r, closed, opened, n=4000):
     return [(r.expovariate(1 / closed), r.expovariate(1 / opened)) for _ in range(n)]
 
@@ -93,6 +200,7 @@ def main():
     ml, t, _ = prime_total([(12.9, 288.0)] * 100)
     print(f"  not caught: one contact of 12.9 s about every 5 minutes: {ml / t * 60:.1f} mL a minute, {ml / t * 3600:.0f} mL an hour")
     check("as the text says, 2.8 mL a minute", 2.7 < ml / t * 60 < 2.9)
+    slow_window(check)
     print("CLEAR while a check has failed")
     waits = [(8.0 * n, 8.0 * n + 2.5) for n in range(9)]              # looks 5.5 s for the light, presses again
     check("somebody who waits for the result never starts run anyway", clear(waits)[1] == 0)
@@ -102,6 +210,8 @@ def main():
     print("planted faults")
     check("no rule of two fills, found", prime_total(bad, limit=False)[0] > 10 * two)
     check("PRIME comes back by itself after 10 minutes, found", prime_total(bad, latch=False)[0] > 5 * two)
+    rare = [(1201.0 * k, TURNS * TURN) for k in range(100)]
+    check("a slow window that isn't there, found", two_windows(rare)[0] > 1000 and two_windows(rare, (3, 3600))[0] < 50)
     check("10 s between the presses, found", clear(waits, window=10)[1] > 0)
     check("no 1 s of release, found", worst_old > 3 * prime(flicker(random.Random(6), 0.3, 0.1), 1e9) and worst_old > 40)
     check("any pressed PRIME blocks CLEAR, found", clear([(0, 3)], prime_low=True, any_level=True)[0] == 0)
