@@ -12,8 +12,8 @@ pin,name,signal,direction,function,outside,blank,why
 11,PF1-OSC_OUT,-,spare,"analog, no pull",test pad,-,free
 12,PF2-NRST,NRST,in,reset,"10 kohm pull-up to 3.3 V, 100 nF to ground, programming plug",pull-up inside,"must reach its high level at power-on, or the chip stays in reset"
 13,PC0,FOURTH,in,LPUART1_RX (AF1),1 kohm pull-up to the FPGA's 3.3 V; 22 kohm in series,reads only,"serial receive pin with a baud rate of its own, 9600"
-14,PC1,RUN_A,in,TIM15_CH1 (AF2),10 kohm to ground at the AND gate; 1 kohm in series,reads only,"capture at both edges: starts the leg test, copies the step count"
-15,PC2,RUN_B,in,TIM15_CH2 (AF2),10 kohm to ground at the AND gate; 1 kohm in series,reads only,as RUN_A; each is read singly
+14,PC1,RUN_A,in,TIM15_CH1 (AF2),10 kohm to ground at the AND gate; 68 kohm in series of its own,reads only,"capture at both edges: starts the leg test, copies the step count; 68 kohm: this chip can't give the FPGA's yes"
+15,PC2,RUN_B,in,TIM15_CH2 (AF2),10 kohm to ground at the AND gate; 68 kohm in series of its own,reads only,as RUN_A; each is read singly
 16,PC3,ENC_Z,in,EXTI,buffer drives it,reads only,"interrupt line 3, used by nothing else"
 17,PA0,ENC_A,in,TIM2_CH1 (AF2),buffer drives it,reads only,"TIM2 in encoder mode: 32 bits, and its filter reaches 16 us"
 18,PA1,ENC_B,in,TIM2_CH2 (AF2),buffer drives it,reads only,with ENC_A
@@ -41,12 +41,12 @@ pin,name,signal,direction,function,outside,blank,why
 40,PD8,NUMBER,out,USART3_TX (AF0),"divider at the FPGA, no resistor here",not driven: no valid frame,same serial unit as FRAME; not a pin the boot loader drives
 41,PD9,FRAME,in,USART3_RX (AF0),1 kohm in series,reads only,the FPGA's frame every 10 ms is serial
 42,PA10,FLOAT,in,GPIO,2 kohm pull-up to 3.3 V of this chip; 1 kohm in series,the boot loader may drive it; nothing else reads it,as BTN_CLEAR
-43,PA11[PA9],LIGHT,in,EXTI,10 kohm to ground at the AND gate; 1 kohm in series,reads only,"interrupt line 11, for the 12 ms comparison"
+43,PA11[PA9],LIGHT,in,EXTI,10 kohm to ground at the AND gate; 68 kohm in series of its own,reads only,"interrupt line 11, for the 12 ms comparison; 68 kohm as RUN_A"
 44,PA12[PA10],READY,in,EXTI,1 kohm in series,reads only,"interrupt line 12 keeps a falling edge: ""not ready since last looked"""
 45,PA13,SWDIO,both,SWDIO,programming plug,pull-up inside,kept for programming
 46,PA14-BOOT0,SWCLK,in,SWCLK,programming plug; 10 kohm to ground,pull-down inside,kept for programming
 47,PA15,FPGA_RESTART,out,GPIO,"gate of a BSS138, 10 kohm to ground","not driven: transistor off, the FPGA runs, without permissions",as PERM_MOTOR
-48,PC8,PERM_MOTOR,out,GPIO,"10 kohm to ground at this pin, besides the one at the gate","not driven: low, supply switch open","no boot loader, no pull-down after reset, may source current"
+48,PC8,PERM_MOTOR,out,GPIO,"10 kohm to ground at this pin, besides the one at the gate; 3.3 and 10 kohm to ground at the supply switch's transistor","not driven: low, supply switch open","no boot loader, no pull-down after reset, may source current"
 49,PC9,-,spare,"analog, no pull",open,-,keep free: beside PERM_MOTOR
 50,PD0,-,spare,"analog, no pull",open,-,may have a pull-down after reset
 51,PD1,HEARTBEAT,in,TIM17_CH1 (AF2),1 kohm in series,reads only,capture: missing and too fast or slow

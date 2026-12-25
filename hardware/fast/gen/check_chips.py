@@ -48,9 +48,7 @@ def expected():
 
 
 # Drawn ahead of the pin plans; their author enters it. As soon as a plan says it, the line here must go.
-YES_COPY = {"outside": "10 kohm to ground at the AND gate; 68 kohm in series of its own"}
-AHEAD = {("STM32G081RBT6", "14"): YES_COPY, ("STM32G081RBT6", "15"): YES_COPY, ("STM32G081RBT6", "43"): YES_COPY, ("LCMXO2-1200HC", "77"): {"outside": "10 kohm pull-up to the FPGA's 3.3 V"},
-         ("STM32G081RBT6", "21"): {"signal": "V5P_SENSE", "direction": "in", "function": "ADC", "outside": "divider"}}
+AHEAD = {("STM32G081RBT6", "21"): {"signal": "V5P_SENSE", "direction": "in", "function": "ADC", "outside": "divider"}}
 
 
 def plans(ahead=True):

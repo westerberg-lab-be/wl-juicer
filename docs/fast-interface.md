@@ -140,7 +140,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late | The same |
 | `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked, or the phase drive has a fault | The same |
 | `memory` | New | The memory can't be written | The same |
-| `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order. Not the supply of the fiber ports: then the line is silent | The same |
+| `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order. Or the motor's supply doesn't come up at the start. Not the supply of the fiber ports: then the line is silent | The same |
 | `retry` | New | Waiting after a missing dose, one cut off by the supply, or a small movement; `warn` says which | By itself, after 5 to 60 s |
 | **`gate`** | Old, **meaning narrowed** | **Only** PRIME or PURGE is being held | By itself, after release; at the latest 30 s after its movement (`button`) |
 | `hot` | New | Heat bracket too hot | By itself, when cool; at the latest after 10 minutes without a movement |
@@ -397,6 +397,9 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - **The same alert if the pump isn't ready for more than about 70 s, whatever the reason** (our proposal, not the owner's word; you agreed on 2026-12-24). Example: a sender that never pauses for 1 s keeps the pump dark with `why=quiet`. The animal gets nothing, and no staff word appears.
   - **Not after a stop that you sent yourself;** that is a lock and has its own alert.
   - A PRIME or PURGE needs no exception: one press and the start after it take at most about 25 s. A button that stays pressed is ignored after 30 s, with `warn=button`.
+- **An alert for "ready but dark"** (new, not agreed yet; our proposal, not the owner's word). If the light has been dark for 3 s without a break, and every complete line that arrived in this time, at least two, says `armed=1`, the light's path is broken. A healthy pump is never dark for more than 120 ms while `armed=1`. The pump can't notice this itself.
+  - **Send no requests then:** the pump would still take them and give juice, and your count of the light would see none. If you sent some, its totals show what was given.
+  - Text: "The pump is ready, but its light can't be seen. Check the light fiber, its plugs and the receiver. If they are in order, the pump's light has failed: use the slow pump and have it repaired."
 - **A switch that clears a lock** (the owner: "Or a switch in xcon"). **Agreed on paper, not built.** It is a serial message on a fourth fiber, as you proposed, with three changes (8.6). The full text and the reasons: specification, 4.3.1.
   - **Before it unlocks** ("In person or on camera"; this replaces "Look on camera, confirm" of the same day): a person confirms with their name that they looked at the animal and the juicer, there or on camera. This also works on a rig without a camera, if someone has gone to look. The name and the reason for the lock are recorded. The pump can't check any of this.
   - **Which locks:** all of them ("All from Xcon"), also `limit` and `extra`. No exception is left: every lock has a number.
@@ -513,6 +516,8 @@ These four are real differences in what each project counts or records. The revi
 
 | Change, 2026-12-24 | Concerns |
 |---|---|
+| **2026-12-25, new, not agreed yet:** an alert for "ready but dark": light dark for 3 s while every line says `armed=1`; no requests then (8.5) | wl-xcon, wl-sync, wl-xarcade |
+| **2026-12-25, new, not agreed yet:** `supply` also when the motor's supply doesn't come up at the start. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** `current` also when more current flows than the two motor phases show; the text for `encoder` names the phase drive as a possible cause. Handling unchanged (4.3) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** a stop is repeated **until** `why=stop` stands, not once (8.6) | wl-xcon, wl-sync |
 | **2026-12-25, new, not agreed yet:** the warning `switch` (5); `watch` also for a restart without effect; both restart counts rise together (4); what a silent line with a dark light can mean, and the text for staff (4, 8.5) | wl-xcon, wl-sync |
