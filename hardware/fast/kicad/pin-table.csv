@@ -151,8 +151,8 @@ HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,5,NC,"No connection; 
 HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,6,DATA,"Output, open collector; light = low",open_collector,AV02-0176EN,25
 HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,7,COMMON,Ground,power_in,AV02-0176EN,25
 HFBR-2412TZ,HFBR-2412TZ,Broadcom,"8 pins, threaded ST",yes,8,NC,"No connection; 1, 4, 5 and 8 are joined inside",no_connect,AV02-0176EN,25
-WSL2512R4000FEA,WSL2512R4000FEA,Vishay Dale,2512,yes,1,1,Terminal; no polarity,passive,30100,2
-WSL2512R4000FEA,WSL2512R4000FEA,Vishay Dale,2512,yes,2,2,Terminal; no polarity,passive,30100,2
+WSR5R1000FEA,WSR5R1000FEA,Vishay Dale,4527,yes,1,1,Terminal; no polarity,passive,31059,2
+WSR5R1000FEA,WSR5R1000FEA,Vishay Dale,4527,yes,2,2,Terminal; no polarity,passive,31059,2
 SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,1,~{OE1},"Output enable 1, active low",input,SCAS298O,4
 SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,2,A1,Input 1,input,SCAS298O,4
 SN74LVC541A,SN74LVC541ADBR,Texas Instruments,DB (SSOP-20),yes,3,A2,Input 2,input,SCAS298O,4

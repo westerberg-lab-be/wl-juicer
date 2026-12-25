@@ -20,7 +20,7 @@ SUPPLIES = {"VMOT", "+9V", "+5V", "GND"}
 # 24.5 is the clamp at a small current and the top of its tolerance. DPASS: a fuse contact that closes (sim/phase.py, case fuse).
 RAIL = 24.5
 TOP = {"GND": 0, "VMOT": RAIL, "+9V": 9.5, "+5V": 5.13, "START_5V": 5.13, "VDRV": 18.9, "DOUT1": 18.9, "DOUT2": 18.9, "DIN1": 3.4, "DIN2": 3.4, "LEG1": 3.4, "LEG2": 3.4,
-       "COIL1": RAIL + 1, "COIL2": RAIL + 1, "GH1": RAIL, "GH2": RAIL, "GL1": 18.9, "GL2": 18.9, "RTN": RAIL + 1, "DAMP": RAIL + 1, "FUSED": RAIL + 1, "DPASS": 31, "SENSE": 1.9,
+       "COIL1": RAIL + 1, "COIL2": RAIL + 1, "GH1": RAIL, "GH2": RAIL, "GL1": 18.9, "GL2": 18.9, "RTN": RAIL + 1, "DAMP": RAIL + 1, "FUSED": RAIL + 1, "DPASS": 31, "SENSE": 1.9, "HALF": 1,
        "GNODE": 9.5, "GPASS": 9.5, "BASE": 1, "OFFSET": 4.9, "HOLD": 9.5, "DRIVE": 5.13, "AMP_IN": 1.9, "AMP_OUT": 5.13, "AMP_FB": 1.9, "ISENSE": 2.86}
 # kind: (what, V found, limit, source). "found" is a net pair or a number from the simulation
 LIMITS = {
@@ -35,8 +35,8 @@ LIMITS = {
 }
 CAPS = {"C0603_100n_50V": 50, "C0805_1u_50V": 50, "C1210_2u2_100V": 100}
 # power rating at 70 C; the largest steady heat found by sim/phase.py, or calculated where noted
-RATED = {"R0805_10k": .125, "R1210_47R": .5, "R2512_33R": 1, "WSL2512R4000FEA": 1}
-HEAT = {("DOUT1", "GH1"): .03, ("DOUT2", "GH2"): .03, ("DOUT1", "GL1"): .27, ("DOUT2", "GL2"): .27, ("COIL1", "DAMP"): .31, ("SENSE", "GND"): .85, ("+9V", "GNODE"): .09}
+RATED = {"R0805_10k": .125, "R1210_47R": .5, "R2512_33R": 1, "WSR5R1000FEA": 5}
+HEAT = {("DOUT1", "GH1"): .03, ("DOUT2", "GH2"): .03, ("DOUT1", "GL1"): .27, ("DOUT2", "GL2"): .27, ("COIL1", "DAMP"): .31, ("SENSE", "HALF"): 1.26, ("HALF", "GND"): 1.26, ("+9V", "GNODE"): .09}
 
 
 def expected(x):
@@ -46,7 +46,7 @@ def expected(x):
         e += [f"R 10k LEG{i} DIN{i}", f"R 1k DOUT{i} GH{i}", f"R 1k DOUT{i} GL{i}", f"D MMSZ5242B 1>VMOT 2>GH{i}", f"D MMSZ5242B 1>GL{i} 2>RTN",
               f"Q IRF4905 1>GH{i} 2>COIL{i} 3>VMOT", f"Q IRLZ44N 1>GL{i} 2>COIL{i} 3>RTN", f"TP TestPoint_5000 1>COIL{i}"]
     e += ["C 2.2u VMOT GND", "R 33 COIL1 DAMP", "C 2.2u DAMP COIL2", "F 3557-2 1>RTN 2>RTN 3>FUSED 4>FUSED", "J OSTTC022162 1>FUSED 2>DPASS",
-          "Q IXTH75N10L2 1>GPASS 2>DPASS 3>SENSE", "R 0.40 SENSE GND", "R 0.40 SENSE GND", "R link DPASS SENSE", "R 1k +9V GNODE", "R 10 GNODE GPASS",
+          "Q IXTH75N10L2 1>GPASS 2>DPASS 3>SENSE", "R 0.10 SENSE HALF", "R 0.10 HALF GND", "R link DPASS SENSE", "R 1k +9V GNODE", "R 10 GNODE GPASS",
           "Q MMBT3904 1>BASE 2>GND 3>GNODE", "R 100 SENSE BASE", "R 1.8k OFFSET BASE", "D BAT54 1>START_5V 2>NC 3>OFFSET",
           "Q BSS138 1>HOLD 2>GND 3>GNODE", "Q BSS138 1>DRIVE 2>GND 3>HOLD", "R 10k +9V HOLD", "R 10k DRIVE GND",
           "R 1k SENSE AMP_IN", "D BAT54 1>GND 2>NC 3>AMP_IN", "U TLV9001 1>AMP_OUT 2>GND 3>AMP_IN 4>AMP_FB 5>+5V", "C 100n +5V GND", "R 20k AMP_OUT AMP_FB", "R 10k AMP_FB GND",
@@ -92,8 +92,7 @@ def voltages(parts):
                 w = HEAT.get((a, b))
                 if w is None:
                     w = max(TOP.get(a, 0), TOP.get(b, 0)) ** 2 / number(v) if number(v) > 500 else 0
-                # both sense resistors reach their rating at 60 C in the box: allowed up to 0.85 W there
-                out.append((ref, f"{v}, {a} to {b}, W", w, RATED[k] * (.85 if k.startswith("WSL") else .75), "heat; rating in the box"))
+                out.append((ref, f"{v}, {a} to {b}, W", w, RATED[k] * .75, "heat; rating in the box"))
             elif k in LIMITS:
                 out += [(ref, f"{k}, {what}", TOP[u] if isinstance(u, str) else u, lim, src) for what, u, lim, src in LIMITS[k]]
             elif k not in ("OSTTC022162", "TestPoint_5000", "MMSZ5242B", "MMSZ5248B", "3557-2", "B4P-VH") and v != "link":
@@ -133,7 +132,7 @@ def selftest(parts, rows):
     without = lambda ref: {r: v for r, v in parts.items() if r != ref}  # noqa: E731
     cases = [
         ("START_5V called RUN_START", {r: [k, v, {a: "RUN_START" if n == "START_5V" else n for a, n in p.items()}] for r, (k, v, p) in parts.items()}, "signal START_5V is missing"),
-        ("sense resistors of phase A on phase B's node", pins(find("WSL2512R4000FEA", "SENSE_A"), p1="SENSE_B"), "phase A, missing or wrong: R 0.40"),
+        ("sense resistors of phase A on phase B's node", pins(find("WSR5R1000FEA", "SENSE_A"), p1="SENSE_B"), "phase A, missing or wrong: R 0.10"),
         ("drain and source of the pass transistor swapped", pins(find("IXTH75N10L2", "GPASS_B"), p2="SENSE_B", p3="DPASS_B"), "IXTH75N10L2"),
         ("gate clamp to ground instead of the return", pins(find("MMSZ5242B", "GL_A1", "RTN_A"), p2="GND"), "MMSZ5242B 1>GL1"),
         ("fuse behind the 1 ohm's terminal", pins(find("3557-2", "RTN_B"), p1="FUSED_B"), "3557-2"),

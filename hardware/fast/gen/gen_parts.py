@@ -97,8 +97,8 @@ PARTS = {
     "HFBR-2412TZ": ("wl-juicer:HFBR-2412TZ", "U", seq("NC:no_connect VCC:power_in COMMON:power_in NC:no_connect NC:no_connect DATA:open_collector "
                     "COMMON:power_in NC:no_connect"), "wl-fast:Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm", "Broadcom", "HFBR-2412TZ", "516-2055-ND",
                     "Fiber receiver, 5 MBd, open collector, threaded ST"),
-    "WSL2512R4000FEA": ("Device:R", "R", seq("1:passive 2:passive"), "wl-fast:R_2512_WSL_7-500mOhm", "Vishay Dale", "WSL2512R4000FEA", "WSLG-.40CT-ND",
-                        "Sense resistor, 0.40 ohm, 1 %, 1 W, 2512"),
+    "WSR5R1000FEA": ("Device:R", "R", seq("1:passive 2:passive"), "wl-fast:R_4527_WSR", "Vishay Dale", "WSR5R1000FEA", "WSRC-.1CT-ND",
+                     "Sense resistor, 0.10 ohm, 1 %, 5 W, 4527"),
     "SN74LVC541A": ("box:2 3 4 5 6 7 8 9 1 19", "U", seq("~{OE1}:input A1:input A2:input A3:input A4:input A5:input A6:input A7:input A8:input GND:power_in "
                     "Y8:tri_state Y7:tri_state Y6:tri_state Y5:tri_state Y4:tri_state Y3:tri_state Y2:tri_state Y1:tri_state ~{OE2}:input VCC:power_in"),
                     "Package_SO:SSOP-20_5.3x7.2mm_P0.65mm", "Texas Instruments", "SN74LVC541ADBR", "296-8518-1-ND",
@@ -161,14 +161,14 @@ PARTS = {
                "Holder for an ATOF blade fuse, 30 A; pins 1 and 2 are one clip, 3 and 4 the other. Fuse: Littelfuse 0287005.PXCN, 5 A, F4197-ND"),
     "TestPoint_5000": ("Connector:TestPoint", "TP", conn(1), "TestPoint:TestPoint_Keystone_5000-5004_Miniature", "Keystone", "5000", "36-5000-ND", "Test post, red"),
 }
-VALUE = {"WSL2512R4000FEA": "0.40", "WSL2512_5m": "0.005", "R2512_33R": "33", "R2512_1k": "1k", "R1210_47R": "47", "R0805_10k": "10k", "C_2200u_35V": "2200u",
+VALUE = {"WSR5R1000FEA": "0.10", "WSL2512_5m": "0.005", "R2512_33R": "33", "R2512_1k": "1k", "R1210_47R": "47", "R0805_10k": "10k", "C_2200u_35V": "2200u",
          "C_470u_35V": "470u", "C1210_2u2_100V": "2.2u", "C1210_10u_50V": "10u", "C0805_10u_25V": "10u", "C0805_1u_50V": "1u", "C0603_100n_50V": "100n"}
 
 # What KiCad may call a pin that the maker calls otherwise. Everything not named here must be equal, apart from ~ { } _.
 GUARD = {
     "INA180A2": {"": "OUT", "V+": "VS", "+": r"IN\+", "-": "IN-"},
     "TLV9001": {"": "OUT", "+": r"IN\+", "-": "IN-"},
-    "WSL2512R4000FEA": {"": r"\d"},
+    "WSR5R1000FEA": {"": r"\d"},
     "SN74AHCT14": {"": r"\d[AY]"},
     "SN74HCT08": {"": r"\d[ABY]"},
     "SM05": {"K": r"K\d"},
@@ -359,12 +359,12 @@ def footprints():
     e += [F.fp_line(-1.35, y, 1.35, y, "F.SilkS") for y in (-1.72, 1.72)]
     e += [F.fp_rect(-3.175, -1.59, 3.175, 1.59, "F.Fab", .1), F.fp_rect(-3.95, -2.09, 3.95, 2.09, "F.CrtYd", .05)]
     out[n] = F.assemble(n, "Vishay WSL2512...18, 0.005 to 0.0069 ohm. Vishay 31057, page 2: a 2.11, b 3.68, l 3.18 mm", "resistor 2512 WSL sense", e, "smd")
-    n = "R_2512_WSL_7-500mOhm"
-    e = [F.fp_text_ref(0, -2.85), F.fp_text_val(0, 2.85, n)]
-    e += [F.fp_smd_pad(p, x, 0, 1.65, 3.68) for p, x in (("1", -2.855), ("2", 2.855))]
-    e += [F.fp_line(-1.8, y, 1.8, y, "F.SilkS") for y in (-1.72, 1.72)]
-    e += [F.fp_rect(-3.175, -1.59, 3.175, 1.59, "F.Fab", .1), F.fp_rect(-3.93, -2.09, 3.93, 2.09, "F.CrtYd", .05)]
-    out[n] = F.assemble(n, "Vishay WSL2512, 0.007 to 0.5 ohm. Vishay 30100, page 2: a 1.65, b 3.68, l 4.06 mm", "resistor 2512 WSL sense", e, "smd")
+    n = "R_4527_WSR"
+    e = [F.fp_text_ref(0, -4.7), F.fp_text_val(0, 4.7, n)]
+    e += [F.fp_smd_pad(p, x, 0, 3.94, 5.84) for p, x in (("1", -4.575), ("2", 4.575))]
+    e += [F.fp_line(-5.78, y, 5.78, y, "F.SilkS") for y in (-3.62, 3.62)]
+    e += [F.fp_rect(-5.78, -3.49, 5.78, 3.49, "F.Fab", .1), F.fp_rect(-6.8, -3.99, 6.8, 3.99, "F.CrtYd", .05)]
+    out[n] = F.assemble(n, "Vishay WSR2, WSR3, WSR5. Vishay 31059, page 2: a 3.94, b 5.84, l 5.21 mm", "resistor 4527 WSR sense", e, "smd")
     return out
 
 

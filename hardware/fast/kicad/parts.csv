@@ -17,7 +17,7 @@ STM32G081RBT6,STMicroelectronics,STM32G081RBT6,497-18359-ND,KiCad MCU_ST_STM32G0
 FM25CL64B,Infineon (Cypress),FM25CL64B-G,448-FM25CL64B-G-ND,own box,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"KiCad, unchanged"
 HFBR-1414TZ,Broadcom,HFBR-1414TZ,516-2039-ND,slow design's wl-juicer:HFBR-1414TZ,wl-fast:Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm,own
 HFBR-2412TZ,Broadcom,HFBR-2412TZ,516-2055-ND,slow design's wl-juicer:HFBR-2412TZ,wl-fast:Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm,own
-WSL2512R4000FEA,Vishay Dale,WSL2512R4000FEA,WSLG-.40CT-ND,KiCad Device:R,wl-fast:R_2512_WSL_7-500mOhm,own
+WSR5R1000FEA,Vishay Dale,WSR5R1000FEA,WSRC-.1CT-ND,KiCad Device:R,wl-fast:R_4527_WSR,own
 SN74LVC541A,Texas Instruments,SN74LVC541ADBR,296-8518-1-ND,own box,Package_SO:SSOP-20_5.3x7.2mm_P0.65mm,"KiCad, unchanged"
 SN74AHCT14,Texas Instruments,SN74AHCT14DR,296-1474-1-ND,KiCad 74xx:74HC14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,"KiCad, unchanged"
 LCMXO2-1200HC,Lattice,LCMXO2-1200HC-4TG100C,220-1282-ND,KiCad banks,Package_QFP:TQFP-100_14x14mm_P0.5mm,"KiCad, unchanged"
