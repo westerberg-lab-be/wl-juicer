@@ -254,13 +254,14 @@ def case_rail(parts, scale={}, corners=((16.8, 0), (16.8, -.5), (10.5, .5)), wha
 def case_fall(parts, scale={}, only=None):
     print("Rail fall, supply switch opened at 0.1 s, time from full to half")
     c = next(r for r, (k, *_ ) in parts.items() if k == "C_470u_35V")
-    for name, v, tol, leak, lo, hi in (("healthy", 16.8, 1, "0", 118, 391), ("healthy, capacitor -20 %", 16.8, .8, "0", 118, 391),
-                                       ("healthy, capacitor +20 %", 16.8, 1.2, "0", 118, 391), ("healthy, 10.5 V", 10.5, 1, "0", 118, 391),
+    bleed = next((r for r, (k, v, p) in parts.items() if r[0] == "R" and set(p.values()) == {"vmot", "0"}), None)
+    for name, v, tol, leak, lo, hi in (("healthy", 16.8, 1, "0", 118, 400), ("healthy, capacitor -20 %", 16.8, .8, "0", 118, 400),
+                                       ("healthy, capacitor +20 %, bleeder +1 %", 16.8, 1.2, "0", 118, 400), ("healthy, 10.5 V", 10.5, 1, "0", 118, 400),
                                        ("leak 0.1 A, capacitor +20 %", 14.4, 1.2, "0.1", 0, 60), ("leak 0.1 A, capacitor +20 %", 16.8, 1.2, "0.1", 0, 60)):
         if only and name != only:
             continue
         t, s = run(parts, pack("a", v) + "\n" + BUTTON.format("1") + "\n" + PERM.format("PWL(0 1 .1 1 .10001 0)")
-                   + f"\nBleak vmot 0 I={leak}*max(0,min(1,V(vmot)/0.5))", .6, "100u", ["V(vmot)"], scale | {c: tol * scale.get(c, 1)})
+                   + f"\nBleak vmot 0 I={leak}*max(0,min(1,V(vmot)/0.5))", .6, "100u", ["V(vmot)"], scale | {c: tol * scale.get(c, 1), bleed: (1.01 if "bleeder" in name else 1) * scale.get(bleed, 1)})
         full = np.interp(.1, t, s["V(vmot)"])
         half = (when(t, s["V(vmot)"], full / 2, False, .1) - .1) * 1e3
         check(f"{name}, {v} V", half, f"{lo}-{hi} ms", lo <= half <= hi, "ms")

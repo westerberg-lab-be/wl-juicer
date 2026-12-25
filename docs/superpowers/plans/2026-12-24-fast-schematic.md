@@ -95,7 +95,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** one small sheet; truth table.
 - [x] Draw one AND gate per phase ("run" and motor permission), one for the light, the fourth as 5 V driver of the start/run offset, and the transistor of the supply switch. **No timer, no comparator, no latch: the owner decided so.**
 - [x] Check each 10 kΩ of 3.1.1 against its driver and its filter.
-- [x] **The supply switch's transistor stays surely off at 0.74 V and 60 °C** (3.1.1): no bipolar transistor; for the BSS138 show the current through the switch's gate resistor, or put a divider ahead of it.
+- [x] **The supply switch's transistor stays surely off at 60 °C** (3.1.1): no bipolar transistor. A BSS138 behind 3.3 and 10 kΩ; with them the line reaches at most 0.55 V, the transistor's gate 0.42 V.
 - [x] Write the truth table: each chip blank, in reset, unpowered, stuck high; each supply missing; each 3.3 V at 5 V.
 - **Closed when:** in every line where only one chip says yes, no current flows in the motor; what happens with 5 V at 16.8 V is written down as it is, not as safe.
 

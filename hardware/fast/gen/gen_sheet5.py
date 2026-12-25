@@ -8,7 +8,7 @@ PINS = {n: "GND" for n in (6, 22, 33, 44, 56, 72, 79, 92)} | {n: V for n in (5, 
     1: "HEARTBEAT_F", 2: "READY_F", 3: "FRAME_F", 7: "ACCEPTED_F", 20: "ENC_B_F", 21: "ENC_A_F", 24: "ENC_Z_F",
     27: "CSSPIN", 28: "LEG_B1", 29: "LEG_B2", 30: "NUMBER_F", 40: "PERM_READY_F", 42: "PERM_MOTOR_F", 48: "SN",
     51: "LEG_A2", 52: "LEG_A1", 53: "RUN_A_F", 54: "RUN_B_F", 57: "I_START_F", 58: "LIGHT_F", 70: "SPARE_70", 71: "SPARE_71",
-    74: "BTN_PRIME_F", 75: "BTN_PURGE_F", 76: "DONE", 78: "BTN_PURGE_LATCH_F", 81: "FPGA_RESTART", 85: "SDA", 86: "SCL", 88: "CLOCK_F",
+    74: "BTN_PRIME_F", 75: "BTN_PURGE_F", 76: "DONE", 77: "INITN", 78: "BTN_PURGE_LATCH_F", 81: "FPGA_RESTART", 85: "SDA", 86: "SCL", 88: "CLOCK_F",
     90: "TMS", 91: "TCK", 94: "TDI", 95: "TDO", 96: "SPARE_96", 97: "SPARE_97", 98: "FOURTH_F", 99: "REQ_F"}
 
 
@@ -42,11 +42,11 @@ def build():
         s.part("BAT54", {"1": line + "_F", "2": NC, "3": V})
     s.part("R1k", ["NUMBER", "NUMBER_F"])
     s.part("R2k2", ["NUMBER_F", "GND"])
-    s.row("Start-up and programming pins, by Lattice's guide FPGA-TN-02155. Open: INITN, MCLK, SI, SO, JTAGENB")
+    s.row("Start-up and programming pins, by Lattice's guide FPGA-TN-02155. Open: MCLK, SI, SO, JTAGENB")
     for line in ("TMS", "TDI", "TDO", "SCL", "SDA"):
         s.part("R4k7", [V, line])
     s.part("R4k7", ["TCK", "GND"])
-    for line in ("CSSPIN", "SN", "DONE", "FPGA_RESTART"):
+    for line in ("CSSPIN", "SN", "DONE", "INITN", "FPGA_RESTART"):
         s.part("R0805_10k", [V, line])
     s.row("Programming, inside the box only. The names are those of the FPGA's pins: TDO comes out of it, TDI, TMS and TCK go into it")
     s.part("PRPC008SAAN-RC", {"1": V, "2": "TDO", "3": "TDI", "4": NC, "5": NC, "6": "TMS", "7": "GND", "8": "TCK"})

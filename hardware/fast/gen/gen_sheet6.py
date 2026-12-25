@@ -2,10 +2,10 @@
 from sheetlib import NC, K, Sheet
 
 V = "+3V3_MCU"
-PINS = {6: V, 7: "VREF", 8: V, 9: "GND", 2: "REQ_M", 3: "BTN_PURGE_M", 10: "CLOCK_M", 11: "SPARE_PF1", 12: "NRST", 13: "FOURTH_M", 14: "RUN_A", 15: "RUN_B",
-        16: "ENC_Z_M", 17: "ENC_A_M", 18: "ENC_B_M", 19: "VPACK_B", 20: "VPACK_A", 22: "TONE", 23: "V3F_SENSE", 24: "V9_SENSE", 25: "V5_SENSE", 26: "VBUS_SENSE",
+PINS = {6: V, 7: "VREF", 8: V, 9: "GND", 2: "REQ_M", 3: "BTN_PURGE_M", 10: "CLOCK_M", 11: "SPARE_PF1", 12: "NRST", 13: "FOURTH_M", 14: "RUN_A_M", 15: "RUN_B_M",
+        16: "ENC_Z_M", 17: "ENC_A_M", 18: "ENC_B_M", 19: "VPACK_B", 20: "VPACK_A", 21: "V5P_SENSE", 22: "TONE", 23: "V3F_SENSE", 24: "V9_SENSE", 25: "V5_SENSE", 26: "VBUS_SENSE",
         27: "ISENSE_B_MCU", 28: "ACCEPTED", 29: "VMOT_SENSE", 30: "IMOT", 31: "ISENSE_A_MCU", 32: "TEMP", 37: "BTN_CLEAR_M", 38: "LEG_A1_M", 39: "LEG_B1_M",
-        40: "NUMBER", 41: "FRAME", 42: "FLOAT_M", 43: "LIGHT", 44: "READY", 45: "SWDIO", 46: "SWCLK", 47: "RESTART_GATE", 48: "PERM_MOTOR", 51: "HEARTBEAT",
+        40: "NUMBER", 41: "FRAME", 42: "FLOAT_M", 43: "LIGHT_M", 44: "READY", 45: "SWDIO", 46: "SWCLK", 47: "RESTART_GATE", 48: "PERM_MOTOR", 51: "HEARTBEAT",
         53: "BTN_PRIME_M", 54: "BTN_PURGE_LATCH_M", 55: "STATUS_TX", 56: "PERM_READY", 57: "MEM_SCK", 58: "MEM_MISO", 59: "MEM_MOSI", 62: "SPARE_PB8", 63: "MEM_CS"}
 
 
@@ -54,6 +54,13 @@ def build():
         s.part("R22k", [line, line + "_M"])
     s.part("C680p", ["REQ_M", "GND"])
     s.part("C15n", ["ACCEPTED", "GND"])
+    s.row("Copies of the FPGA's three yeses: 68 kohm, so that this chip can't say them itself, even with 5 V on its supply")
+    for line in ("RUN_A", "RUN_B", "LIGHT"):
+        s.part("R68k", [line, line + "_M"])
+    s.row("5 V of the fiber ports: is it there? The pin bears only 0.3 V without its supply, so the divider gives 0.22 V")
+    s.part("R47k", ["+5V_PORTS", "V5P_SENSE"])
+    s.part("R2k2", ["V5P_SENSE", "GND"])
+    s.part("C0603_100n_50V", ["V5P_SENSE", "GND"])
     s.row("Lines of this chip alone. The 1 kohm of LEG_A1 and LEG_B1 stand close to the FPGA")
     for line in ("BTN_CLEAR", "FLOAT", "LEG_A1", "LEG_B1"):
         s.part("R1k", [line, line + "_M"])

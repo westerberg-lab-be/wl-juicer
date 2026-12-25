@@ -40,7 +40,7 @@ Makers' models of MMBT3904, IRF4905 and IRLZ44N; our own fit for the IXTH75N10L2
 | 9 V up first, motor rail there | pass gate 1.15 V | 2 V |
 | 0.1 Ω more in the fuse's contact, 10.5 V | mean current 1.26 → 1.23 A | |
 
-**Sense peak of the run.** 3.4 says 3.5 A. One corner of the 56 goes to 3.85 A for 1.7 µs at the start of a step: 10.5 V, coil of 1.44 mH and 0.6 Ω, box at 5 °C. All others stay below 3.3 A. The start setting reaches 5.1 A, and the firmware stops at 6.0 A, so nothing comes near a limit. With 1.8 kΩ this corner gave 3.3 A.
+**Sense peak of the run.** 3.4 says 3.5 A. **It is about 3.8 A, and up to 4.8 A with every spread** (twice the pass transistor's capacitance and the limiter's own spread; independent review [S]). One corner of the 56 goes there for 1.7 µs at the start of a step: 10.5 V, coil of 1.44 mH and 0.6 Ω, box at 5 °C. All others stay below 3.3 A. The start setting reaches 5.1 A, and the firmware stops at 6.0 A, so nothing comes near a limit. With 1.8 kΩ this corner gave 3.3 A.
 
 **Phase margin.** 3.4 gives 88° at 25 kHz. That was with little voltage across the pass transistor; with 8 V there the loop is faster, 81 to 124 kHz, and the margin smaller. Without the damping parts it is −55°: they must be fitted. Doubling the capacitance is a guess to cover the missing maker's model; 56° is still well damped.
 
@@ -75,7 +75,7 @@ While the contact is open the limiter reads no current and turns the pass gate f
 | 14.4 V | 6.1 W | Above 5 W, far below 15 W. The energy of 15 W for 5 s is reached after 12 s [C] |
 | 16.8 V | 8.3 W; 8.8 W by 7.1 | The same energy, 75 J, is used up after about 9 s [C] |
 
-- **The faults that a chip ends within 0.5 s don't hurt them.** If nobody ends it, which takes three faults, the fuse may need up to 50 s at 14.4 V and more, up to 10 minutes at 12 V, and at 10.5 V it may never open. Then a resistor or its solder may go first, and fire can't be excluded.
+- **The faults that a chip ends within 0.5 s don't hurt them.** If nobody ends it, which takes three faults, the fuse may need up to 50 s from about 14.8 V on (160 % [V]), **up to 10 minutes at 14.4 V** (the sheet promises that from 135 %), perhaps longer at 12 V, which gives 129 %, and at 10.5 V it may never open. Then a resistor or its solder may go first, and fire can't be excluded.
 - If one opens, the current stops there. The sense node then rises to the motor rail: the MMBT3904 and its 100 Ω burn, up to 11 mA reach the TLV9001's input through 1 kΩ (sheet: 10 mA). **The microcontroller's pin stays at 2.9 V at most,** behind amplifier and divider [C].
 
 **Before:** two WSL2512, 0.40 Ω, 1 W, in parallel, each with the same heat. In a box at 60 °C with `START_5V` lost they came to about 173 °C, against 170 °C; and at 8.8 W they would have passed 170 °C in about a second [C].

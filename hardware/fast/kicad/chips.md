@@ -14,19 +14,20 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 | `NUMBER` | 1 kΩ and 2.2 kΩ to ground, 1 % | 5 |
 | The same two permissions at the microcontroller | 10 kΩ to ground each | 6 |
 | `LEG_A1`, `LEG_B1` to the microcontroller | 1 kΩ each. Drawn on sheet 6, so that no new signal name is needed. **In the layout they stand at the FPGA** | 6 |
-| Lines both chips read | 22 kΩ at the microcontroller; `REQ` also 680 pF | 6 |
+| `RUN_A`, `RUN_B`, `LIGHT` at the microcontroller | **68 kΩ each, on a branch of its own:** this chip can't say the FPGA's yes, see [`agree.md`](agree.md). With 15 pF about 1 µs late [C]; the shortest step is 250 µs | 6 |
+| The buttons `PRIME`, `PURGE`, `PURGE_LATCH`, `REQ` and `FOURTH` at the microcontroller | 22 kΩ; `REQ` also 680 pF | 6 |
+| `V5P_SENSE`: is the fiber ports' 5 V there? | 47 kΩ and 2.2 kΩ, 100 nF. See below | 6 |
 | `ACCEPTED` | 15 nF at the microcontroller | 6 |
 | Encoder | Each chip has its own buffer. 10 kΩ to ground at both, so 5 kΩ for the gate on sheet 8 | 5, 6 |
 | Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | **not drawn yet** | 7 to 10 |
 
 ## Settings the FPGA's pins need
 `../pins/fpga.lpf` holds them. Not yet run through Lattice's software.
-- **No pull inside at the two permissions, `PULLMODE=NONE`.** The inside pull-down draws 30 to 305 µA [V]. Behind 33 kΩ that is 1 to 10 V: **the permission would never read high,** and the pump would never start. A pull-up would do the opposite: the pin could read yes by itself. The other inputs have none either; each has its level from outside.
+- **No pull inside at the two permissions, `PULLMODE=NONE`.** The inside pull-down draws 30 to 305 µA [V]. Behind 33 kΩ that is 1 to 10 V: **the permission would never read high,** and the pump would never start. A pull-up would do the opposite: the pin could read yes by itself. The number line and all other inputs have none either; each has its level from outside.
 - **`SDM_PORT=PROGRAMN`,** or the restart does nothing. JTAG stays on; SPI and I²C are off.
 - Clamps and the large hysteresis at the three lines from the microcontroller (3.1.1).
 - With `SDM_PORT=PROGRAMN` the DONE pin is an ordinary port once the FPGA runs [V]. Its test point then shows only the 10 kΩ, not that the chip has started. **The heartbeat shows that.**
-
-- **INITN stays open.** The guide says in 5.2 that it must be pulled high by an external resistor. By 5.14.1 and table 5.7 that concerns the pin when it is enabled as a status pin, or several FPGAs in a chain. With our setting it isn't enabled and has its pull-up inside [V, our reading of the two places].
+- **INITN has 10 kΩ to 3.3 V.** The guide asks for an external resistor in 5.2; by 5.14.1 and table 5.7 it matters only when the pin is in use. One resistor ends the question.
 
 ## Programming plugs, inside the box
 | Pin | FPGA | Way | Microcontroller |
@@ -44,17 +45,25 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 
 **The order of the pins is ours** [K]; no sheet of a programming cable was read. So compare the names, not the positions.
 
-**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, 10 kΩ up at CSSPIN [V]. SN, SCL and SDA are pulled up [V], with 10 and 4.7 kΩ [K]. DONE 10 kΩ [K]. PROGRAMN 10 kΩ [K].
+**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, 10 kΩ up at CSSPIN [V]. SN, SCL and SDA are pulled up [V], with 10 and 4.7 kΩ [K]. DONE and INITN 10 kΩ [K]. PROGRAMN 10 kΩ [K].
 
 ## The restart can't do more than restart
 The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
+
+## The fiber ports' 5 V is read at PA4
+`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead; it can say so at the box with the speaker. No other new part.
+
+- **Why PA4:** it is the only free pin with a converter input. All others with one are taken [V, DS12231 table 12].
+- **Why such a small divider:** PA4 is of the kind TT_a. It takes no current from above its supply and bears 0.3 V while the chip has none [V]. The ports' 5 V can be there without the chip's 3.3 V. 47 and 2.2 kΩ give 0.22 V, at most 0.24 V at 5.25 V [C].
+- **What it can tell:** there or not, and roughly right. One step of the converter is 18 mV on the rail; all errors together about 10 % [A]. So: below 4.0 V or above 6.0 V it is wrong.
+- **At 16.8 V on that rail** the pin gets 0.77 V. Harmless with the chip running. In the few ms at power-on it is above the 0.3 V, with at most 0.4 mA behind 47 kΩ. That needs a broken regulator first.
 
 ## Pins nobody uses
 | Chip | Rule | Source |
 |---|---|---|
 | FPGA, 41 spare pins | Open; the pull-down inside is on, also in a blank chip | FPGA-DS-02056 [V] |
-| FPGA, INITN, MCLK, SI, SO, JTAGENB | Open | FPGA-TN-02155 [V] |
-| Microcontroller, 16 spare pins | Open; the firmware sets them to analog, no pull. After reset they are so anyway | RM0444, DS12231 [V] |
+| FPGA, MCLK, SI, SO, JTAGENB | Open | FPGA-TN-02155 [V] |
+| Microcontroller, 15 spare pins | Open; the firmware sets them to analog, no pull. After reset they are so anyway | RM0444, DS12231 [V] |
 | Buffers, 5 of 8 inputs | To ground; the outputs open | SCAS298O [V] |
 | Memory, write protection and hold | To 3.3 V | 001-84477 [V] |
 

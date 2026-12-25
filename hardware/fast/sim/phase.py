@@ -216,12 +216,12 @@ def corners(parts, levels=("start", "run"), cs=CORNERS, phases=PHASES, tqs=(5, 6
         sp, r = SPEC[level], lambda x: "{:.2f} to {:.2f}".format(*x)
         for key, name in (("isend", "current at the end of a step"), ("iavg", "mean over a step")):
             lo, hi = span(rows, key)
-            ok = abs(lo - sp[key][0]) <= .15 and abs(hi - sp[key][1]) <= .15
-            check(f"{level}: {name}", r((lo, hi)), f"3.4 says {sp[key][0]} to {sp[key][1]}, rounded to 0.1", ok, "A")
+            ok = abs(round(lo, 2) - sp[key][0]) < .1001 and abs(round(hi, 2) - sp[key][1]) < .1001
+            check(f"{level}: {name}", r((lo, hi)), f"3.4 says {sp[key][0]} to {sp[key][1]}, within 0.1", ok, "A")
         for key, name in (("ipk", "coil peak"), ("ispk", "sense peak")):
             hi = span(rows, key)[1]
-            check(f"   {name}", f"{hi:.2f}", f"{'3.4 says 3.5, ours' if sp[key] == 3.85 else '3.4 says'} {sp[key]}; more than 0.15 above it counts", hi <= sp[key] + .15, "A")
-        check("   pass transistor, mean / peak", f"{span(rows, 'pavg')[1]:.0f} / {span(rows, 'ppk')[1]:.0f}", f"3.4: {sp['pavg']} / {sp['ppk']}", span(rows, "pavg")[1] < sp["pavg"] + 1.5, "W")
+            check(f"   {name}", f"{hi:.2f}", f"{'3.4 says 3.5, ours' if sp[key] == 3.85 else '3.4 says'} {sp[key]}; at most 0.1 above it", round(hi, 2) < sp[key] + .1001, "A")
+        check("   pass transistor, mean / peak", f"{span(rows, 'pavg')[1]:.0f} / {span(rows, 'ppk')[1]:.0f}", f"3.4: {sp['pavg']} / {sp['ppk']}", round(span(rows, "pavg")[1]) <= sp["pavg"] and round(span(rows, "ppk")[1]) <= sp["ppk"], "W")
         g = max(span(rows, q)[1] for q in ("gl1", "gl2", "gh1", "gh2"))
         check("   bridge gates", f"{g:.1f}", "16 V, IRLZ44N", g < 16, "V")
         check("   pass gate to source", r((span(rows, "gpn")[0], span(rows, "gpx")[1])), "-20 to 20 V", span(rows, "gpx")[1] < 20 and span(rows, "gpn")[0] > -20, "V")
@@ -337,6 +337,7 @@ def plants(parts):
     yield "limiter transistor missing, cold start", "sense resistors", lambda: cold(without(find("MMBT3904")))
     yield "hold transistor missing: leg test", "healthy", lambda: legs(without(find("BSS138", "gnode_a")), volts=(14.4,))
     yield "hold transistor missing: 9 V first", "pass gate", lambda: hold(without(find("BSS138", "gnode_a")))
+    yield "limiter transistor missing, motor running", "pass transistor, mean / peak", lambda: corners(without(find("MMBT3904")), levels=("start",), **one)
     yield "no damping", "phase margin", lambda: loop(value(find("R2512_33R", "damp_a"), "1000k"), cs=(dict(),))
 
 

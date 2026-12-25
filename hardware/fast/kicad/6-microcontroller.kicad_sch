@@ -4335,7 +4335,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "RUN_A"
+	(global_label "RUN_A_M"
 		(shape bidirectional)
 		(at 55.88 91.44 180)
 		(effects (font (size 1.27 1.27)) (justify right))
@@ -4345,7 +4345,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "RUN_B"
+	(global_label "RUN_B_M"
 		(shape bidirectional)
 		(at 55.88 93.98 180)
 		(effects (font (size 1.27 1.27)) (justify right))
@@ -4405,9 +4405,15 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(no_connect
-		(at 111.76 58.42)
+	(global_label "V5P_SENSE"
+		(shape bidirectional)
+		(at 111.76 58.42 0)
+		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "e7ced7f8-b8b4-560f-bf52-0b115978e834")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 111.76 58.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 	)
 	(global_label "TONE"
 		(shape bidirectional)
@@ -4595,7 +4601,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "LIGHT"
+	(global_label "LIGHT_M"
 		(shape bidirectional)
 		(at 111.76 71.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -7840,7 +7846,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(text "Lines of this chip alone. The 1 kohm of LEG_A1 and LEG_B1 stand close to the FPGA"
+	(text "Copies of the FPGA's three yeses: 68 kohm, so that this chip can't say them itself, even with 5 V on its supply"
 		(at 241.29999999999998 194.31 0)
 		(effects (font (size 1.778 1.778)) (justify left))
 		(uuid "e2c09fda-afaa-5c07-b264-8e9ca25b3992")
@@ -7858,7 +7864,7 @@
 			(at 254.0 214.63 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "1k"
+		(property "Value" "68k"
 			(at 254.0 217.17 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
@@ -7870,7 +7876,7 @@
 			(at 251.46 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "1k, 0805, Yageo RC series"
+		(property "Description" "68k, 0805, Yageo RC series"
 			(at 251.46 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7878,7 +7884,7 @@
 			(at 251.46 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0805FR-071KL"
+		(property "MPN" "RC0805FR-0768KL"
 			(at 251.46 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7886,7 +7892,7 @@
 			(at 251.46 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "311-1.00KCRCT-ND"
+		(property "Supplier PN" "311-68.0KCRCT-ND"
 			(at 251.46 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7900,7 +7906,7 @@
 			)
 		)
 	)
-	(global_label "BTN_CLEAR"
+	(global_label "RUN_A"
 		(shape bidirectional)
 		(at 251.46 212.09 90)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -7910,7 +7916,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "BTN_CLEAR_M"
+	(global_label "RUN_A_M"
 		(shape bidirectional)
 		(at 251.46 219.71 270)
 		(effects (font (size 1.27 1.27)) (justify right))
@@ -7922,7 +7928,7 @@
 	)
 	(symbol
 		(lib_id "wl-fast:R0805_10k")
-		(at 264.16 215.9 0)
+		(at 266.7 215.9 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -7930,39 +7936,39 @@
 		(dnp no)
 		(uuid "08749a73-51ca-5d04-a8d2-d401adcda701")
 		(property "Reference" "R618"
-			(at 266.7 214.63 0)
+			(at 269.24 214.63 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "1k"
-			(at 266.7 217.17 0)
+		(property "Value" "68k"
+			(at 269.24 217.17 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 264.16 215.9 0)
+			(at 266.7 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
-			(at 264.16 215.9 0)
+			(at 266.7 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "1k, 0805, Yageo RC series"
-			(at 264.16 215.9 0)
+		(property "Description" "68k, 0805, Yageo RC series"
+			(at 266.7 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Manufacturer" "Yageo"
-			(at 264.16 215.9 0)
+			(at 266.7 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0805FR-071KL"
-			(at 264.16 215.9 0)
+		(property "MPN" "RC0805FR-0768KL"
+			(at 266.7 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier" "DigiKey"
-			(at 264.16 215.9 0)
+			(at 266.7 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "311-1.00KCRCT-ND"
-			(at 264.16 215.9 0)
+		(property "Supplier PN" "311-68.0KCRCT-ND"
+			(at 266.7 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "065709d1-9e9a-5c71-9504-73a55cc091fb"))
@@ -7975,29 +7981,29 @@
 			)
 		)
 	)
-	(global_label "FLOAT"
+	(global_label "RUN_B"
 		(shape bidirectional)
-		(at 264.16 212.09 90)
+		(at 266.7 212.09 90)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "37c18c7a-558b-51c7-b08d-d7348724bf72")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 264.16 212.09 0)
+			(at 266.7 212.09 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "FLOAT_M"
+	(global_label "RUN_B_M"
 		(shape bidirectional)
-		(at 264.16 219.71 270)
+		(at 266.7 219.71 270)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "5f7c47e9-be93-5202-80fd-4fd22e3b5976")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 264.16 219.71 0)
+			(at 266.7 219.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(symbol
 		(lib_id "wl-fast:R0805_10k")
-		(at 276.86 215.9 0)
+		(at 281.94 215.9 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -8005,39 +8011,39 @@
 		(dnp no)
 		(uuid "e4582947-9519-553a-921f-90516a89c29f")
 		(property "Reference" "R619"
-			(at 279.4 214.63 0)
+			(at 284.48 214.63 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "1k"
-			(at 279.4 217.17 0)
+		(property "Value" "68k"
+			(at 284.48 217.17 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 276.86 215.9 0)
+			(at 281.94 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
-			(at 276.86 215.9 0)
+			(at 281.94 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "1k, 0805, Yageo RC series"
-			(at 276.86 215.9 0)
+		(property "Description" "68k, 0805, Yageo RC series"
+			(at 281.94 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Manufacturer" "Yageo"
-			(at 276.86 215.9 0)
+			(at 281.94 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0805FR-071KL"
-			(at 276.86 215.9 0)
+		(property "MPN" "RC0805FR-0768KL"
+			(at 281.94 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier" "DigiKey"
-			(at 276.86 215.9 0)
+			(at 281.94 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "311-1.00KCRCT-ND"
-			(at 276.86 215.9 0)
+		(property "Supplier PN" "311-68.0KCRCT-ND"
+			(at 281.94 215.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "81937551-a036-562e-b7cd-a84885f0ad07"))
@@ -8050,73 +8056,78 @@
 			)
 		)
 	)
-	(global_label "LEG_A1"
+	(global_label "LIGHT"
 		(shape bidirectional)
-		(at 276.86 212.09 90)
+		(at 281.94 212.09 90)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "2b12de76-da19-5cdb-9b60-cc973844970c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 276.86 212.09 0)
+			(at 281.94 212.09 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "LEG_A1_M"
+	(global_label "LIGHT_M"
 		(shape bidirectional)
-		(at 276.86 219.71 270)
+		(at 281.94 219.71 270)
 		(effects (font (size 1.27 1.27)) (justify right))
 		(uuid "35a9d3f0-fd0f-52ab-8319-4b94206e3797")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 276.86 219.71 0)
+			(at 281.94 219.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
+	(text "5 V of the fiber ports: is it there? The pin bears only 0.3 V without its supply, so the divider gives 0.22 V"
+		(at 241.29999999999998 247.65 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "777309f8-65cb-5d02-8b54-4882dc9b9d8d")
+	)
 	(symbol
 		(lib_id "wl-fast:R0805_10k")
-		(at 289.56 215.9 0)
+		(at 251.46 269.24 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "76f6003c-1fb3-579a-b25b-0bc65dc15612")
+		(uuid "be0c476b-8aa0-5b43-98d3-4d0cbd3cae61")
 		(property "Reference" "R620"
-			(at 292.1 214.63 0)
+			(at 254.0 267.97 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "1k"
-			(at 292.1 217.17 0)
+		(property "Value" "47k"
+			(at 254.0 270.51 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 289.56 215.9 0)
+			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
-			(at 289.56 215.9 0)
+			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "1k, 0805, Yageo RC series"
-			(at 289.56 215.9 0)
+		(property "Description" "47k, 0805, Yageo RC series"
+			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Manufacturer" "Yageo"
-			(at 289.56 215.9 0)
+			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0805FR-071KL"
-			(at 289.56 215.9 0)
+		(property "MPN" "RC0805FR-0747KL"
+			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Supplier" "DigiKey"
-			(at 289.56 215.9 0)
+			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "311-1.00KCRCT-ND"
-			(at 289.56 215.9 0)
+		(property "Supplier PN" "311-47.0KCRCT-ND"
+			(at 251.46 269.24 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "777309f8-65cb-5d02-8b54-4882dc9b9d8d"))
-		(pin "2" (uuid "066d7382-1dff-56b4-8367-8cb68a2f4ca7"))
+		(pin "1" (uuid "066d7382-1dff-56b4-8367-8cb68a2f4ca7"))
+		(pin "2" (uuid "76f6003c-1fb3-579a-b25b-0bc65dc15612"))
 		(instances
 			(project "fast"
 				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/c4921219-dd00-5a78-8b30-efff38f2f746"
@@ -8125,35 +8136,490 @@
 			)
 		)
 	)
+	(global_label "+5V_PORTS"
+		(shape bidirectional)
+		(at 251.46 265.43 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "8fa054cd-4b19-5871-9c28-dd42eb32509d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 265.43 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "V5P_SENSE"
+		(shape bidirectional)
+		(at 251.46 273.05 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "16fef167-8bca-5714-a2fc-c67ec05c8814")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 273.05 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 266.7 269.24 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "1e3504f1-966d-5a67-b599-5329973b0517")
+		(property "Reference" "R621"
+			(at 269.24 267.97 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "2.2k"
+			(at 269.24 270.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 266.7 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 266.7 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "2.2k, 0805, Yageo RC series"
+			(at 266.7 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 266.7 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-072K2L"
+			(at 266.7 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 266.7 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-2.20KCRCT-ND"
+			(at 266.7 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "de8a8021-e654-563c-93eb-df8e07fa06f0"))
+		(pin "2" (uuid "ad118890-1e02-5edc-b68d-b8d87b64cd21"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/c4921219-dd00-5a78-8b30-efff38f2f746"
+					(reference "R621") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "V5P_SENSE"
+		(shape bidirectional)
+		(at 266.7 265.43 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "1efc0569-9f0d-599a-ac85-82533a65257d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 266.7 265.43 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 266.7 273.05 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "22c10433-af4c-50f5-8248-ab16622092fb")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 266.7 273.05 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:C0603_100n_50V")
+		(at 281.94 269.24 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "53082516-f99e-55c7-adaf-911e9dc447da")
+		(property "Reference" "C612"
+			(at 284.48 267.97 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100n"
+			(at 284.48 270.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 281.94 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H224KA64-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 281.94 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "100 nF, 50 V, X7R, 0603"
+			(at 281.94 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata"
+			(at 281.94 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 281.94 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 281.94 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "490-4779-1-ND"
+			(at 281.94 269.24 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "71eb2f81-2bcc-57e8-abc8-14322fb5ea23"))
+		(pin "2" (uuid "23a80357-7a9f-59e1-aded-df5d78d563cb"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/c4921219-dd00-5a78-8b30-efff38f2f746"
+					(reference "C612") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "V5P_SENSE"
+		(shape bidirectional)
+		(at 281.94 265.43 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "4d8722dd-e2aa-595d-b257-ddb8ade4b3b3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 265.43 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 281.94 273.05 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "451ed87f-e76d-5bed-9a72-5a41e7220893")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 273.05 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "Lines of this chip alone. The 1 kohm of LEG_A1 and LEG_B1 stand close to the FPGA"
+		(at 241.29999999999998 300.99000000000007 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "b3f1b434-b068-5741-88c1-b79c60acbf5e")
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 251.46 322.58 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "c3ce718d-9673-59a8-988c-ce7ecef6364b")
+		(property "Reference" "R622"
+			(at 254.0 321.31 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 254.0 323.85 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 251.46 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 251.46 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 251.46 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 251.46 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 251.46 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 251.46 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 251.46 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "a6ea48f1-95da-5ee8-8afb-ef59abb36654"))
+		(pin "2" (uuid "46ee245e-fce4-5e5c-8176-efe58f3c78c1"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/c4921219-dd00-5a78-8b30-efff38f2f746"
+					(reference "R622") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_CLEAR"
+		(shape bidirectional)
+		(at 251.46 318.77 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "88c2558f-7172-5c07-a0d1-2cd06c52a9c3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 318.77 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_CLEAR_M"
+		(shape bidirectional)
+		(at 251.46 326.39 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "4095ecb9-2832-54b3-8142-c73f613ad6c4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 326.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 264.16 322.58 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "67fdb1ee-907d-52c2-9ae4-d2273057dac3")
+		(property "Reference" "R623"
+			(at 266.7 321.31 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 266.7 323.85 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 264.16 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 264.16 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 264.16 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 264.16 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 264.16 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 264.16 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 264.16 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "b26ea1c9-493a-5c6d-b5d8-c26ee0af07c8"))
+		(pin "2" (uuid "ef71f87d-cd48-5f68-96f4-d9fcaa93a596"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/c4921219-dd00-5a78-8b30-efff38f2f746"
+					(reference "R623") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FLOAT"
+		(shape bidirectional)
+		(at 264.16 318.77 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "ff3b73da-39bb-5a55-9f62-713ca4d825b7")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 264.16 318.77 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "FLOAT_M"
+		(shape bidirectional)
+		(at 264.16 326.39 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "0787ce06-0f74-505c-b39f-def2fbbf6569")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 264.16 326.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 276.86 322.58 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "cb290bd4-c216-5499-90a7-fb8dc86adf73")
+		(property "Reference" "R624"
+			(at 279.4 321.31 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 279.4 323.85 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 276.86 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 276.86 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 276.86 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 276.86 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 276.86 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 276.86 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 276.86 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "967de455-e738-5e4c-9006-6a56aef5fd12"))
+		(pin "2" (uuid "0e99d4a3-bd5d-53fb-96d7-a202d9ee7c05"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/c4921219-dd00-5a78-8b30-efff38f2f746"
+					(reference "R624") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "LEG_A1"
+		(shape bidirectional)
+		(at 276.86 318.77 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7d33a799-650c-5a95-9980-4749be67627d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 276.86 318.77 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "LEG_A1_M"
+		(shape bidirectional)
+		(at 276.86 326.39 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "776b083a-51a6-56a3-94bb-08f5880aaa70")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 276.86 326.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 289.56 322.58 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "73573667-80f6-565b-97da-cb031b54a190")
+		(property "Reference" "R625"
+			(at 292.1 321.31 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 292.1 323.85 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 289.56 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 289.56 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 289.56 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 289.56 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 289.56 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 289.56 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 289.56 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "2d785f18-fde4-540a-bc1c-cfcac2eed4d6"))
+		(pin "2" (uuid "89898f97-1b9b-5cc9-828c-3dd9e2de1641"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/c4921219-dd00-5a78-8b30-efff38f2f746"
+					(reference "R625") (unit 1)
+				)
+			)
+		)
+	)
 	(global_label "LEG_B1"
 		(shape bidirectional)
-		(at 289.56 212.09 90)
+		(at 289.56 318.77 90)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "be0c476b-8aa0-5b43-98d3-4d0cbd3cae61")
+		(uuid "28756cce-0581-5df6-822d-8d8056c13f01")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 289.56 212.09 0)
+			(at 289.56 318.77 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(global_label "LEG_B1_M"
 		(shape bidirectional)
-		(at 289.56 219.71 270)
+		(at 289.56 326.39 270)
 		(effects (font (size 1.27 1.27)) (justify right))
-		(uuid "8fa054cd-4b19-5871-9c28-dd42eb32509d")
+		(uuid "1be05d82-f185-5072-a6ea-2a7068baecec")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 289.56 219.71 0)
+			(at 289.56 326.39 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
 	(text "Dividers of the analog inputs stand where the voltage is: sheets 1, 2, 3 and 9. 1 kohm in RUN, FRAME, READY, HEARTBEAT, ACCEPTED and LIGHT: at the FPGA, sheet 5."
-		(at 241.29999999999998 246.38 0)
+		(at 241.29999999999998 353.06000000000006 0)
 		(effects (font (size 1.524 1.524)) (justify left))
-		(uuid "16fef167-8bca-5714-a2fc-c67ec05c8814")
+		(uuid "808b38fc-1341-5560-8401-477a741c16f3")
 	)
 	(text "Pull-ups of the buttons, REQ and FOURTH: sheets 7 and 8. TONE's 10 kohm: sheet 10."
-		(at 241.29999999999998 248.92 0)
+		(at 241.29999999999998 355.6000000000001 0)
 		(effects (font (size 1.524 1.524)) (justify left))
-		(uuid "de8a8021-e654-563c-93eb-df8e07fa06f0")
+		(uuid "3aa453e2-a4ee-5340-b852-ab94d4ee4bb7")
 	)
 	(embedded_fonts no)
 )

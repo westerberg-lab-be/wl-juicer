@@ -279,6 +279,16 @@ current flows. A divider, or a larger resistor with a Schottky diode, brought th
 against, whether it is there on that pin, and what it holds at the cold end. Then check the low level
 hot: a large resistor turns leakage into volts.
 
+### A broken chip drives its inputs too
+
+The fast pump turns only if two chips say yes, each on its own lines. The check let each chip fail only on the lines it
+drives by design, and found no way to a yes alone. But the microcontroller also reads the FPGA's yes, through 1 kΩ. If
+that input drives by mistake, one chip says both. An independent reviewer found it before the board was made; three
+resistors of 68 kΩ cured it.
+
+**Lesson:** in a check of "neither alone", let every pin of the broken chip drive, not only its outputs. Take the pins from
+the netlist, so that a line added later is in the check by itself.
+
 ### ngspice: a closed switch is open in the small-signal run
 
 A voltage-controlled switch that was closed in the time run counted as open in the `.ac` run, and the

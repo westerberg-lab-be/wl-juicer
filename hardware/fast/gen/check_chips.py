@@ -14,7 +14,7 @@ import re
 import sys
 from collections import Counter
 
-from check_agree import AT_THE_CHIPS, line
+from check_agree import line
 from check_power import FAST, number, read
 
 F, M, NC = "+3V3_FPGA", "+3V3_MCU", "NC"
@@ -22,7 +22,7 @@ SERIES = "HEARTBEAT READY FRAME ACCEPTED RUN_A RUN_B I_START LIGHT BTN_PRIME BTN
 # FPGA-TN-02155 5.1, table and text on the JTAG port: TDI, TMS and TCK are inputs of the FPGA, TDO is its output
 JTAG = {"90": ("TMS", "in"), "91": ("TCK", "in"), "94": ("TDI", "in"), "95": ("TDO", "out")}
 PLUG = {"1": F, "2": "TDO", "3": "TDI", "4": NC, "5": NC, "6": "TMS", "7": "GND", "8": "TCK"}
-PROGRAMMING = {"TMS", "TCK", "TDI", "TDO", "SCL", "SDA", "SN", "CSSPIN", "DONE"}
+PROGRAMMING = {"TMS", "TCK", "TDI", "TDO", "SCL", "SDA", "SN", "CSSPIN", "DONE", "INITN"}
 LATER = {"REQ": "7", "FOURTH": "7", "BTN_PRIME": "8", "BTN_PURGE": "8", "BTN_PURGE_LATCH": "8", "BTN_CLEAR": "8", "FLOAT": "9", "TEMP": "9"}  # pull-ups and divider there
 
 
@@ -35,7 +35,7 @@ def expected():
     e = [f"C 10u {F} GND"] + [f"C 100n {F} GND"] * 13 + [f"Y ECS-2520MV-250 1>{F} 2>GND 3>CLOCK_F 4>{F}", buffer(F, "F")]
     e += [f"R 10k {s} GND" for s in ("ENC_A", "ENC_B", "ENC_Z")] * 2 + [f"R 1k {s}_F {s}" for s in SERIES]
     e += [i for p in ("PERM_MOTOR", "PERM_READY") for i in (f"R 33k {p} {p}_F", f"D BAT54 1>{p}_F 2>NC 3>{F}")] + ["R 1k NUMBER NUMBER_F", "R 2.2k NUMBER_F GND"]
-    e += [f"R 4.7k {F} {s}" for s in ("TMS", "TDI", "TDO", "SCL", "SDA")] + ["R 4.7k TCK GND"] + [f"R 10k {F} {s}" for s in ("CSSPIN", "SN", "DONE", "FPGA_RESTART")]
+    e += [f"R 4.7k {F} {s}" for s in ("TMS", "TDI", "TDO", "SCL", "SDA")] + ["R 4.7k TCK GND"] + [f"R 10k {F} {s}" for s in ("CSSPIN", "SN", "DONE", "INITN", "FPGA_RESTART")]
     e += ["J PRPC008SAAN-RC " + " ".join(f"{a}>{n}" for a, n in PLUG.items())]
     e += [f"TP TestPoint_5000 1>{n}" for n in "CLOCK_F DONE HEARTBEAT SPARE_70 SPARE_71 SPARE_96 SPARE_97 CLOCK_M SPARE_PF1 SPARE_PB8 PERM_MOTOR PERM_READY".split()]
     e += [f"C 100n {M} GND"] * 5 + [f"C 10u {M} GND", f"R 10 {M} VREF", "C 1u VREF GND", "C 100n VREF GND", f"R 10k {M} NRST", "C 100n NRST GND", "R 10k SWCLK GND"]
@@ -43,11 +43,21 @@ def expected():
     e += [f"U FM25CL64B 1>MEM_CS 2>MEM_MISO 3>{M} 4>GND 5>MEM_MOSI 6>MEM_SCK 7>{M} 8>{M}", f"R 10k {M} MEM_CS"]
     e += [f"R 22k {s} {s}_M" for s in ("BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "FOURTH", "REQ")] + ["C 680p REQ_M GND", "C 15n ACCEPTED GND"]
     e += [f"R 1k {s} {s}_M" for s in ("BTN_CLEAR", "FLOAT", "LEG_A1", "LEG_B1")] + [f"R 10k {s} GND" for s in ("PERM_MOTOR", "PERM_READY", "STATUS_TX", "RESTART_GATE")]
+    e += [f"R 68k {s} {s}_M" for s in ("RUN_A", "RUN_B", "LIGHT")] + ["R 47k +5V_PORTS V5P_SENSE", "R 2.2k V5P_SENSE GND", "C 100n V5P_SENSE GND"]
     return e + ["Q BSS138 1>RESTART_GATE 2>GND 3>FPGA_RESTART"]
 
 
-def plans():
-    return {k: {r["pin"]: r for r in csv.DictReader(open(FAST / f"pins-{f}.csv", newline=""))} for k, f in (("LCMXO2-1200HC", "fpga"), ("STM32G081RBT6", "microcontroller"))}
+# Drawn ahead of the pin plans; their author enters it. As soon as a plan says it, the line here must go.
+YES_COPY = {"outside": "10 kohm to ground at the AND gate; 68 kohm in series of its own"}
+AHEAD = {("STM32G081RBT6", "14"): YES_COPY, ("STM32G081RBT6", "15"): YES_COPY, ("STM32G081RBT6", "43"): YES_COPY, ("LCMXO2-1200HC", "77"): {"outside": "10 kohm pull-up to the FPGA's 3.3 V"},
+         ("STM32G081RBT6", "21"): {"signal": "V5P_SENSE", "direction": "in", "function": "ADC", "outside": "divider"}}
+
+
+def plans(ahead=True):
+    out = {k: {r["pin"]: r for r in csv.DictReader(open(FAST / f"pins-{f}.csv", newline=""))} for k, f in (("LCMXO2-1200HC", "fpga"), ("STM32G081RBT6", "microcontroller"))}
+    for (k, n), new in AHEAD.items() if ahead else ():
+        out[k][n] |= new
+    return out
 
 
 def chip(parts, kind):
@@ -128,15 +138,14 @@ def faults(parts, all_parts, drawn):
     want = Counter((w[0], w[1], *sorted(w[2:])) for w in map(str.split, expected()))
     out = [f"missing or wrong: {' '.join(i)}" for i in (want - have)] + [f"not expected: {' '.join(i)}" for i in (have - want)]
     out += pin_faults(parts, all_parts, drawn)
+    now = plans(ahead=False)
+    out += [f"{k} pin {n}: the plan has it now, take it out of AHEAD" for (k, n), new in AHEAD.items() if all(now[k][n][c] == v for c, v in new.items())]
     f, m = chip(parts, "LCMXO2-1200HC"), chip(parts, "STM32G081RBT6")
     out += [f"JTAG: the FPGA's pin {n} is {s}, but on {f[n]}" for n, (s, d) in JTAG.items() if f[n] != s]
     reach = {n for n in m.values() if n not in ("GND", M, NC)}
     for _ in range(3):  # through resistors, but not through a supply
         reach |= {b for r, (k, v, p) in all_parts.items() if r[0] == "R" for a, b in ((p["1"], p["2"]), (p["2"], p["1"])) if a in reach and b not in ("GND", F, M)}
     out += [f"the microcontroller reaches the programming line {n}" for n in sorted(reach & (PROGRAMMING | {"FPGA_RESTART"}))]
-    r = lambda a, b: next((number(v) for k, v, p in parts.values() if k == "R0805_10k" and set(p.values()) == {a, b}), None)  # noqa: E731
-    got = dict(fpga_series=r("PERM_MOTOR", "PERM_MOTOR_F"), mcu_ground=r("PERM_MOTOR", "GND"), run_series=r("RUN_A", "RUN_A_F"))
-    out += [f"{k}: {got[k]} on the sheet, {v:g} in check_agree.py" for k, v in AT_THE_CHIPS.items() if got[k] is None or abs(got[k] - v) > 1e-6 * v]
     return out
 
 
@@ -198,7 +207,9 @@ def selftest(parts, all_parts, drawn):
         ("filter at REQ on the line instead of the pin", pins(find("C0603_100n_50V", "REQ_M"), p1="REQ"), "680p cap"),
         ("write protection of the memory on", pins(find("FM25CL64B"), p3="GND"), "FM25CL64B"),
         ("divider of VBUS_SENSE without its lower resistor", {next(r for r, (k, v, p) in all_parts.items() if r[0] == "R" and set(p.values()) == {"VBUS_SENSE", "GND"}): None}, "pin 26 PC5: no divider"),
-        ("1 kohm at RUN_A 10", value(find("R0805_10k", "RUN_A", "RUN_A_F"), "10k"), "run_series"),
+        ("1 kohm at RUN_A 10", value(find("R0805_10k", "RUN_A", "RUN_A_F"), "10k"), "R 1k RUN_A RUN_A_F"),
+        ("68 kohm at the copy of LIGHT 1", value(find("R0805_10k", "LIGHT", "LIGHT_M"), "1k"), "pin 43 PA11[PA9]: 68k series"),
+        ("INITN without its pull-up", {find("R0805_10k", "INITN"): None}, "pin 77 PT17C/INITN"),
     ]
     missed = []
     for name, change, want in cases:
@@ -224,6 +235,7 @@ if __name__ == "__main__":
             (FAST / "pins" / n).write_text(t)
     bad = faults(parts, all_parts, drawn) + file_faults(parts)
     print("\n".join(bad) if bad else f"sheets 5 and 6: {len(parts)} parts as listed, 164 pins as in the plans, JTAG as in Lattice's guide, pin files up to date")
+    print(f"drawn ahead of the pin plans, for their author to enter: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD)}")
     if "--selftest" in sys.argv:
         bad += selftest(parts, all_parts, drawn)
     sys.exit(bool(bad))

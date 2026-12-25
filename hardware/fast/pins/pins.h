@@ -7,6 +7,7 @@
     X(ENC_B, A, 1, IN, "TIM2_CH2 (AF2)") \
     X(VPACK_B, A, 2, IN, "ADC") \
     X(VPACK_A, A, 3, IN, "ADC") \
+    X(V5P_SENSE, A, 4, IN, "ADC") \
     X(TONE, A, 5, OUT, "DAC_OUT2") \
     X(V3F_SENSE, A, 6, IN, "ADC") \
     X(V9_SENSE, A, 7, IN, "ADC") \
@@ -49,5 +50,5 @@
     X(NRST, F, 2, IN, "reset")
 /* Free: analog, no pull */
 #define WLX_PINS_FREE(X) \
-    X(A, 4) X(A, 8) X(B, 6) X(B, 7) X(B, 8) X(B, 13) X(B, 14) X(B, 15) X(C, 9) X(C, 10) X(C, 11) X(C, 14) X(C, 15) X(D, 0) X(D, 2) X(F, 1)
+    X(A, 8) X(B, 6) X(B, 7) X(B, 8) X(B, 13) X(B, 14) X(B, 15) X(C, 9) X(C, 10) X(C, 11) X(C, 14) X(C, 15) X(D, 0) X(D, 2) X(F, 1)
 #endif
