@@ -56,7 +56,7 @@ Every state of one chip against every state of the other, worst levels, 60 °C. 
 | no, in reset, blank, without supply | yes, or stuck high, at 3.3 or 5.3 V | off | off | on | none |
 | the same | no, in reset, blank, without supply | off | off | off | none |
 
-The table in full, 36 lines: `check_agree.py --table`. **No line in which only one chip says yes gives current.** "All pins" includes the pins that are meant as inputs. Until the review of this sheet the check left them out, and the statement was wrong.
+The table in full, 36 lines: `check_agree.py --table`. **No line in which only one chip says yes gives current.** "All pins" includes the pins that are meant as inputs. Until the review of this sheet the check left them out, and the statement was wrong. The script reads sheets 4 to 10; review 11 followed every line through the resistors of sheets 1 to 3 as well and found no further "yes".
 
 **Can one chip drive the other one's yes?** Every pin of both chips, from the netlist (`--reach`):
 
@@ -67,7 +67,7 @@ The table in full, 36 lines: `check_agree.py --table`. **No line in which only o
 | FPGA | `PERM_MOTOR`, `PERM_READY`: its inputs 42, 40 | 33 kΩ each against two times 10 kΩ |
 | Both | No others reach a gate or the supply switch | |
 
-**Lines that both chips only read** (three buttons, request, fourth fiber) carry no yes. Still, one broken chip shouldn't fake them for the other. The microcontroller can't: 22 kΩ. **Nor can the FPGA, since 2026-12-25: 10 kΩ instead of 1.** With 1 kΩ it left 1.1 to 1.7 V at the microcontroller, neither high nor low. Now at least 2.47 V; the figures are in [`chips.md`](chips.md).
+**Lines that both chips only read** (three buttons, request, fourth fiber) carry no yes. Still, one broken chip shouldn't fake them for the other. The microcontroller can't: 22 kΩ. **Nor can the FPGA, since 2026-12-25: 10 kΩ instead of 1.** With 1 kΩ it left 1.1 to 1.7 V at the microcontroller, neither high nor low. Now at least 2.7 V, with 1 kΩ pull-ups; the figures are in [`chips.md`](chips.md).
 
 ## Bridges and a shorted transistor
 With the microcontroller driving low, nothing below turns anything on but what the table says. **While it is in reset or blank, two single faults give the permission.** For movement the FPGA must run by itself as well.

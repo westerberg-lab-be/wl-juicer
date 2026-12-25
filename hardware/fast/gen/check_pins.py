@@ -478,7 +478,7 @@ def plants(rows, pins, plans):
         ("the ports' 5 V at PA4 behind a divider like that of the other 5 V", *at(MCU, "V5P_SENSE", outside="divider, 10 kohm in series and 10 kohm to ground, 100 nF"), "only 0.3 V"),
         ("the ports' 5 V at PA4 without its divider", *at(MCU, "V5P_SENSE", outside="1 kohm in series"), "only 0.3 V"),
         ("1 kohm from the request to the FPGA: broken, it alone makes a request", *at(FPGA, "REQ", outside="1 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series"), "a broken FPGA alone"),
-        ("4.7 kohm from a button to the FPGA", *at(FPGA, "BTN_PRIME", outside="2 kohm pull-up to the FPGA's 3.3 V; 4.7 kohm in series"), "a broken FPGA alone"),
+        ("2.2 kohm from a button to the FPGA", *at(FPGA, "BTN_PRIME", outside="1 kohm pull-up to the FPGA's 3.3 V; 2.2 kohm in series"), "a broken FPGA alone"),
         ("33 kohm from BTN_PRIME to the microcontroller, whose pin may leak 4.5 uA", *at(MCU, "BTN_PRIME", outside="2 kohm pull-up to the FPGA's 3.3 V; 33 kohm in series"), "a broken FPGA alone"),
         ("a pack reading at PB0", *swap(MCU, "VPACK_A", "PB0"), "no current below ground"),
         ("a permission at PD0", *swap(MCU, "PERM_MOTOR", "PD0"), "pull-down after reset"),

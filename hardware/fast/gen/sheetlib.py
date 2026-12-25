@@ -26,8 +26,9 @@ NC = "NC"  # a pin left open on purpose
 # A letter behind the number: one drawing, made twice, with its own first part number and its own net names.
 SHEETS = {"1": ("1-packs-motor-rail", "Packs and motor rail"), "2": ("2-small-rails", "Small rails"),
           "3a": ("3a-phase-a", "Phase drive A"), "3b": ("3b-phase-b", "Phase drive B"),
-          "4": ("4-both-must-agree", "Both must agree"), "5": ("5-fpga", "FPGA"), "6": ("6-microcontroller", "Microcontroller")}
-FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350, "4": 400, "5": 500, "6": 600}
+          "4": ("4-both-must-agree", "Both must agree"), "5": ("5-fpga", "FPGA"), "6": ("6-microcontroller", "Microcontroller"),
+          "7": ("7-fibers", "Fibers"), "8": ("8-encoder-buttons", "Encoder and buttons"), "9": ("9-sensors", "Sensors"), "10": ("10-speaker", "Speaker")}
+FIRST = {"0": 0, "1": 100, "2": 200, "3a": 300, "3b": 350, "4": 400, "5": 500, "6": 600, "7": 700, "8": 800, "9": 900, "10": 950}   # sheet 10: from 950, so that the first digit of a number stays the sheet for all others
 VALUES = {r["name"]: r for r in csv.DictReader(open(HERE / "values.csv", newline=""))}
 SHEET_URL = {"RC": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
              "M220": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H224KA64-01A-EN_PDF_CERAMICCAPACITORSMD",
@@ -53,16 +54,16 @@ def _props(symbol):
 
 class Sheet:
     def __init__(self, number):
-        self.number, (self.file, self.title) = number, SHEETS[str(number)]
+        self.number, (self.file, self.title) = number, SHEETS[str(number)] if number else ("fast", "Top")
         stable_ids(self.file)
         number = str(number)
         first = FIRST[number]
-        self.sch = K.Sch(project=PROJECT, instance_path_prefix=f"/{ROOT_UUID}/{sheet_uuid(number)}",
+        self.sch = K.Sch(project=PROJECT, instance_path_prefix=f"/{ROOT_UUID}/{sheet_uuid(number)}" if number != "0" else f"/{ROOT_UUID}",
                          ref_start={p: first for p in ("R", "C", "D", "Q", "U", "J", "TP", "F", "Y", "SW")} | {"#PWR": first})
         self.nets = {}  # (ref, pin) -> net
         self.x = self.y = 0
         self.row_y, self.col = 43.18, 25.4
-        self.text(f"Sheet {number}: {self.title}", 17.78, 15.24, 2.54)
+        self.text(f"Sheet {number}: {self.title}" if first else "Fast reward pump. On paper only: nothing is built or measured.", 17.78, 15.24, 2.54)
 
     def text(self, line, x, y, size):
         self.sch.text(line, x, y, size)

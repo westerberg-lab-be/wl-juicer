@@ -434,3 +434,15 @@ B8B-PHDSS,B8B-PHDSS,JST,"PHD, top entry, two rows, 8-way",yes,8,8,Circuit 8,pass
 0287005.PXCN,0287005.PXCN,Littelfuse,"ATOF blade fuse, 5 A",no,2,2,Blade 2,passive,287-ATOF,2
 NTCALUG01T103FA,NTCALUG01T103FA,Vishay,"Ring lug for M3, two leads, AWG 26",no,1,1,"Lead 1, either way round. The lug is insulated from both leads. The sheet prints no numbers",passive,29164,2
 NTCALUG01T103FA,NTCALUG01T103FA,Vishay,"Ring lug for M3, two leads, AWG 26",no,2,2,Lead 2,passive,29164,2
+AO3400A,AO3400A,Alpha & Omega,SOT-23,yes,1,G,"Gate. The sheet prints no numbers: the lead beside the dot",input,AO3400A,1
+AO3400A,AO3400A,Alpha & Omega,SOT-23,yes,2,S,"Source",passive,AO3400A,1
+AO3400A,AO3400A,Alpha & Omega,SOT-23,yes,3,D,"Drain, the lead alone on its side",passive,AO3400A,1
+MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,1,VIN,"Supply and input of the switch",power_in,DS20006611A,"1, 16"
+MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,2,GND,"Ground",power_in,DS20006611A,"1, 16"
+MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,3,EN,"On when high; never open",input,DS20006611A,"1, 16"
+MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,4,~{FAULT},"Low = limit, too hot or supply too low; open drain",open_collector,DS20006611A,"1, 16"
+MIC2091-1,MIC2091-1YM5-TR,Microchip,SOT-23-5,yes,5,VOUT,"Output of the switch",power_out,DS20006611A,"1, 16"
+R1206_1M_800V,CHV1206-FX-1004ELF,Bourns,1206,yes,1,1,"End 1, either way round",passive,CHV,"1, 2"
+R1206_1M_800V,CHV1206-FX-1004ELF,Bourns,1206,yes,2,2,End 2,passive,CHV,"1, 2"
+C1206_10n_1kV,C1206C103KDRACTU,KEMET,1206,yes,1,1,"End 1, either way round",passive,C1010_X7R,"4, 9"
+C1206_10n_1kV,C1206C103KDRACTU,KEMET,1206,yes,2,2,End 2,passive,C1010_X7R,"4, 9"

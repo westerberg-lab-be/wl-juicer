@@ -102,8 +102,10 @@ Largest means in the 56 corners [S], unless marked.
 **Damping capacitor shorted:** the 33 Ω gets up to 2.2 W, rated 2 W at 70 °C (RC2512FK-7W33RL), while the drive goes on and nothing reports it. If it then opens, only the damping is gone.
 
 **For the layout:**
-- **About 7 cm² of copper for each of the four sense resistors, not shared.** In the placement trial it fits on the board as it is, if one outer layer around them is kept for it: 10.4 to 11.0 cm² each within 25 mm, clear of through-hole parts. Parts on that layer or tracks through it take their share off.
-- Nothing that burns near them: no plug, no cable, no electrolytic capacitor. The trial keeps plugs, fuse holders, headers and electrolytic capacitors at least 10 mm away; `place.py` checks both. The fuse holders now stand beside the terminals of the 1 Ω resistors. Board material of flame class V-0.
+- **About 7 cm² of copper for each of the four sense resistors, not shared.** In the placement trial it fits on the board as it is, if one outer layer around them is kept for it: 10.3 to 11.0 cm² each within 25 mm, clear of through-hole parts. Without the strip under the heat bracket's foot, which may not be free, about 1 cm² less [review 11]. Parts on that layer or tracks through it take their share off.
+- Nothing that burns near them: no plug, no cable, no electrolytic capacitor. The trial keeps plugs, fuse holders, headers and electrolytic capacitors at least 10 mm away; `place.py` checks both.
+- **The high-side bridge transistors and the 33 Ω at least 3 mm from a sense resistor.** They stood 0.5 mm away until review 11; `place.py` now keeps and checks the 3 mm. More is better: this is the hottest place on the board.
+- The fuse holders now stand beside the terminals of the 1 Ω resistors. Board material of flame class V-0.
 
 ## Voltage on every part
 Rail at 24.5 V, the clamp's top; the resistors are in `../gen/check_phase.py --table`.

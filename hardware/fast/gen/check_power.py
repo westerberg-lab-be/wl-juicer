@@ -169,14 +169,10 @@ def drawing_faults():
     """KiCad's electrical check, and whether the generators give the files in the repository."""
     out = []
     names = sorted(f.name for f in (FAST / "kicad").glob("*.kicad_sch"))
-    drawn = {n[0] for n in names}
-    waiting = {s for r in csv.DictReader(open(FAST / "signals.csv", newline="")) if not set(re.split(r",\s*", r["from_sheet"] + "," + r["to_sheet"])) <= drawn
-               for s in re.split(r",\s*", r["signal"])}  # their other end isn't drawn yet
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "erc.json"
         subprocess.run(["kicad-cli", "sch", "erc", "--severity-all", "--format", "json", "-o", f, FAST / "kicad/fast.kicad_sch"], check=True, capture_output=True)
-        out += [f"KiCad: {v['type']}, {v['description']}" for s in json.loads(f.read_text())["sheets"] for v in s["violations"]
-                if not (v["type"] == "isolated_pin_label" and all(re.findall(r"'([^']+)'", i["description"])[:1] and re.findall(r"'([^']+)'", i["description"])[0] in waiting for i in v["items"]))]
+        out += [f"KiCad: {v['type']}, {v['description']}" for s in json.loads(f.read_text())["sheets"] for v in s["violations"]]
         import gen_top
         import sheetlib
         there = {n: (FAST / "kicad" / n).read_text() for n in names}

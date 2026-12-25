@@ -5,7 +5,7 @@ from matplotlib.patches import Rectangle,Polygon
 d=json.load(open('trial.json'));C={'bracket':'#030711','sense A':'#C9187B','sense B':'#C9187B','phase fuses':'#452D81','drive A':'#C9187B','drive B':'#C9187B','power':'#452D81','both must agree':'#12A5A1','FPGA':'#67B2EA','microcontroller':'#6F809A','sound':'#030711','series resistors':'#452D81','panel':'#55606F','fiber':'#0A6E6B','port':'#0A6E6B','hole':'#8894A6'}
 f,a=plt.subplots(figsize=(14,11.4),facecolor='#FAF8F3');a.set_facecolor('#FAF8F3')
 a.add_patch(Polygon([(0,0),(175,0),(175,138),(75.5,138),(75.5,130),(60.5,130),(60.5,138),(0,138)],fc='white',ec='#030711',lw=1.5))
-for g,c,h,m in d:
+for g,c,h,m,_ in d:
     a.add_patch(Rectangle(c[:2],c[2]-c[0],c[3]-c[1],fc=C[g],ec='white',lw=.4))
     if m and (c[2]-c[0])*(c[3]-c[1])>55:a.text((c[0]+c[2])/2,(c[1]+c[3])/2,m.replace(', ',',\n'),fontsize=6.8,color='#030711' if g in('FPGA','both must agree') else 'white',ha='center',va='center',rotation=90 if c[3]-c[1]>1.5*(c[2]-c[0]) else 0)
 for x in(1,21,41,81,105):a.add_patch(Rectangle((x,109.4),18,28.6,fc='none',ec='#C9187B',ls='--',lw=1))

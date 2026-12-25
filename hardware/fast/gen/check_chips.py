@@ -19,15 +19,15 @@ from check_power import FAST, number, read
 
 F, M, NC = "+3V3_FPGA", "+3V3_MCU", "NC"
 SERIES = "HEARTBEAT READY FRAME ACCEPTED RUN_A RUN_B I_START LIGHT".split()
-READS = {"BTN_PRIME": 2e3, "BTN_PURGE": 2e3, "BTN_PURGE_LATCH": 2e3, "REQ": 1e3, "FOURTH": 1e3}   # read by both chips: pull-up to the FPGA's 3.3 V
+READS = dict.fromkeys(("BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "REQ", "FOURTH"), 1e3)   # read by both chips: pull-up to the FPGA's 3.3 V
 # FPGA-TN-02155 5.1, table and text on the JTAG port: TDI, TMS and TCK are inputs of the FPGA, TDO is its output
 JTAG = {"90": ("TMS", "in"), "91": ("TCK", "in"), "94": ("TDI", "in"), "95": ("TDO", "out")}
 PLUG = {"1": F, "2": "TDO", "3": "TDI", "4": NC, "5": NC, "6": "TMS", "7": "GND", "8": "TCK"}
 PROGRAMMING = {"TMS", "TCK", "TDI", "TDO", "SCL", "SDA", "SN", "CSSPIN", "DONE", "INITN"}
-LEAK_PD3 = 4.5e-6              # A: BTN_PRIME's pin, type FT_d [V, DS12231 table 51]
-LEAK_F, LEAK_M = 10e-6, 1e-6   # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]; the microcontroller's other pins [A, more than their 150 nA]
+LEAK_F = 10e-6                 # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]
+LEAK_M = {"BTN_PRIME": 4.5e-6}   # A: PD3 is of type FT_d [V, DS12231 tables 12 and 51]; the others at most 150 nA, taken as 1 uA
 VIH_M = .7 * 3.4               # V: the microcontroller's high, with its own 3.3 V at the top
-LATER = {"REQ": "7", "FOURTH": "7", "BTN_PRIME": "8", "BTN_PURGE": "8", "BTN_PURGE_LATCH": "8", "BTN_CLEAR": "8", "FLOAT": "9", "TEMP": "9"}  # pull-ups and divider there
+AWAY = {"TEMP"}   # its divider's lower half is the sensor, outside the board: check_ports.py
 
 
 def buffer(v, x):
@@ -97,7 +97,7 @@ def wanted(text):
     return out | {w for w, t in (("BAT54", "BAT54"), ("BSS138", "BSS138"), ("plug", "programming plug"), ("test", "test pad"), ("buffer", "buffer drives"), ("clock", "oscillator drives")) if t in text}
 
 
-def pin_faults(parts, all_parts, drawn):
+def pin_faults(parts, all_parts):
     out, table = [], list(csv.DictReader(open(FAST / "kicad/pin-table.csv", newline="")))
     for kind, plan in plans().items():
         nets, tail, own = chip(parts, kind), "_F" if kind[0] == "L" else "_M", F if kind[0] == "L" else M
@@ -126,20 +126,18 @@ def pin_faults(parts, all_parts, drawn):
             (have, far), need = around(all_parts, net), wanted(text)
             if "at the microcontroller" not in text:  # a capacitor belongs to the pin itself
                 far = {w for w in far if not w.endswith("cap")}
-            if s in LATER and LATER[s] not in drawn:
-                need = {w for w in need if not w.endswith(" up")}
             out += [f"{who}: {w} is in the plan, not at the pin" for w in sorted(need - have - far)]
             out += [f"{who}: {w} at the pin, not in the plan" for w in sorted(have - need - {"test"}) if not w.endswith("series") and w != "BSS138" and not text.startswith("divider")]
-            if text.startswith("divider") and s not in LATER and s != "NUMBER" and not any(w.endswith("down") for w in have):
+            if text.startswith("divider") and s not in AWAY and not any(w.endswith("down") for w in (have | far if r["direction"] == "out" else have)):   # an output's divider stands at the reader's end
                 out.append(f"{who}: no divider")
     return out
 
 
-def faults(parts, all_parts, drawn):
+def faults(parts, all_parts):
     have = Counter(line(r, v) for r, v in parts.items() if v[0] not in ("LCMXO2-1200HC", "STM32G081RBT6"))
     want = Counter((w[0], w[1], *sorted(w[2:])) for w in map(str.split, expected()))
     out = [f"missing or wrong: {' '.join(i)}" for i in (want - have)] + [f"not expected: {' '.join(i)}" for i in (have - want)]
-    out += pin_faults(parts, all_parts, drawn)
+    out += pin_faults(parts, all_parts)
     now = plans(ahead=False)
     out += [f"{k} pin {n}: the plan has it now, take it out of AHEAD" for (k, n), new in AHEAD.items() if all(now[k][n][c] == v if c != "outside" else wanted(now[k][n][c]) == wanted(v) and v.startswith("divider") == now[k][n][c].startswith("divider") for c, v in new.items())]
     out += shared_faults(all_parts)
@@ -152,19 +150,26 @@ def faults(parts, all_parts, drawn):
     return out
 
 
+def clock(parts, net):
+    """MHz of the oscillator on a net, from its order number: ECS-2520MV-250 is 25.0."""
+    return next(f"{int(k[-3:]) / 10:.1f}" for k, v, p in parts.values() if k.startswith("ECS-2520MV") and net in p.values())
+
+
 def files(parts):
     """Both pin files. Which pin, from the netlist; which way and which function, from the plans."""
     plan, f, m = plans(), chip(parts, "LCMXO2-1200HC"), chip(parts, "STM32G081RBT6")
     lpf = ["# Pins of the fast pump's FPGA, LCMXO2-1200HC-4TG100C. Written by gen/check_chips.py from the schematic; don't edit.",
            "SYSCONFIG JTAG_PORT=ENABLE SDM_PORT=PROGRAMN SLAVE_SPI_PORT=DISABLE MASTER_SPI_PORT=DISABLE I2C_PORT=DISABLE ;",
            "# Inputs have no pull inside. At a permission that isn't a matter of taste: a pull-down of up to 305 uA behind 33 kohm would hold it low for ever,",
-           "# a pull-up could make it read yes. Clamps and the large hysteresis: specification, 3.1.1."]
+           "# a pull-up could make it read yes. Clamps and the large hysteresis: specification, 3.1.1.",
+           "# NOT PROVEN: the names CLAMP=ON and HYSTERESIS=LARGE. Lattice's guide to the I/O pins wasn't read. A wrong name may fall back to the pull-down",
+           "# without an error, so compare the software's pin report with this file at every build: pull, clamp, hysteresis, SDM_PORT, every port name."]
     for n, net in sorted(f.items(), key=lambda x: int(x[0])):
         r = plan["LCMXO2-1200HC"][n]
         s = net.removesuffix("_F")
         if r["direction"] in ("in", "out") and s != "FPGA_RESTART":
             attr = "IO_TYPE=LVCMOS33" + (" PULLMODE=NONE" + (" CLAMP=ON HYSTERESIS=LARGE" if "clamp on" in r["outside"] else "") if r["direction"] == "in" else "")
-            lpf += [f'LOCATE COMP "{s}" SITE "{n}" ;', f'IOBUF PORT "{s}" {attr} ;']
+            lpf += [f'LOCATE COMP "{s}" SITE "{n}" ;', f'IOBUF PORT "{s}" {attr} ;'] + ([f'FREQUENCY PORT "{s}" {clock(parts, net)} MHZ ;'] if s == "CLOCK" else [])
     h = ["/* Pins of the fast pump's microcontroller, STM32G081RBT6. Written by gen/check_chips.py from the schematic; don't edit.",
          "   X(signal, port, pin, direction, function) */", "#ifndef WLX_PINS_H", "#define WLX_PINS_H", "#define WLX_PINS(X) \\"]
     rows = []
@@ -190,7 +195,7 @@ def shared(all_parts):
         if None in (f, m):
             continue   # the list of parts reports it
         far = lambda ohms, low: low + (3.1 - low) * ohms / (ohms + up)  # noqa: E731
-        out[s] = far(f, 0) - (LEAK_PD3 if s == "BTN_PRIME" else LEAK_M) * m, far(m, 0) - LEAK_F * f, .5 + LEAK_F * f * 1.02, .7 * f * 1.02 * 10e-12 * 1e9
+        out[s] = far(f, 0) - LEAK_M.get(s, 1e-6) * m, far(m, 0) - LEAK_F * f, .5 + LEAK_F * f * 1.02, .7 * f * 1.02 * 10e-12 * 1e9
     return out
 
 
@@ -207,7 +212,7 @@ def file_faults(parts):
     return [f"pins/{n} isn't what the schematic gives; run with --write" for n, t in files(parts).items() if not (FAST / "pins" / n).exists() or (FAST / "pins" / n).read_text() != t]
 
 
-def selftest(parts, all_parts, drawn):
+def selftest(parts, all_parts):
     find = lambda kind, *nets: next(r for r, (k, v, p) in parts.items() if k == kind and set(nets) <= set(p.values()))  # noqa: E731
     pins = lambda ref, **q: {ref: [*parts[ref][:2], parts[ref][2] | {a[1:]: b for a, b in q.items()}]}  # noqa: E731
     value = lambda ref, v: {ref: [parts[ref][0], v, parts[ref][2]]}  # noqa: E731
@@ -242,30 +247,30 @@ def selftest(parts, all_parts, drawn):
     missed = []
     for name, change, want in cases:
         p, a = ({r: v for r, v in (q | change).items() if v} for q in (parts, all_parts))
-        hit = any(want in g for g in faults(p, a, drawn))
+        hit = any(want in g for g in faults(p, a))
         print(f"  {'found ' if hit else 'MISSED'} {name}")
         missed += [] if hit else [name]
-    p = parts | pins(m, p2="REQ_M", p3="REQ_M")
-    hit = any("pins.h" in g for g in file_faults(p))
-    print(f"  {'found ' if hit else 'MISSED'} pin file older than the drawing")
-    missed += [] if hit else ["pin file"]
-    print(f"{len(cases) + 1 - len(missed)} of {len(cases) + 1} planted faults found")
+    y = find("ECS-2520MV-250")
+    for name, p, want in (("pin file older than the drawing", parts | pins(m, p2="REQ_M", p3="REQ_M"), "pins.h"), ("another clock at the FPGA", parts | {y: ["ECS-2520MV-080", *parts[y][1:]]}, "fpga.lpf")):
+        hit = any(want in g for g in file_faults(p))
+        print(f"  {'found ' if hit else 'MISSED'} {name}")
+        missed += [] if hit else [name]
+    print(f"{len(cases) + 2 - len(missed)} of {len(cases) + 2} planted faults found")
     return missed
 
 
 if __name__ == "__main__":
-    drawn = {f.name[0] for f in (FAST / "kicad").glob("*.kicad_sch")}
     all_parts = read("1-9")
     parts = {r: v for r, v in all_parts.items() if re.search(r"\d", r)[0] in "56"}
     if "--write" in sys.argv:
         (FAST / "pins").mkdir(exist_ok=True)
         for n, t in files(parts).items():
             (FAST / "pins" / n).write_text(t)
-    bad = faults(parts, all_parts, drawn) + file_faults(parts)
+    bad = faults(parts, all_parts) + file_faults(parts)
     print("\n".join(bad) if bad else f"sheets 5 and 6: {len(parts)} parts as listed, 164 pins as in the plans, JTAG as in Lattice's guide, pin files up to date")
     print(f"not as in the pin plans: {', '.join(f'{k[:5]} pin {n}' for k, n in AHEAD) or 'nothing'}")
     print("lines both chips read, V at the microcontroller with a broken FPGA / at the FPGA with a broken microcontroller / highest low at the FPGA / delay: "
           + "; ".join(f"{s} {a:.2f} / {b:.2f} / {c:.2f} / {d:.0f} ns" for s, (a, b, c, d) in shared(all_parts).items()))
     if "--selftest" in sys.argv:
-        bad += selftest(parts, all_parts, drawn)
+        bad += selftest(parts, all_parts)
     sys.exit(bool(bad))
