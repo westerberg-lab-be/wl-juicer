@@ -10,7 +10,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **The result, on paper: no single missing supply turns the motor.** Without 9 V the pass gates have nothing to rise to. Without 5 V the AND gates are off. Without its own 3.3 V a chip can't agree. Without the ports' 5 V no request arrives.
 
-**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark. The microcontroller notices (`V5P_SENSE`) and the pump isn't ready, but it can say so only once the ports work again; until then the alert comes from the reader. If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
+**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark. The microcontroller notices (`V5P_SENSE`), but it can say so only once the ports work again; until then the alert comes from the reader. If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
 
 **Rewritten on 2026-12-24** after the owner's principle: no cut-offs, latch, timers, test voltage, straps, bench link or air sensor. `check_signals.py` reports a line that comes back.
 
@@ -40,7 +40,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V. **Not without the chip's own supply:** then 4.0 V. Left, a double fault.
 - **Each permission has 10 kΩ to ground at the pin and again at the receiving end.**
 - **68 kΩ of its own at `RUN_A`, `RUN_B` and `LIGHT`,** at this chip's pins: it reads the FPGA's yeses and can't give them.
-- **At the FPGA 10 kΩ, not 1, ahead of the three buttons, `REQ` and `FOURTH`:** a broken FPGA can then pull these lines only to 2.57 V, which this chip still reads as high. So it can't fake a press or a request. Planned, not drawn yet: sheet 5 still has 1 kΩ.
+- **At the FPGA 10 kΩ, not 1, ahead of the three buttons, `REQ` and `FOURTH`:** a broken FPGA can then pull these lines only to 2.47 V at this chip, which still reads as high. So it can't fake a press or a request. `BTN_PRIME` has the least room: its pin PD3 may leak 4.5 µA.
 - `BTN_PURGE` at PC13: the tamper input and the RTC output stay off.
 - **`VPACK_A` and `VPACK_B` put up to 2.6 V on the unpowered chip,** whenever a pack is on and the pump is off. PA2 and PA3 bear it: 4.0 V are allowed there without supply, also for a converter pin, and no current flows in.
 

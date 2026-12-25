@@ -27,7 +27,7 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]:
 
 | | Buttons, 2 kΩ pull-up | `REQ`, `FOURTH`, 1 kΩ | Wanted |
 |---|---|---|---|
-| At the microcontroller, while a broken FPGA pulls its pin to 0 V | 2.55 V | 2.79 V | 2.38 V, high at 3.4 V supply [V] |
+| At the microcontroller, while a broken FPGA pulls its pin to 0 V | 2.55 V; **`PRIME` 2.47 V,** because its pin PD3 may leak 4.5 µA [V: table 51, type FT_d] | 2.79 V | 2.38 V, high at 3.4 V supply [V] |
 | At the FPGA, while a broken microcontroller does the same | 2.74 V | 2.86 V | 2.0 V [V] |
 | At the FPGA with the line low, 0.5 V | 0.60 V | 0.60 V | 0.8 V [V] |
 
@@ -65,7 +65,7 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]:
 The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
 
 ## The fiber ports' 5 V is read at PA4
-`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again.** For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
+`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again, `ports`.** It never stops the pump for a reading that stays wrong; only when the supply was gone and is back does the pump arm anew (specification, 3.1). For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
 
 - **Why PA4:** it is the only free pin with a converter input. All others with one are taken [V, DS12231 table 12].
 - **Why such a small divider:** PA4 is of the kind TT_a. It takes no current from above its supply and bears 0.3 V while the chip has none [V]. The ports' 5 V can be there without the chip's 3.3 V. 47 and 2.2 kΩ give 0.22 V, at most 0.24 V at 5.25 V [C].

@@ -24,7 +24,8 @@ READS = {"BTN_PRIME": 2e3, "BTN_PURGE": 2e3, "BTN_PURGE_LATCH": 2e3, "REQ": 1e3,
 JTAG = {"90": ("TMS", "in"), "91": ("TCK", "in"), "94": ("TDI", "in"), "95": ("TDO", "out")}
 PLUG = {"1": F, "2": "TDO", "3": "TDI", "4": NC, "5": NC, "6": "TMS", "7": "GND", "8": "TCK"}
 PROGRAMMING = {"TMS", "TCK", "TDI", "TDO", "SCL", "SDA", "SN", "CSSPIN", "DONE", "INITN"}
-LEAK_F, LEAK_M = 10e-6, 1e-6   # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]; the microcontroller's [A, more than its sheet's 150 nA]
+LEAK_PD3 = 4.5e-6              # A: BTN_PRIME's pin, type FT_d [V, DS12231 table 51]
+LEAK_F, LEAK_M = 10e-6, 1e-6   # A: the FPGA's input without pull inside, all temperatures [V, FPGA-DS-02056 table 3.7]; the microcontroller's other pins [A, more than their 150 nA]
 VIH_M = .7 * 3.4               # V: the microcontroller's high, with its own 3.3 V at the top
 LATER = {"REQ": "7", "FOURTH": "7", "BTN_PRIME": "8", "BTN_PURGE": "8", "BTN_PURGE_LATCH": "8", "BTN_CLEAR": "8", "FLOAT": "9", "TEMP": "9"}  # pull-ups and divider there
 
@@ -189,7 +190,7 @@ def shared(all_parts):
         if None in (f, m):
             continue   # the list of parts reports it
         far = lambda ohms, low: low + (3.1 - low) * ohms / (ohms + up)  # noqa: E731
-        out[s] = far(f, 0) - LEAK_M * m, far(m, 0) - LEAK_F * f, .5 + LEAK_F * f * 1.02, .7 * f * 1.02 * 10e-12 * 1e9
+        out[s] = far(f, 0) - (LEAK_PD3 if s == "BTN_PRIME" else LEAK_M) * m, far(m, 0) - LEAK_F * f, .5 + LEAK_F * f * 1.02, .7 * f * 1.02 * 10e-12 * 1e9
     return out
 
 
