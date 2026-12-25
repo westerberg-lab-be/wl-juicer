@@ -124,6 +124,9 @@ def main():
                     began = 1.0 + (start - SHEET) / 5 * fall
                     worst = max(worst, run(rail, 12, error=ERROR, c=c)[1] - began)
     print(f"from 4.75 V to \"not ready\": at most {worst:.2f} ms, against 2.9 ms of light for a request")
+    rail, _ = sag(5.13, 4.1, 6.2, 50, 1)
+    plain = run(rail, 12, error=PLAIN_ERROR, c=1.2, limit=PLAIN)[1] - 1.0 - (5.13 - SHEET) / 5 * 6.2
+    print(f"  without the calibration, slow fall: {plain:.2f} ms, too late for the worst receiver")
     slow = next(f for f in range(5, 400) if any(run(sag(s, 0.0, f, 5, 0.1)[0], f + 8, error=ERROR, c=1.2)[0] for s in RAIL))
     print(f"  a fall that takes {slow} ms or longer for 5 V may give one dose before it is seen")
     ok &= worst < 2.6 and slow > 6.2
