@@ -59,7 +59,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 
 `pins-microcontroller.csv` and `pins-fpga.csv` are the pin plans, one row for each pin.
 
-`gen/check_pins.py` compares the list with `kicad/pin-table.csv` and checks both plans: every signal at one pin, no pin twice, the pin able to do it, timers and serial lines of the right unit, bank voltage, a resistor for each safe state, no permission at a pin that the maker's sheet warns of, and the voltage at the other chip's pins when one 3.3 V rises to 5 V. `--selftest` plants 55 faults. 1 s.
+`gen/check_pins.py` compares the list with `kicad/pin-table.csv` and checks both plans: every signal at one pin, no pin twice, the pin able to do it, timers and serial lines of the right unit, bank voltage, a resistor for each safe state, no permission at a pin that the maker's sheet warns of, and the voltage at the other chip's pins when one 3.3 V rises to 5 V. `--selftest` plants 56 faults. 1 s.
 
 ## `mech/`: floor plan and shaft parts
 | File | What | Time |
@@ -91,6 +91,7 @@ Symbols, footprints and the pin table: [`kicad/README.md`](kicad/README.md).
 | `gen/check_phase.py` | Sheet 3: every connection of both phases against a second list, the reading, voltages and heat. `--selftest` plants 12 faults | 3 s |
 | `gen/check_agree.py` | Sheet 4: connections, levels of the permissions, the truth table with every state of both chips, the load of `START_5V`. `--selftest` plants 10 faults | 2 s |
 | `gen/check_chips.py` | Sheets 5 and 6: every part, all 164 pins against both pin plans, the JTAG lines, the restart. Writes `pins/fpga.lpf` and `pins/pins.h` with `--write`. `--selftest` plants 22 faults | 3 s |
+| `sim/sense_short.py` | One of a phase's two sense resistors bridged: the rail current shows it, and a healthy pump stays below the limits of 5.1; built on `sim/phase.py`, needs the same; `plant` leaves the bridge out | 50 s |
 | `sim/phase.py` | Sheet 3 simulated from KiCad's netlist; needs ngspice and the makers' models. One case at a time: `corners`, `cold`, `standing`, `fuse`, `legs`, `hold`, `loop`; `plant` plants 9 faults | 10 to 100 s each |
 
 Values, results and limits: sheets 1 and 2 in [`kicad/power.md`](kicad/power.md), sheet 3 in [`kicad/phase.md`](kicad/phase.md), sheet 4 with its truth table in [`kicad/agree.md`](kicad/agree.md), sheets 5 and 6 in [`kicad/chips.md`](kicad/chips.md).

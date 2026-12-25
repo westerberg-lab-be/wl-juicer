@@ -25,14 +25,15 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | Case | Result | Limit |
 |---|---|---|
 | Main switch on, 10.5-16.8 V, nominal capacitors | at most 2.9 A; 0.33 J; junction +12 K; full after 41 to 99 ms | 8 A, +40 K |
-| **The same, worst corner:** slope capacitors −36 %, 2200 µF +20 %, threshold 1 V low (hot) | **4.3 A, +16 K; supply switch 5.3 A, +17 K.** An independent simulation found 4.6 and 5.7 A | 8 A, +40 K |
+| **The same, worst corner:** slope capacitors −36 %, 2200 µF +20 %, threshold 1 V low (hot) | **4.3 A, +16 K; supply switch 5.3 A, +17 K** | 8 A, +40 K |
 | Main switch off, worst corner, capacitors at the gate +10 % | 23 ms, +7.5 K | 50 ms |
 | One of the two slope capacitors shorted, at either switch | Switches on and off as before, only slower: supply switch off under 8 A +28 K; 0 V behind it after "off" with 3 A drawn | +40 K, 1 V |
 | 3.3 V rising | 490 µs per volt at the fastest; 440 in the worst corner | 30 µs per volt (FRAM) |
 | Main switch off under 8 A | off in 8 to 14 ms, +1.5 K | 50 ms |
 | Motor rail after the permission | 95 % in 2.6 to 3.7 ms, at most 3.5 A | 10 ms |
 | Supply switch, on or off under 8 A | +18 K | +40 K |
-| Rail to half, healthy | 325 ms; 261 and 390 ms with the capacitor at −20 and +20 %. With the bleeder 1 % high too, about 394 ms [C] | 118-391 ms |
+| Rail to half, healthy | 325 ms; 261 and 390 ms with the capacitor at −20 and +20 %. With the bleeder 1 % high too, about 394 ms [C] | 118-400 ms; the script asks for 118-391, without that 1 % |
+| A pack snapped on, one slope capacitor shorted, worst corner (independent review) | 29 to 35 A for a moment, +27 K; the pack may cut out for a moment, nothing breaks | 330 A, +40 K |
 | Rail to half, 0.1 A leak, capacitor +20 % | 37 ms at 14.4 V, 43 ms at 16.8 V | 60 ms |
 | Pack pulled under 8 A, and put back | 3.3 V stays at 3.30, 5 V at 4.95 V; 2200 µF at least 10.4 V | 3.1 V, 4.7 V |
 | Fuller pack put back (4 to 6 V higher) | 43 to 55 A for a moment | 330 A, one pulse |
@@ -47,7 +48,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 
 **Two capacitors in series at each switch** because one 100 nF that fails short from drain to gate turned the transistor into a heater: about 2.7 V across it, 8 W at 3 A and 17 to 18 W at 6 A, and the switch no longer went off (found by the independent review). Now one short only halves the slope.
 
-**For the firmware, from readings that exist already:** under load, more than about 1 V between the higher pack and VBUS_SENSE, or between VBUS_SENSE and VMOT_SENSE, means a switch that is half on and heats: a warning, `current`. Healthy it is below 0.1 V at 6 A.
+**For the firmware, from readings that exist already:** under load, more than about 1 V between the higher pack and VBUS_SENSE, or between VBUS_SENSE and VMOT_SENSE, means a switch that is half on and heats: the warning `switch` (specification, 5.1). Healthy it is below 0.1 V at 6 A.
 
 **The TPS7A45 gives less current at a high voltage across it:** typically 1.9 A up to 7.5 V, 0.7 A at 14 V, 0.4 A at 19 V at 125 °C (its figure 20). It is in the model; all starts and gaps pass with it.
 
@@ -70,7 +71,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | A voltage detector on that enable | 3.3 V then falls in about 2 ms: the window shrinks and stays. One more part that can keep the pump off |
 
 So the start covers it: **after every start of its own the microcontroller pulls `FPGA_RESTART` once,** which makes the FPGA load itself again whatever its supply did. And staff switch off before they change the only pack.
-**When the only pack comes back after about 0.1 s, the motor rail jumps to 1.7 to 3.8 V without a permission** (the independent review's simulation). Harmless, and no fault: the firmware must not lock or alert on it.
+**When the only pack comes back after about 0.1 s, the motor rail jumps without a permission: to 4.3 V, to about 7.5 V in the worst corner, to 10.6 V with one capacitor shorted too** (the independent review's simulation). Harmless, because the pass gates are off, and no fault: the firmware must not lock or alert on it, at no voltage.
 
 ## Load on the small rails
 | On 5 V | Largest, mA |
@@ -97,7 +98,7 @@ Target: the largest load plus 25 %, 16.8 V, 60 °C in the box, junction at most 
 
 **(a) can't do it even with the largest copper in the sheet. (b) is drawn:** +5V for the chips and all else, +5V_PORTS for the ports alone. **For the layout: each gets at least 1000 mm² on top and its own 2500 mm² below, and they stand apart;** shared copper would heat both. A port that shorts its 5 V no longer takes the chips down: they stay at 3.30 V [S].
 
-- **Sheet 7:** the signals into the ports' circuit come from logic on +5V. They must bear the ports' rail being absent.
+- **Sheet 7:** the signals into the ports' circuit come from logic on +5V. They must bear the ports' rail being absent. **The other way round, without +5V and with +5V_PORTS, light and status must stay dark;** only the 10 kΩ at the transmitters' transistors see to that.
 - **No reading of its own:** without +5V_PORTS the light and the status line go dark, which the other side sees; the receivers read "no request, no stop".
 
 ## One regulator passing its input on
@@ -164,5 +165,5 @@ Transistors, diodes and circuits. All capacitors and resistors are in `../gen/ch
 | U204, U205 | TPS7A4533, input, +5V | 5.13 | 20 (abs. max) |
 | U204, U205 | TPS7A4533, ~SHDN, +5V | 5.13 | 20 (abs. max) |
 
-**The rail clamp and the INA180: no change needed.** The clamp alone could let the rail go to 32.4 V, the INA180 takes 26 V. But the supply switch's own body diode leads from the rail back to the 2200 µF, also when it is off. With 117 mJ pushed back at 12 A (both coils at 6.2 A, more than three times the largest inertia at 250 rpm) and a full pack the rail reaches **19.5 V** and the 2200 µF 18.9 V, below the 20 V of the 5 V regulators [S]. Without that diode the clamp holds 23.3 V [S], with a clamp at the top of its tolerance up to about 26.5 V [C]; but a switch that has burnt open feeds no motor either. The independent review found the same: 18.9 V with 0.1 J, 20.8 V with 0.2 J. **So the real limit here is the 20 V of the 5 V regulators, not the 26 V of the INA180,** and about 0.15 J is the most that may come back; rotor and coils hold about 0.05 J.
+**The rail clamp and the INA180: no change needed.** The clamp alone could let the rail go to 32.4 V, the INA180 takes 26 V. But the supply switch's own body diode leads from the rail back to the 2200 µF, also when it is off. With 117 mJ pushed back at 12 A (both coils at 6.2 A, more than three times the largest inertia at 250 rpm) and a full pack the rail reaches **19.5 V** and the 2200 µF 18.9 V, below the 20 V of the 5 V regulators [S]. Without that diode the clamp holds 23.3 V [S], with a clamp at the top of its tolerance up to about 26.5 V [C]; but a switch that has burnt open feeds no motor either. The independent review found the same: 18.9 V with 0.1 J, 20.8 V with 0.2 J. **So the real limit here is the 20 V of the 5 V regulators, not the 26 V of the INA180,** and 0.14 J is the most that may come back, with capacitors at −20 % (0.16 J give 20.2 V); rotor and coils hold about 0.05 J.
 Not taken: a resistor at the INA180's inputs. To hold its current to the 5 mA the sheet allows at 32.4 V it needs 1.3 kΩ, and already 10 Ω cost 0.9 % of the reading [V]. If more room is ever wanted: SMCJ18A, 29.2 V at 51 A, same footprint.

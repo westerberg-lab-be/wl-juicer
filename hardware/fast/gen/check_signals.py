@@ -9,7 +9,7 @@ check of the specification needs but the microcontroller doesn't get.
 import copy, csv, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
-SUPPLY = ["no_9V", "no_5V_no_3V3", "no_3V3_FPGA", "no_3V3_MCU", "no_motor_rail"]
+SUPPLY = ["no_9V", "no_5V_no_3V3", "no_5V_PORTS", "no_3V3_FPGA", "no_3V3_MCU", "no_motor_rail"]
 CHIPS = {"5", "6"}  # sheets of the two 3.3 V chips
 PULLED_DOWN = ["RUN_A", "RUN_B", "I_START", "DRIVE_A", "DRIVE_B", "PERM_MOTOR", "PERM_READY", "LIGHT", "LIGHT_OUT", "STATUS_TX"]
 INTO_5V = ["PERM_MOTOR", "PERM_READY", "RUN_A", "RUN_B", "LIGHT", "I_START"]
@@ -55,6 +55,8 @@ def faults(rows):
                 out.append(f"{name}: {key} isn't safe")
         if to & CHIPS and re.search(r"(?<!\.)\b5 V", level) and not re.search(r"buffer on 3\.3 V|divider|2\.0 V", level):
             out.append(f"{name}: 5 V reaches a 3.3 V chip directly (F2)")
+        if row["to_sheet"] in ("4, 6", "7") and "light" in row["to"] and "transmitter has no supply" in (row["no_5V_no_3V3"] or ""):
+            out.append(f"{name}: without 5 V only a resistor keeps the light dark; the ports have their own 5 V")
         if name.startswith("BTN") and "pull-up to 3.3 V" not in row["default"]:
             out.append(f"{name}: a button's pull-up must go to 3.3 V (F7)")
     for one in PULLED_DOWN:
@@ -91,6 +93,8 @@ def pins(rows):
 PLANTS = [  # signal, column, wrong value, words the finding must contain
     ("RUN_A", "no_9V", "", "is empty"),
     ("RUN_A", "no_3V3_MCU", "unknown", "isn't safe"),
+    ("REQ", "no_5V_PORTS", "the receiver is off", "no_5V_PORTS isn't safe"),
+    ("LIGHT_OUT", "no_5V_no_3V3", "safe: the transmitter has no supply: dark", "the ports have their own 5 V"),
     ("RUN_A", "to_sheet", "11", "no sheet"),
     ("RUN_A", "to_sheet", "5", "doesn't cross"),
     ("DRIVE_A", "signal", "IMOT", "listed twice"),

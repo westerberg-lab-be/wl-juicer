@@ -107,7 +107,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | **`set`** | The limits in force: doses a minute, doses per reward, quarter turns per press. **Fixed upper bounds: 330, 165, 260; smallest values: 30, 15, 50.** They are in the pump, not on the line |
 | **`new`** | 0, or new limits that wait for their confirmation: three values and a number (8.6) |
 | `staff` | PRIME and PURGE volume in µL, nominal. **Only here, in none of the four totals** |
-| `boot`, `fboot` | Restart counts: microcontroller, FPGA |
+| `boot`, `fboot` | Restart counts: microcontroller, FPGA. Since 2026-12-25 every start of the microcontroller restarts the FPGA too, so both rise then |
 | **`up`** | Milliseconds since the FPGA started, taken together with the totals. Shows how old the totals are |
 | **`lock`** | 0 = not locked. **Any other number = locked.** Random and new for every lock and every reason added (8.6) |
 | **`fail`** | 0 = nothing that a person could run anyway. Otherwise the number of the failed check: random, new for every failure and every word added, and new when "run anyway" begins or ends. **While `short` or `logic` stands it is 0:** they can't be run anyway |
@@ -121,7 +121,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 
 ### 4.2 When a line comes
 
-- Within 100 ms of a change (design value), once more 350 ms after the last change, at least every 250 ms during a run, otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.**
+- Within 100 ms of a change (design value), once more 350 ms after the last change, at least every 250 ms during a run, otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.** If the light is dark too, the pump is off, has no power, or its fiber ports alone have no supply; it can't tell you which (8.5).
 - **Before each arming** at least two complete lines with the current `cfg`, `fw` and `conf` arrive while the light is still dark: the pump arms only after such a line has left, and the dark lasts at least 3.4 s.
 
 ### 4.3 All words
@@ -136,11 +136,11 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `stuck` | New | The reward line stayed high for 1 s or longer, for the third time in 10 minutes | **Locked: find the cause first** |
 | **`short`** | New | Current flows although the motor should be off, or the permission can't stop it | Tries again by itself. **Can't be run anyway:** repair |
 | **`logic`** | New | The dose logic stopped, runs far off its speed, or leaves the motor on without a reason; or the number line is broken | The same |
-| `current` | New | Too much motor current was read, or the motor rail falls too fast or too slowly | Tries again by itself; **or run anyway** |
+| `current` | New | Too much motor current was read, or more current flows than the two motor phases show, or the motor rail falls too fast or too slowly | Tries again by itself; **or run anyway** |
 | `clock` | New | The dose logic runs 1 to 2 % off its speed, or reports late | The same |
-| `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked | The same |
+| `encoder` | New | The encoder shows no movement; or two doses in a row are missing. Or the shaft is blocked, or the phase drive has a fault | The same |
 | `memory` | New | The memory can't be written | The same |
-| `supply` | New | 9 V, 5 V or 3.3 V isn't in order | The same |
+| `supply` | New | 9 V, the chips' 5 V or 3.3 V isn't in order. Not the supply of the fiber ports: then the line is silent | The same |
 | `retry` | New | Waiting after a missing dose, one cut off by the supply, or a small movement; `warn` says which | By itself, after 5 to 60 s |
 | **`gate`** | Old, **meaning narrowed** | **Only** PRIME or PURGE is being held | By itself, after release; at the latest 30 s after its movement (`button`) |
 | `hot` | New | Heat bracket too hot | By itself, when cool; at the latest after 10 minutes without a movement |
@@ -161,8 +161,9 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 | `sensor` | The temperature sensor or a current amplifier reads something that can't be true. **It no longer stops the pump** | Repair it soon |
 | `button` | PRIME or PURGE has stayed pressed and is ignored | Press it out, or repair it |
 | `fill` | PRIME or PURGE was pressed for more than two fills within 10 minutes, four within an hour or six within 4 hours. Both wait for CLEAR; **rewards go on** | More tube to fill: CLEAR. **Nobody pressed? Switch the pump off: a wire is broken** |
-| `watch` | At the start, the dose logic didn't notice missing reports; or the second chip's own count of the motor steps doesn't fit | Repair it soon: one of two guards is gone |
+| `watch` | At the start, the dose logic didn't notice missing reports; or the second chip's own count of the motor steps doesn't fit or can't be read; or the restart of the dose logic at the start had no effect | Repair it soon: one of two guards is gone |
 | `battery` | Packs low. **It no longer stops the pump** | Change them |
+| **`switch`** | New since 2026-12-25: a switch between packs and motor is only half on, and heats. It says nothing about a dose | Switch the pump off after the session and have it repaired. If the box is hot, at once |
 | `float` | Bottle low, or the float's wire broken. **It no longer stops the pump** | Fill it |
 | `lost` | The memory was empty, or somebody put the standard limits back at the box | Set the limits again. Until CLEAR |
 | `current`, `clock`, `encoder`, `memory`, `supply`, **with `force` not 0** | **This check failed, and the pump runs anyway.** `current` in `warn` never means anything else | Repair it before the time is up |
@@ -313,7 +314,7 @@ You know only bounds. They are enough.
 **`up`**
 - Milliseconds since the **FPGA** started, from its crystal (±50 ppm), taken on the same clock edge as the four totals and `queued`, every 10 ms. It says when the totals were true, not when the line was sent. The line's first byte leaves at most 20 ms later (design value).
 - 32 bits, at most 10 digits. It wraps to 0 after **49.7 days**. Don't calculate across the wrap: `up` went down, so step 1 starts a new chain.
-- It restarts at 0 with **`fboot`**, not with `boot`. When only the microcontroller restarts, `up` runs on; `boot` and `conf` still break the chain.
+- It restarts at 0 with **`fboot`**, not with `boot`. When the microcontroller restarts it restarts the FPGA too, so `up` begins again. If that fails once, `up` runs on; `boot` and `conf` still break the chain.
 - Until the FPGA's first report after a start, `up=0` and the totals are the stored ones.
 - **If the totals freeze, `up` freezes too.** Then no line is proved new, and nothing is booked "not given". After 100 ms the pump stops: `armed=0 why=clock`.
 
@@ -392,6 +393,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - **A dose with an unknown result counts as given** in that total, also toward the daily minimum (asked twice, "Count as given" is final). So: `given` + `unknown`, and after a pump restart at most one dose more, if one of yours is in none of the totals. The record still says "unknown". *Not covered by the owner's answer:* an interval that can't be settled for other reasons and may hold many doses; the question named one dose, about 0.065 mL. "Possibly one dose more" (6.2) also stays as it is.
 - **An effect of two answers together:** the pump keeps trying after every missing dose, and each missing dose counts as given, also toward the daily minimum. **If every dose misses, about 4 mL an hour are booked that the animal didn't get; it can look as if it had its juice when it had little.** So: raise the alert at the first `warn=miss` and keep it standing until the word is gone; show `unknown` apart from `given`, always.
 - **Alert:** when the pump locks, wl-xcon alerts a named person, who looks at animal and pump within 30 minutes. A lock is any `lock` number other than 0. Every `warn` word needs an alert too. **Silence of the line needs the same alert:** a pump without power sends nothing (our proposal; you agreed on 2026-12-24).
+  - **Please let its text name the causes when the light is dark too:** "The pump sends nothing and is dark: it is switched off, has no power, or its fiber ports have failed. At the box: is it on, are the packs on? If so, take the animal away from the spout and press PRIME. If the pump turns, its ports have failed: use the slow pump and have it repaired." The pump can't report this itself.
 - **The same alert if the pump isn't ready for more than about 70 s, whatever the reason** (our proposal, not the owner's word; you agreed on 2026-12-24). Example: a sender that never pauses for 1 s keeps the pump dark with `why=quiet`. The animal gets nothing, and no staff word appears.
   - **Not after a stop that you sent yourself;** that is a lock and has its own alert.
   - A PRIME or PURGE needs no exception: one press and the start after it take at most about 25 s. A button that stays pressed is ignored after 30 s, with `warn=button`.
@@ -428,7 +430,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
 - **One message per confirmation, never repeated by the program,** none after a restart. The program never unlocks by itself.
 - At least 20 ms of dark before the message; all of it within 500 ms.
 - **The result is only in the status line.** `lock=0` within 100 ms: accepted; `armed=1` follows after about 5 s. No change within 2 s: refused or lost. Then a person looks and confirms again.
-- A stop may be repeated and needs no confirmation. Check that `why=stop` comes with a `lock` number; if not, send it again.
+- A stop may be repeated and needs no confirmation. **Send it again until `why=stop` stands with a `lock` number.** Once more isn't enough: a stop that begins and ends while the pump restarts sets no lock, and the second one can meet that too. The pump stands still in that time.
 - With no status line there is no number, so no unlock. A stop still works.
 
 **Run anyway** (the owner: "Yes, up to 12 hours (Recommended)")
@@ -511,6 +513,9 @@ These four are real differences in what each project counts or records. The revi
 
 | Change, 2026-12-24 | Concerns |
 |---|---|
+| **2026-12-25, new, not agreed yet:** `current` also when more current flows than the two motor phases show; the text for `encoder` names the phase drive as a possible cause. Handling unchanged (4.3) | wl-xcon, wl-sync |
+| **2026-12-25, new, not agreed yet:** a stop is repeated **until** `why=stop` stands, not once (8.6) | wl-xcon, wl-sync |
+| **2026-12-25, new, not agreed yet:** the warning `switch` (5); `watch` also for a restart without effect; both restart counts rise together (4); what a silent line with a dark light can mean, and the text for staff (4, 8.5) | wl-xcon, wl-sync |
 | **2026-12-25:** the sync box's own stop, at most 8 pulses per press; its dial is not read back; the 206 pairs belong to an earlier design, never built (8.3) | all |
 | **2026-12-25:** rewards held while `set=` isn't what wl-xcon last put in force, agreed; the kiosk's rules after short rewards (8.5, 8.6) | wl-xcon |
 | **2026-12-25:** the warning for a phase or rail current at the start is `phase`, no longer `current`. `current` in `warn` only means "run anyway" (4.3) | wl-xcon, wl-sync |
