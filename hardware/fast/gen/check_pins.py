@@ -68,7 +68,7 @@ MUST = {
     MCU: {"PERM_MOTOR PERM_READY": "10 kohm to ground at this pin", "STATUS_TX": "10 kohm to ground", "MEM_CS": "10 kohm pull-up", "FPGA_RESTART": "gate of a BSS138, 10 kohm to ground", "NRST": "10 kohm pull-up",
           "REQ": "680 pF", "ACCEPTED": "15 nF", "LEG_A1 LEG_B1 HEARTBEAT READY FRAME ACCEPTED": "1 kohm in series", "RUN_A RUN_B LIGHT": "kohm in series of its own", "NUMBER": "divider at the FPGA",
           "BTN_CLEAR FLOAT": "pull-up to 3.3 V of this chip", "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V", "SWCLK": "10 kohm to ground"},
-    FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on", "PERM_MOTOR PERM_READY": "BAT54 to the FPGA's 3.3 V", "PERM_MOTOR NUMBER PERM_READY": "PULLMODE=NONE",
+    FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "4.7 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on", "PERM_MOTOR PERM_READY": "BAT54 to the FPGA's 3.3 V", "PERM_MOTOR NUMBER PERM_READY": "PULLMODE=NONE",
            "LEG_A1 LEG_B1": "1 kohm in series of its own", "LEG_A1 LEG_A2 LEG_B1 LEG_B2": "10 kohm in series",
            "RUN_A RUN_B I_START LIGHT HEARTBEAT ACCEPTED FRAME READY": "1 kohm in series",
            "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V"},

@@ -70,7 +70,7 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All f
 
 **The order of the pins is ours** [K]; no sheet of a programming cable was read. So compare the names, not the positions.
 
-**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, and 4.7 kΩ up at CSSPIN, SN, SCL, SDA, DONE, INITN and PROGRAMN too [V, FPGA-TN-02154 p. 12]. **The last five had 10 kΩ until 2026-12-25** (CSSPIN, SN, DONE, INITN, PROGRAMN); specification and pin plan still say so.
+**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, and 4.7 kΩ up at CSSPIN, SN, SCL, SDA, DONE, INITN and PROGRAMN too [V, FPGA-TN-02154 p. 12]. **The last five had 10 kΩ until 2026-12-25** (CSSPIN, SN, DONE, INITN, PROGRAMN).
 
 **Order at the first board** (review 11):
 1. Motor unplugged. **The FPGA first,** while the microcontroller is still blank.

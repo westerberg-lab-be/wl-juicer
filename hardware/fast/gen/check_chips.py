@@ -55,7 +55,7 @@ def expected():
 
 
 # Drawn otherwise than in the pin plans; their author enters it. As soon as a plan says it, the line here must go.
-AHEAD = {("LCMXO2-1200HC", n): {"outside": f"4.7 kohm pull-up to the FPGA's 3.3 V{more}"} for n, more in (("27", ""), ("48", ": the SPI port of a blank chip stays shut"), ("76", ", test pad"), ("77", ""), ("81", "; drain of the BSS138"))}
+AHEAD = {}
 
 
 def plans(ahead=True):
