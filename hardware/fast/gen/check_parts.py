@@ -75,18 +75,17 @@ KEMET = {"0603": two(.65, .95, 1.0), "0805": two(.65, 1.15, 1.45), "1210": two(1
 LANDS = {
     "MMBT3904": SOT23, "BSS138": SOT23, "BAT54": SOT23, "BAT54S": SOT23,
     "SQM120P04-04L": {1: (-6.35, -2.54, 3.429, 1.257), 2: (3.556, 0, 9.017, 10.668), 3: (-6.35, 2.54, 3.429, 1.257)},   # 73397
-    "LTC4414": dual(8, .65, 2.17, .889, .42), "LTC6994-1": dual(6, .95, 1.31, 1.22, .62),
+    "LTC4414": dual(8, .65, 2.17, .889, .42),
     "TPS7A4901": {**dual(8, .65, 2.2, 1.4, .45), 9: (0, 0, 1.57, 1.89)},
-    "TC4427A": SO8, "TLV9002": SO8, "INA180A2": SOT235, "TLV9001": SOT235, "LM339": SO14, "SN74AHCT14": SO14, "SN74HCT08": SO14, "SN74HCT32": SO14,
+    "TC4427A": SO8, "INA180A2": SOT235, "TLV9001": SOT235, "SN74AHCT14": SO14, "SN74HCT08": SO14,
     "FM25CL64B": SO8,   # the sheet prints only the body, to JEDEC MS-012: land of the same body from TI
-    "74HCT74": SO14,    # same: SOT108-1 = MS-012, land from TI
     "ECS-2520MV-250": ECS, "ECS-2520MV-080": ECS, "STM32G081RBT6": quad(64, .5, 5.75, 1.2, .3),
     "WSL2512R4000FEA": {1: (-2.855, 0, 1.65, 3.68), 2: (2.855, 0, 1.65, 3.68)}, "SN74LVC541A": dual(20, .65, 3.5, 1.85, .45),
     # second round
     "LCMXO2-1200HC": quad(100, .5, 7.625, .75, .27),    # the sheet prints no land: the largest foot, 16 mm over the leads (FPGA-DS-02053, page 68)
     "TPS7A4501": {**{i: (-10.6, 1.7 * (i - 3), 3.4, 1.0) for i in range(1, 6)}, 6: (0, 0, 8.6, 10.7)},     # 4208208-3/C
     "TPS7A4533": {**{i: (-3, 1.27 * (i - 3), 2.05, .65) for i in range(1, 6)}, 6: (3, 0, 2.05, 3.2)},      # 4214845/C
-    "TLV803EA43": SOT23, "LM4040-2.5": SOT23, "SM05": SOT23,
+    "SM05": SOT23,
     "MMSZ5242B": two(2.36, .91, 1.22), "MMSZ5248B": two(2.36, .91, 1.22), "SMCJ20A": two(4.69, 1.52, 3.07), "LTST-C170KGKT": two(.9, 1.2, 1.2),
     "WSL2512_5m": two(3.18, 2.11, 3.68), "C1210_2u2_100V": KEMET["1210"], "C1210_10u_50V": KEMET["1210"], "C0805_10u_25V": KEMET["0805"],
     "C0805_1u_50V": KEMET["0805"], "C0603_100n_50V": KEMET["0603"],
@@ -97,12 +96,12 @@ LANDS = {
 HOLES = {
     "IXTH75N10L2": ({1: (0, 0), 2: (5.45, 0), 3: (10.9, 0)}, 1.71), **dict.fromkeys(("IRF4905", "IRLZ44N"), (row(3, 2.54), 1.28)),
     **dict.fromkeys(("HFBR-1414TZ", "HFBR-2412TZ"), ({i: (0, 2.54 * (i - 1)) if i < 5 else (2.54, 2.54 * (8 - i)) for i in range(1, 9)}, 1.10)),    # 1.02 mm + 0.08 mm tolerance
-    "C_2200u_35V": (row(2, 7.5), .98), "C_470u_35V": (row(2, 5.0), .78), "C_330u_10V": (row(2, 2.5), .68),      # lead + 0.08 + 0.1 mm
+    "C_2200u_35V": (row(2, 7.5), .98), "C_470u_35V": (row(2, 5.0), .78),      # lead + 0.08 + 0.1 mm
     "OSTTC022162": (row(2, 5.08), 1.30), "B2B-XH-A": (row(2, 2.5), 1.03), "B3B-XH-A": (row(3, 2.5), .98), "B4B-XH-A": (row(4, 2.5), .98),
     "B8B-PHDSS": ({i: ((i - 1) // 2 * 2.0, (i - 1) % 2 * 2.0) for i in range(1, 9)}, .78),      # ePHD page 1, turned by 180 degrees
     "B5B-XH-A": (row(5, 2.5), .98), "B5B-PH-K-S": (row(5, 2.0), .78), "B4P-VH": (row(4, 3.96), 1.73),   # JST's smallest hole + 0.08 mm
-    **{f"PRPC{n:03d}SAAN-RC": (row(n, 2.54), 1.0) for n in (2, 3, 4, 5, 8)},
-    "206-8ST": ({**{i: (2.54 * (i - 1), 0) for i in range(1, 9)}, **{i: (2.54 * (16 - i), -7.62) for i in range(9, 17)}}, .62),
+    **{f"PRPC{n:03d}SAAN-RC": (row(n, 2.54), 1.0) for n in (2, 5, 8)},
+    "3557-2": ({1: (0, 0), 2: (0, 3.4), 3: (13.5, 0), 4: (13.5, 3.4)}, 1.68),     # K75 page 47: hole 1.6 mm + 0.08 mm
     "B3F-1002": ({4: (0, 0), 3: (6.5, 0), 2: (0, 4.5), 1: (6.5, 4.5)}, 1.0), "TestPoint_5000": ({1: (0, 0)}, 1.0),
 }
 # A single row looks the same from both ends. So also the body's edges above and below the pins, with pin 1 left and the last pin right (mm)
@@ -302,15 +301,17 @@ def plant():
         ("two symbol pins swapped (BSS138 source and drain)", lib, swap("BSS138", 2, 3), "BSS138: symbol pin"),
         ("two microcontroller pins swapped (12 and 13)", lib, swap("STM32G081RBT6", 12, 13), "STM32G081RBT6: symbol pin"),
         ("one wrong pin name (LTC4414 GATE)", lib, in_symbol("LTC4414", r'\(name "GATE"', '(name "SENSE"'), "LTC4414: symbol pin 8"),
-        ("one wrong pin type (LM339 output driven)", lib, in_symbol("LM339", r"\(pin open_collector", "(pin output"), "LM339: symbol pin"),
+        ("one wrong pin type (SN74HCT08 output as input)", lib, in_symbol("SN74HCT08", r"\(pin output", "(pin input"), "SN74HCT08: symbol pin"),
         ("a pin number used twice (TC4427A)", lib, in_symbol("TC4427A", r'\(number "7"', '(number "5"'), "TC4427A: symbol has pin 5 2 times"),
         ("op-amp inputs drawn the wrong way (TLV9001)", lib, in_symbol("TLV9001", r'\(text "\+"', '(text "-"'), "TLV9001: pin 3 IN+ is drawn at '-'"),
         ("a wrong order number (MMBT3904)", lib, in_symbol("MMBT3904", r'"MPN" "[^"]*"', '"MPN" "MMBT3906LT1G"'), "MMBT3904: maker, order number"),
         ("a footprint for another package (INA180A2)", lib, in_symbol("INA180A2", "SOT-23-5", "SOT-23-6"), "INA180A2: footprint has 6"),
         ("the wide body for the narrow one (FM25CL64B)", lib, in_symbol("FM25CL64B", "SOIC-8_3.9x4.9mm_P1.27mm", "SOIC-8_5.3x5.3mm_P1.27mm"),
          "FM25CL64B: pad 1 covers"),
-        ("two pads swapped (LTC6994-1)", pre + "TSOT-23-6_ADI-S6.kicad_mod", lambda t: t.replace('pad "4"', "@").replace('pad "6"', 'pad "4"')
-         .replace("@", 'pad "6"'), "LTC6994-1: pad"),
+        ("two pads swapped (TPS7A4533)", pre + "SOT-223-6_TI-DCQ_Pad0.65mm.kicad_mod", lambda t: t.replace('pad "4"', "@").replace('pad "3"', 'pad "4"')
+         .replace("@", 'pad "3"'), "TPS7A4533: pad"),
+        ("the fuse holder's holes as printed, without tolerance", pre + "Fuseholder_Keystone_3557-2_Drill1.7mm.kicad_mod", sub(r"\(drill 1\.7\)", "(drill 1.6)", 0),
+         "3557-2: holes"),
         ("a pad left out (WSL)", pre + "R_2512_WSL_7-500mOhm.kicad_mod", sub('pad "2"', 'pad ""'), "WSL2512R4000FEA: footprint has 1"),
         ("holes too small (TO-247)", pre + "TO-247-3_Vertical_Drill1.8mm.kicad_mod", sub(r"\(drill 1\.8\)", "(drill 1.5)", 0), "IXTH75N10L2: holes"),
         ("the slow design's fiber holes (HFBR)", pre + "Broadcom_HFBR-x41xTZ_ST_Threaded_Drill1.15mm.kicad_mod", sub(r"\(drill 1\.15\)", "(drill 1.02)", 0),
@@ -320,7 +321,7 @@ def plant():
         ("a capacitor's plus and minus swapped (2200 uF)", lib, swap("C_2200u_35V", 1, 2), "C_2200u_35V: symbol pin"),
         ("a plug turned round (encoder)", pre + "Encoder_5W_Keyed_Drill0.8mm.kicad_mod", lambda t: re.sub(r'pad "(\d)"', lambda m: f'pad "{6 - int(m[1])}"', t),
          "B5B-PH-K-S: the body lies"),
-        ("the air sensor's two rows swapped (PHD)", pre + "JST_PHD_B8B-PHDSS_2x04_Drill0.8mm.kicad_mod",
+        ("the temperature sensor's two rows swapped (PHD)", pre + "JST_PHD_B8B-PHDSS_2x04_Drill0.8mm.kicad_mod",
          lambda t: re.sub(r'pad "(\d)"', lambda m: f'pad "{int(m[1]) + 1 if int(m[1]) % 2 else int(m[1]) - 1}"', t), "B8B-PHDSS: pin"),
         ("a button mirrored (B3F)", pre + "SW_Omron_B3F-1002.kicad_mod", lambda t: t.replace('pad "4"', "@").replace('pad "3"', 'pad "4"').replace("@", 'pad "3"'),
          "B3F-1002: pin"),

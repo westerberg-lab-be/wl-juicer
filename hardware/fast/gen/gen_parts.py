@@ -72,8 +72,6 @@ PARTS = {
     "LTC4414": ("wl-juicer:LTC4414", "U", seq("STAT:open_collector CTL:input GND:power_in NC:no_connect NC:no_connect SENSE:input VIN:power_in "
                 "GATE:output"), "wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8", "Analog Devices", "LTC4414IMS8#TRPBF", "LTC4414IMS8#TRPBFCT-ND",
                 "Ideal-diode controller for a P-channel MOSFET, 3-36 V, MSOP-8"),
-    "LTC6994-1": ("Timer:LTC6994xS6-1", "U", seq("IN:input GND:power_in SET:passive DIV:input V+:power_in OUT:output"), "wl-fast:TSOT-23-6_ADI-S6",
-                  "Analog Devices", "LTC6994CS6-1#TRMPBF", "505-LTC6994CS6-1#TRMPBFCT-ND", "Delay timer, 1 us to 33.6 s, TSOT-23-6"),
     "TPS7A4901": ("box:8 5 3 7", "U", seq("OUT:power_out FB:input NC:free GND:power_in EN:input NR/SS:passive DNC:no_connect IN:power_in EP:passive"),
                   "wl-fast:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_Pad0.45mm", "Texas Instruments", "TPS7A4901DGNR", "296-27751-1-ND",
                   "Adjustable linear regulator, 3-36 V in, 150 mA, HVSSOP-8 with exposed pad"),
@@ -82,13 +80,8 @@ PARTS = {
                 "Two gate drivers, 1.5 A, 4.5-18 V, SOIC-8"),
     "INA180A2": ("Amplifier_Current:INA180A2", "U", seq("OUT:output GND:power_in IN+:input IN-:input VS:power_in"), "Package_TO_SOT_SMD:SOT-23-5",
                  "Texas Instruments", "INA180A2IDBVR", "296-47653-1-ND", "Current-sense amplifier, gain 50, pinout A, SOT-23-5"),
-    "TLV9002": ("Amplifier_Operational:TLV9062xD", "U", seq("OUT1:output IN1-:input IN1+:input V-:power_in IN2+:input IN2-:input OUT2:output V+:power_in"),
-                "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "Texas Instruments", "TLV9002IDR", "296-47596-1-ND", "Two op-amps, rail to rail, 1.8-5.5 V, SOIC-8"),
     "TLV9001": ("Amplifier_Operational:TLV9061xDBV", "U", seq("OUT:output V-:power_in IN+:input IN-:input V+:power_in"), "Package_TO_SOT_SMD:SOT-23-5",
                 "Texas Instruments", "TLV9001IDBVR", "296-TLV9001IDBVRCT-ND", "Op-amp, rail to rail, 1.8-5.5 V, SOT-23-5"),
-    "LM339": ("Comparator:LM339", "U", seq("OUT1:open_collector OUT2:open_collector VCC:power_in IN2-:input IN2+:input IN1-:input IN1+:input IN3-:input "
-              "IN3+:input IN4-:input IN4+:input GND:power_in OUT4:open_collector OUT3:open_collector"), "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
-              "Texas Instruments", "LM339ADR", "296-6604-1-ND", "Four comparators, open collector, SOIC-14"),
     "ECS-2520MV-250": ("Oscillator:ECS-2520MV-xxx-xx", "Y", XO, "Oscillator:Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm", "ECS Inc.",
                        "ECS-2520MV-250-BN-TR", "XC2751CT-ND", "Oscillator, 25 MHz, 50 ppm, 1.6-3.6 V"),
     "ECS-2520MV-080": ("Oscillator:ECS-2520MV-xxx-xx", "Y", XO, "Oscillator:Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm", "ECS Inc.",
@@ -110,15 +103,9 @@ PARTS = {
                     "Y8:tri_state Y7:tri_state Y6:tri_state Y5:tri_state Y4:tri_state Y3:tri_state Y2:tri_state Y1:tri_state ~{OE2}:input VCC:power_in"),
                     "Package_SO:SSOP-20_5.3x7.2mm_P0.65mm", "Texas Instruments", "SN74LVC541ADBR", "296-8518-1-ND",
                     "Eight buffers on 3.3 V, 5.5 V inputs, specified for a missing supply (Ioff), SSOP-20"),
-    "74HCT74": ("74xx:74HCT74", "U", seq("~{1RD}:input 1D:input 1CP:input ~{1SD}:input 1Q:output ~{1Q}:output GND:power_in ~{2Q}:output 2Q:output "
-                "~{2SD}:input 2CP:input 2D:input ~{2RD}:input VCC:power_in"), "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", "Nexperia", "74HCT74D,653",
-                "1727-2859-1-ND", "Two D flip-flops with set and reset, 5 V, 2.0 V inputs, SO14"),
     "SN74AHCT14": ("74xx:74HC14", "U", seq("1A:input 1Y:output 2A:input 2Y:output 3A:input 3Y:output GND:power_in 4Y:output 4A:input 5Y:output 5A:input "
                   "6Y:output 6A:input VCC:power_in"), "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", "Texas Instruments", "SN74AHCT14DR", "296-1474-1-ND",
                   "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"),
-    "SN74HCT32": ("74xx:74LS32", "U", seq("1A:input 1B:input 1Y:output 2A:input 2B:input 2Y:output GND:power_in 3Y:output 3A:input 3B:input 4Y:output "
-                  "4A:input 4B:input VCC:power_in"), "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", "Texas Instruments", "SN74HCT32DR", "296-14868-1-ND",
-                  "Four OR gates, 5 V, 2.0 V inputs, SOIC-14"),
     # second round, 2026-12-24
     "LCMXO2-1200HC": ("banks", "U", {str(i): (n, XO2_T.get(n, IO)) for i, n in enumerate(XO2, 1)}, "Package_QFP:TQFP-100_14x14mm_P0.5mm", "Lattice",
                       "LCMXO2-1200HC-4TG100C", "220-1282-ND", "FPGA, 1280 cells, own flash, 2.5-3.3 V, TQFP-100"),
@@ -130,10 +117,6 @@ PARTS = {
     "TPS7A4533": ("box:2 1 3 6", "U", seq("~{SHDN}:input IN:power_in GND:power_in OUT:power_out SENSE:input GND:power_in"),
                   "wl-fast:SOT-223-6_TI-DCQ_Pad0.65mm", "Texas Instruments", "TPS7A4533DCQR", "296-37002-1-ND",
                   "3.3 V linear regulator, 1.5 A, output may stand above its input, SOT-223-6"),
-    "TLV803EA43": ("box:3 1", "U", seq("GND:power_in ~{RESET}:open_collector VDD:power_in"), "Package_TO_SOT_SMD:SOT-23", "Texas Instruments",
-                   "TLV803EA43DBZR", "296-TLV803EA43DBZRCT-ND", "Supervisor, 4.38 V, open drain, 200 ms, SOT-23, pin 1 = GND"),
-    "LM4040-2.5": ("Reference_Voltage:LM4040DBZ-2.5", "D", seq("K:passive A:passive NC:free"), "Package_TO_SOT_SMD:SOT-23", "Texas Instruments", "LM4040AIM3-2.5/NOPB",
-                   "LM4040AIM3-2.5/NOPBCT-ND", "Shunt reference, 2.500 V, 0.1 %, SOT-23; pin 3 stays open"),
     "SN74HCT08": ("74xx:74LS08", "U", seq("1A:input 1B:input 1Y:output 2A:input 2B:input 2Y:output GND:power_in 3Y:output 3A:input 3B:input 4Y:output "
                   "4A:input 4B:input VCC:power_in"), "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", "Texas Instruments", "SN74HCT08DR", "296-14862-1-ND",
                   "Four AND gates, 5 V, 2.0 V inputs, SOIC-14"),
@@ -147,8 +130,6 @@ PARTS = {
                     "2200 uF, 35 V, 16 x 25 mm, 13 mohm, 3.63 A"),
     "C_470u_35V": ("Device:C_Polarized", "C", PM, "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm", "Rubycon", "35ZLH470MEFC10X16", "1189-1890-ND",
                    "470 uF, 35 V, 10 x 16 mm, 28 mohm, 1.76 A"),
-    "C_330u_10V": ("Device:C_Polarized", "C", PM, "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm", "Rubycon", "10ZLH330MEFC6.3X11", "1189-1075-ND",
-                   "330 uF +-20 %, 10 V, 6.3 x 11 mm: at least 264 uF behind the 3.3 V regulator"),
     "WSL2512_5m": ("Device:R", "R", TWO, "wl-fast:R_2512_WSL_5-6.9mOhm", "Vishay Dale", "WSL25125L000FEA18", "WSLH-.005CT-ND", "Sense resistor, 5 mohm, 1 %, 2 W, 2512"),
     "R2512_33R": ("Device:R", "R", TWO, "Resistor_SMD:R_2512_6332Metric", "Yageo", "RC2512FK-0733RL", "13-RC2512FK-0733RLCT-ND", "33 ohm, 1 %, 1 W, 2512"),
     "R2512_1k": ("Device:R", "R", TWO, "Resistor_SMD:R_2512_6332Metric", "Yageo", "RC2512FK-071KL", "YAG3390CT-ND", "1 kohm, 1 %, 1 W, 2512"),
@@ -171,34 +152,31 @@ PARTS = {
     "B5B-PH-K-S": ("Connector_Generic:Conn_01x05", "J", conn(5), "wl-fast:Encoder_5W_Keyed_Drill0.8mm", "JST", "B5B-PH-K-S", "455-1707-ND",
                    "Plug PH, 5-way, 2 A, strong pin 1 marks (encoder)"),
     "B8B-PHDSS": ("Connector_Generic:Conn_02x04_Odd_Even", "J", conn(8), "wl-fast:JST_PHD_B8B-PHDSS_2x04_Drill0.8mm", "JST", "B8B-PHDSS", "455-2230-ND",
-                  "Plug PHD, two rows, 8-way, 3 A (air sensor only)"),
+                  "Plug PHD, two rows, 8-way, 3 A (temperature sensor only)"),
     "B4P-VH": ("Connector_Generic:Conn_01x04", "J", conn(4), "wl-fast:JST_VH_B4P-VH_1x04_Drill1.75mm", "JST", "B4P-VH", "455-B4P-VH-ND", "Plug VH, 4-way, 10 A (motor)"),
     **{f"PRPC{n:03d}SAAN-RC": (f"Connector_Generic:Conn_01x{n:02d}", "J", conn(n), f"Connector_PinHeader_2.54mm:PinHeader_1x{n:02d}_P2.54mm_Vertical", "Sullins",
-                               f"PRPC{n:03d}SAAN-RC", f"35-PRPC{n:03d}SAAN-RC-ND", f"Pin header, 1 x {n}, 2.54 mm, 3 A") for n in (2, 3, 4, 5, 8)},
-    "206-8ST": ("Switch:SW_DIP_x08", "SW", conn(16), "Button_Switch_THT:SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm", "CTS", "206-8ST", "CT2068ST-ND",
-                "Eight straps; switch n joins pins n and 17-n"),
+                               f"PRPC{n:03d}SAAN-RC", f"35-PRPC{n:03d}SAAN-RC-ND", f"Pin header, 1 x {n}, 2.54 mm, 3 A") for n in (2, 5, 8)},
     "B3F-1002": ("box:4 3", "SW", conn(4), "wl-fast:SW_Omron_B3F-1002", "Omron", "B3F-1002", "SW401-ND", "Push button, 6 x 6 mm; joins 3-4 with 1-2"),
+    # third round, 2026-12-25
+    "3557-2": ("box:1 2", "F", seq("A:passive A:passive B:passive B:passive"), "wl-fast:Fuseholder_Keystone_3557-2_Drill1.7mm", "Keystone", "3557-2", "36-3557-2-ND",
+               "Holder for an ATOF blade fuse, 30 A; pins 1 and 2 are one clip, 3 and 4 the other. Fuse: Littelfuse 0287005.PXCN, 5 A, F4197-ND"),
     "TestPoint_5000": ("Connector:TestPoint", "TP", conn(1), "TestPoint:TestPoint_Keystone_5000-5004_Miniature", "Keystone", "5000", "36-5000-ND", "Test post, red"),
 }
 VALUE = {"WSL2512R4000FEA": "0.40", "WSL2512_5m": "0.005", "R2512_33R": "33", "R2512_1k": "1k", "R1210_47R": "47", "R0805_10k": "10k", "C_2200u_35V": "2200u",
-         "C_470u_35V": "470u", "C_330u_10V": "330u", "C1210_2u2_100V": "2.2u", "C1210_10u_50V": "10u", "C0805_10u_25V": "10u", "C0805_1u_50V": "1u", "C0603_100n_50V": "100n"}
+         "C_470u_35V": "470u", "C1210_2u2_100V": "2.2u", "C1210_10u_50V": "10u", "C0805_10u_25V": "10u", "C0805_1u_50V": "1u", "C0603_100n_50V": "100n"}
 
 # What KiCad may call a pin that the maker calls otherwise. Everything not named here must be equal, apart from ~ { } _.
 GUARD = {
     "INA180A2": {"": "OUT", "V+": "VS", "+": r"IN\+", "-": "IN-"},
-    "TLV9002": {"": r"OUT\d", "+": r"IN\d\+", "-": r"IN\d-"},
     "TLV9001": {"": "OUT", "+": r"IN\+", "-": "IN-"},
-    "LM339": {"": r"OUT\d", "+": r"IN\d\+", "-": r"IN\d-", "V+": "VCC", "V-": "GND"},
     "WSL2512R4000FEA": {"": r"\d"},
-    "74HCT74": {"R": r"\dRD", "S": r"\dSD", "C": r"\dCP", "D": r"\dD", "Q": r"\dQ"},
     "SN74AHCT14": {"": r"\d[AY]"},
     "SN74HCT08": {"": r"\d[ABY]"},
-    "SN74HCT32": {"": r"\d[ABY]"},
     "SM05": {"K": r"K\d"},
 }
-SIGNS = {"INA180A2", "TLV9002", "TLV9001", "LM339"}   # triangles: long names hidden, + and - drawn
-SMALL = {"74HCT74", "HFBR-1414TZ", "ECS-2520MV-250", "ECS-2520MV-080"}   # smaller pin names, or they run into each other
-HIDE = SIGNS | {"SN74AHCT14", "SN74HCT32", "SN74HCT08"} | {p for p, v in PARTS.items() if v[0].split(":")[0] in ("Device", "Connector_Generic", "Switch", "Connector", "Diode")
+SIGNS = {"INA180A2", "TLV9001"}   # triangles: long names hidden, + and - drawn
+SMALL = {"HFBR-1414TZ", "ECS-2520MV-250", "ECS-2520MV-080"}   # smaller pin names, or they run into each other
+HIDE = SIGNS | {"SN74AHCT14", "SN74HCT08"} | {p for p, v in PARTS.items() if v[0].split(":")[0] in ("Device", "Connector_Generic", "Switch", "Connector", "Diode")
                                                           and p not in ("BAT54", "BAT54S")}
 
 PIN = re.compile(r'\(pin \w+ \w+\s*\(at (\S+) (\S+) (\S+)\)\s*\(length (\S+)\)(?:\s*\(hide yes\))?\s*\(name "([^"]*)".*?\(number "([^"]*)"', re.S)
@@ -211,8 +189,6 @@ def bare(s):
 def agrees(part, stock, sheet, etype):
     if part == "STM32G081RBT6":
         return any(re.match(re.escape(t) + r"(?!\d)", sheet) for t in stock.split("/")[-1:] + stock.split("/")[:1])
-    if part == "74HCT74" and stock.startswith("~") != sheet.startswith("~"):
-        return False
     if part in PARTS and PARTS[part][0].startswith("Connector_Generic:"):
         return stock == f"Pin_{sheet}"
     m = GUARD.get(part, {}).get(bare(stock))
@@ -344,15 +320,6 @@ def footprints():
     n = "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_Pad0.45mm"
     out[n] = edit_stock("Package_SO", "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm", n, "KiCad's HVSSOP-8 with 0.45 mm wide pads as in TI 4225481/A; the "
                         "stock pads are 0.5 mm, 0.15 mm apart", {p: {"size": (1.45, 0.45)} for p in "12345678"})
-    n = "TSOT-23-6_ADI-S6"
-    e = [F.fp_text_ref(0, -2.75), F.fp_text_val(0, 2.75, n)]
-    e += [F.fp_smd_pad(str(i + 1), -1.31, -.95 + .95 * i, 1.22, .62) for i in range(3)]
-    e += [F.fp_smd_pad(str(i + 4), 1.31, .95 - .95 * i, 1.22, .62) for i in range(3)]
-    e += [F.fp_line(-.8, y, .8, y, "F.SilkS") for y in (-1.56, 1.56)]
-    e += [F.fp_poly([(-1.31, -1.45), (-1.55, -1.75), (-1.07, -1.75)], "F.SilkS")]
-    e += [F.fp_rect(-.875, -1.45, .875, 1.45, "F.Fab", .1), F.fp_line(-.875, -1.0, -.425, -1.45, "F.Fab", .1)]
-    e += [F.fp_rect(-2.18, -1.95, 2.18, 1.95, "F.CrtYd", .05)]
-    out[n] = F.assemble(n, "ADI (Linear) S6, 6-lead TSOT-23, LTC DWG 05-08-1636. Pads as printed on page 24 of 699412fb", "TSOT-23-6 S6 LTC6994", e, "smd")
     n = "LED_0805_LiteOn_Pad1.2mm"
     out[n] = edit_stock("LED_SMD", "LED_0805_2012Metric", n, "KiCad LED_0805 with 1.2 x 1.2 mm pads as in Lite-On DS22-2000-073, page 7",
                         {p: {"at": (x, 0), "size": (1.2, 1.2)} for p, x in (("1", -1.05), ("2", 1.05))})
@@ -380,6 +347,12 @@ def footprints():
     for new in "4321":      # the stock pads stand in the order upper left, upper right, lower left, lower right
         t = re.sub(r'\(pad "[12]" ', f'(pad "@{new}" ', t, count=1)
     out[n] = t.replace('(pad "@', '(pad "')
+    n = "Fuseholder_Keystone_3557-2_Drill1.7mm"
+    e = [F.fp_text_ref(6.75, -3.2), F.fp_text_val(6.75, 6.6, n)]
+    e += [F.fp_pad(p, x, y, 2.7, 1.7, "rect" if p == "1" else "circle") for p, x, y in (("1", 0, 0), ("2", 0, 3.4), ("3", 13.5, 0), ("4", 13.5, 3.4))]
+    e += [F.fp_rect(-3.15, -1.7, 16.65, 5.1, "F.Fab", .1), F.fp_rect(-3.27, -1.82, 16.77, 5.22, "F.SilkS", .12), F.fp_rect(-3.65, -2.2, 17.15, 5.6, "F.CrtYd", .05)]
+    out[n] = F.assemble(n, "Keystone 3557-2, holder for ATOF blade fuses. Catalog K75, page 47: 13.5 x 3.4 mm, 1.6 mm holes. The legs are 1.57 mm wide, so 1.7 mm holes: "
+                        "1.62 mm stay after the board maker's tolerance", "fuse holder blade ATOF 3557", e, "through_hole")
     n = "TerminalBlock_OnShore_OSTTC022162_1x02_P5.08mm"
     e = [F.fp_text_ref(2.54, -5.2), F.fp_text_val(2.54, 4.4, n), F.fp_pad("1", 0, 0, 2.6, 1.3, "rect"), F.fp_pad("2", 5.08, 0, 2.6, 1.3, "circle")]
     e += [F.fp_rect(-3.1, -4.2, 8.18, 3.3, "F.Fab", .1), F.fp_rect(-3.22, -4.32, 8.3, 3.42, "F.SilkS", .12), F.fp_rect(-3.95, -4.7, 9.03, 3.8, "F.CrtYd", .05)]

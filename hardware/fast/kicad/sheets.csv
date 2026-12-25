@@ -6,20 +6,16 @@ BAT54LT1/D,BAT54,Rev. 18,2024-11,https://www.onsemi.com/pdf/datasheet/bat54lt1-d
 BAT54SLT1/D,BAT54S,Rev. 18,2021-05,https://www.onsemi.com/pdf/datasheet/bat54slt1-d.pdf,208eb390b50b8887a5938d23598f5e37aa8804a9e4e5ccc30df1ec6f8032e7e3
 67047,SQM120P04-04L,S20-0526-Rev. C; outline 71198 Rev. L; pads 73397 of 11-Apr-05,2020-07-06,https://www.vishay.com/docs/67047/sqm120p0.pdf,98705e3ba0681b300dcb347c2c38361bd1fff887360cccea18e932b8b148f88b
 4414fc,LTC4414,Rev. C,2006-08,https://www.analog.com/media/en/technical-documentation/data-sheets/4414fc.pdf,bdcfdd62cf937797c714c28b9f5f2d5a78660eabe82cf77c00dabdffc7edbd68
-699412fb,LTC6994-1,Rev. B,,https://www.analog.com/media/en/technical-documentation/data-sheets/LTC6994-1-6994-2.pdf,96f33199f0bff3c9058c65cafd8af5d17233ad2b81738d8b968542326c77efd7
 SBVS121E,TPS7A4901,Rev. E,2015-05,https://www.ti.com/lit/gpn/tps7a49,f98168c5f4fc333de504673864ed21a04ac1ca2b022c202fccda4a6063a7322c
 DS20001423J,TC4427A,Rev. J,2014,https://ww1.microchip.com/downloads/en/DeviceDoc/20001423J.pdf,914979223ca0c5aef9ed07ec88e719d70f7859b82d0deba6f61aaa5e7e238e0f
 SBOS741H,INA180A2,Rev. H,2022-07,https://www.ti.com/lit/gpn/ina180,44b74bea4b569de7870f64e684637b777881a1d8e6e0d77e556457eb517ac548
-SBOS833R,"TLV9001, TLV9002",Rev. R,2021-11,https://www.ti.com/lit/gpn/tlv9001,bb90a8a3d633c4f3bedb0e19044f31feea7bf56d85039bff15f1449c195364bd
-SLCS006Z,LM339,Rev. Z,2025-05,https://www.ti.com/lit/gpn/lm339,c5de1ee3abfe24228a19b2c13cda1209483216f11ec8b809785ca6274255517f
+SBOS833R,TLV9001,Rev. R,2021-11,https://www.ti.com/lit/gpn/tlv9001,bb90a8a3d633c4f3bedb0e19044f31feea7bf56d85039bff15f1449c195364bd
 ECS-2520MV,"ECS-2520MV-250, ECS-2520MV-080",Rev. 2026,2026,https://ecsxtal.com/store/pdf/ECS-2520MV.pdf,386c37290564facd47e55d6f86f4824931a61599a4adcb88bcb58f3db4f682e1
 DS12231,STM32G081RBT6,Rev 5,2025-06,https://www.st.com/resource/en/datasheet/stm32g081rb.pdf,59c2e10d98f48fc87d4a2ee242aa7b3bd645d805b77a0594752e4a3b74ac9e52
 001-84477,FM25CL64B,Rev. *G,2015-08-10,https://www.infineon.com/cms/en/product/memories/f-ram-ferroelectric-ram/fm25cl64b-g/,28f41a99b75c7c6386aee3a0b3c0cf28aec58f6f7a71f8a1dd507ee35d37bc24
 AV02-0176EN,"HFBR-1414TZ, HFBR-2412TZ",threaded body also in AV02-3593EN,2025-06-23,https://docs.broadcom.com/docs/AV02-0176EN,c835e8dc8297f8c34af26f1a6eb9630bbb84c1fd0a8daa109892c0ced6c9158a
 30100,WSL2512R4000FEA,20-Nov-2026,2026-11-20,https://www.vishay.com/docs/30100/wsl.pdf,3edc90430580e47b09c77c70b47ac1afd876971e89b4783d243661e8ff6a1300
 SCAS298O,SN74LVC541A,Rev. O,2026-06,https://www.ti.com/lit/gpn/sn74lvc541a,1341bf46dbe37ed3dd3a83767c09a607e760baba6ab541e69708d5c282b08f71
-74HC_HCT74,74HCT74,Rev. 9,2024-04-02,https://assets.nexperia.com/documents/data-sheet/74HC_HCT74.pdf,1e4ab9833ba6e6a334bb7fdab8d38c9c56b1fed82151102b4105198a31bad4de
-SCLS064G,SN74HCT32,Rev. G,2022-10,https://www.ti.com/lit/gpn/sn74hct32,8933365045dcba29d7f4d390ce132e0172fb0838251537e1f4e627d656d5297e
 NEMA23-AMT112S,motor and encoder,rev. 1.03,2024-09-12,https://www.cuidevices.com/product/resource/nema23-amt112s.pdf,65cfb4e450620be9fc1c42ad86f8deaff8e31878970181b8202ef75bfeca2e3d
 51036,P16NP103MLB15,13-Mar-2026,2026-03-13,https://www.vishay.com/docs/51036/p16.pdf,1225a64449c495552c999f7d7a036c9b568be3c0ccc4811cef90a4686e59474a
 CPT-1495C-300,CPT-1495C-300,rev. 1.03,2024-09-11,https://www.sameskydevices.com/product/resource/cpt-1495c-300.pdf,baa13f5e51f3fb4b4742e3a0b71294d28e5db8b0643ad9457b1d15e27f5ca76c
@@ -29,15 +25,13 @@ FPGA-DS-02053,"LCMXO2-1200HC (body, page 68)",8.8,2026,https://www.latticesemi.c
 IRLZ44N-2.1,IRLZ44N,Rev. 2.1,2026-08-12,https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf,d677569acae476c535a725e7e84346a21dab5112ea4dbb9ef78dc002b44df3a6
 IRF4905-2.2,IRF4905,Rev. 2.2,2026-07-23,https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf4905-datasheet-en.pdf,e4cccdc20ceee8ff820cb8efeb63c3349c6eb0b42ae57f56f7b7a3df6e16d945
 SLVS720F,"TPS7A4501, TPS7A4533",Rev. F,2015-11,https://www.ti.com/lit/gpn/tps7a45,c8c2fe4b7b5bd34b8ec750809817736cb66bcc29bbdf3a0238738c2d8a1ae80f
-SLVSES2J,TLV803EA43,Rev. J,2021-05,https://www.ti.com/lit/ds/symlink/tlv803e.pdf,63952e401ebc990645372b4c55ca3a5235da84aa004d68fd91d1d9c42bf96a18
-SNOS633N,LM4040-2.5,Rev. N,2025-08,https://www.ti.com/lit/ds/symlink/lm4040-n.pdf,c06c6337438bd950ee514ddd863070ab505f5d90e2dabf9ffc4c4a0843058ff6
 SCLS063G,SN74HCT08,Rev. G,2024-08,https://www.ti.com/lit/gpn/sn74hct08,0f62c7c1242c4a6d17e0f1ea34e8a5b1ed10a4c9479949632b15457d890e9710
 SCLS246T,SN74AHCT14,Rev. T,2023-10,https://www.ti.com/lit/gpn/sn74ahct14,5b6f5446ef14bd518b9c9b714ba05f816d562ea3a986ed1fc78bde272c1288c3
 MMSZ5221BT1/D,"MMSZ5242B, MMSZ5248B",Rev. 17,2024-03,https://www.onsemi.com/pdf/datasheet/mmsz5221bt1-d.pdf,cfa2eb2972b818dda646313b4324e76e989d2faf031c3e132cadebe19b5d2315
 SMCJ,SMCJ20A,REV. 09/20,2020-09,https://www.bourns.com/docs/Product-Datasheets/SMCJ.pdf,db54eafbab16c8104ea4523f0e5cfddf9a4099533b7e9d691de7fef71caabfbc
 SM05T1/D,SM05,Rev. 12,2026-09,https://www.onsemi.com/pdf/datasheet/sm05t1-d.pdf,a545d70c5ad6a8ce7386138cf02ff6a47e6ba71e64ce244dd5c1a4775d41109d
 DS22-2000-073,LTST-C170KGKT,Revision I,2023-01-10,https://optoelectronics.liteon.com/upload/download/DS22-2000-073/LTST-C170KGKT.pdf,13eb47972dc8072faa84340ca535b75e5e70952c12428e8866b7a14af08a3e4d
-ZLH,"C_2200u_35V, C_470u_35V, C_330u_10V",ZLH series,,https://www.rubycon.co.jp/wp-content/uploads/catalog-aluminum/ZLH.pdf,f28d0524c711cd7f04a88708bd8fa2d2fb1ef81e9cc00c5576ce03bc7e4bf1bc
+ZLH,"C_2200u_35V, C_470u_35V",ZLH series,,https://www.rubycon.co.jp/wp-content/uploads/catalog-aluminum/ZLH.pdf,f28d0524c711cd7f04a88708bd8fa2d2fb1ef81e9cc00c5576ce03bc7e4bf1bc
 31057,WSL2512_5m,09-Sep-2024,2024-09-09,https://www.vishay.com/docs/31057/wslhigh.pdf,9b7ea43e74c662b7111ab909b92cc5449dae27debd1c0d2685c00a9dc8f6998b
 PYU-RC,"R2512_33R, R2512_1k, R1210_47R, R0805_10k",V.14,2025-11-14,https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L,7b6f0ae72708ca4b38126f84b5407a3e970a94cb60bc1a0afdaeb25a23d839bb
 C1002_X7R,C1210_2u2_100V,2026-09-01,2026-09-01,https://yageogroup.com/content/datasheet/asset/file/KEM_C1002_X7R_SMD,d8e6ca6631862e31a19b90b6cfe13f1b20153c2efd6c8e30f1a5d5ba147aa908
@@ -49,8 +43,10 @@ OSTTCXX2162,OSTTC022162,Rev. A,2015-11-23,https://www.on-shore.com/wp-content/up
 eXH,"B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A",,2025-07-29,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf,9426b136902f11900825077535e5c65032b7fbc31ffb59c5e9e1f463bb20fb90
 ePH,B5B-PH-K-S,,2026-01-27,https://www.jst-mfg.com/product/pdf/eng/ePH.pdf,447624f4f2f7d37c58c1eaa7ee314ad757fe7aff48f6186491ef6f69fbc00b96
 eVH,B4P-VH,,2026-01-09,https://www.jst-mfg.com/product/pdf/eng/eVH.pdf,d51e669c597988b20c0963daf5bef7356cbd2104c1f867e9107c6fa6cd2b899c
-11635,"PRPC002SAAN-RC, PRPC003SAAN-RC, PRPC004SAAN-RC, PRPC005SAAN-RC, PRPC008SAAN-RC","Rev. B, DigiKey's copy",2011-03-21,https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/386/xRxCzzzSxxN-RC_ST_11635-B.pdf,fc82cb9991a18334c4f5e85d69d0aa5265b91b4660f8b319825f60aa80fd833d
-CTS-206,206-8ST,Rev. G,2020-12-16,https://www.ctscorp.com/Files/DataSheets/Switches/DIP-Switches/CTS-Switches-DIP-206-Series-Datasheet.pdf,fe8fb9fb76c040a6a0d06fc5f65398c2270a7fa65761fd15b151ead70ae9fd86
+11635,"PRPC002SAAN-RC, PRPC005SAAN-RC, PRPC008SAAN-RC","Rev. B, DigiKey's copy",2011-03-21,https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/386/xRxCzzzSxxN-RC_ST_11635-B.pdf,fc82cb9991a18334c4f5e85d69d0aa5265b91b4660f8b319825f60aa80fd833d
 B3F,B3F-1002,,2015-01,https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf,be9cf69e5f43fb7689448a2097c19858e5643c0e2e49cd77d018881543e27a1f
 K75p62,TestPoint_5000,"catalog K75, page 62",2025-06-13,https://www.keyelco.com/userAssets/file/K75p62.pdf,66b67137a3d14d2e890a892933f585b31fb1a8a69fd3db8bc3e7aea54c87f44f
 ePHD,B8B-PHDSS,,2023-12-05,https://www.jst-mfg.com/product/pdf/eng/ePHD.pdf,0e0ccc080b8f45dbdc1e234f3cd48db4749d2a48037ac0c1e9f7f8e6c48eeedf
+K75p47,3557-2,"catalog K75, page 47",2025-05-12,https://www.keyelco.com/userAssets/file/K75p47.pdf,c717d683d0269f8b92303699b2752da8fc991ed94b8985b39884dee8244fcf50
+287-ATOF,0287005.PXCN,Revised 08/18/2022,2022-08-18,https://www.littelfuse.com/assetdocs/littelfuse-datasheet-287-atof,c02ee0e20cdd5fb0f213cee2bad742b7c6a6f63fb50eb70e89574b48c467015e
+29164,NTCALUG01T103F,28-Apr-2026,2026-04-28,https://www.vishay.com/docs/29164/ntcalug01t.pdf,9af7a459da7429a5712d3a386553155bf7c699650f5638d7f48d90ab8be82e1b

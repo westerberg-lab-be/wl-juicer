@@ -1,6 +1,6 @@
 # Parts of the fast pump: symbols, footprints, pins
 
-Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 67 parts have a symbol, a footprint and pins read from the maker's sheet. The 30 parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts of the second round (list below).
+Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-schematic.md). 57 parts have a symbol, a footprint and pins read from the maker's sheet. The parts of the first round were read a second time, blind, and agree on every pin. **Still open:** the same second reading for the parts that came later (list below). Parts dropped with the rewrite of 2026-12-24 are out of all tables.
 
 | File | What |
 |---|---|
@@ -12,17 +12,20 @@ Task 1 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-s
 **Checks, all from any folder:**
 | Script | Shows |
 |---|---|
-| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 21 faults and shows that each is found |
+| `../gen/check_parts.py` | Symbols and footprints against the pin table and the makers' land patterns. `--plant` plants 22 faults and shows that each is found |
 | `../gen/kicad_check.py` | KiCad's own electrical and board check with every part placed once |
 
-## Second round: for the second reader
-Read once so far. The last 248 rows of `pin-table.csv`, and the SN74AHCT14:
-- **Chips:** LCMXO2-1200HC, TPS7A4501, TPS7A4533, TLV803EA43, LM4040-2.5, SN74HCT08, SN74AHCT14
+## New since the first blind reading: for the second reader
+Read once so far: **39 parts, 239 rows** of `pin-table.csv`. All rows of any part not named here were in the first blind reading.
+- **Chips:** LCMXO2-1200HC, TPS7A4501, TPS7A4533, SN74HCT08, SN74AHCT14
 - **Transistor, diodes:** IRLZ44N, MMSZ5242B, MMSZ5248B, SMCJ20A, SM05, LTST-C170KGKT
-- **Capacitors, resistors:** C_2200u_35V, C_470u_35V, C_330u_10V, C1210_2u2_100V, C1210_10u_50V, C0805_10u_25V, C0805_1u_50V, C0603_100n_50V, WSL2512_5m, R2512_33R, R2512_1k, R1210_47R, R0805_10k
-- **Plugs, switches:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B8B-PHDSS, B4P-VH, PRPC002SAAN-RC to PRPC008SAAN-RC, 206-8ST, B3F-1002, TestPoint_5000
+- **Capacitors, resistors:** C_2200u_35V, C_470u_35V, C1210_2u2_100V, C1210_10u_50V, C0805_10u_25V, C0805_1u_50V, C0603_100n_50V, WSL2512_5m, R2512_33R, R2512_1k, R1210_47R, R0805_10k
+- **Plugs, switches:** OSTTC022162, B2B-XH-A, B3B-XH-A, B4B-XH-A, B5B-XH-A, B5B-PH-K-S, B8B-PHDSS, B4P-VH, PRPC002SAAN-RC, PRPC005SAAN-RC, PRPC008SAAN-RC, B3F-1002, TestPoint_5000
+- **Fuse, holder, temperature sensor:** 3557-2, 0287005.PXCN, NTCALUG01T103F (the last two have no symbol of their own: `on_board` = no)
 
-**Where the maker prints no pin numbers, they are ours,** and the row says so: the tab of the TPS7A4501, two-lead diodes and capacitors, screw terminal, pin headers, strap switch.
+Read blind, but changed since: **BAT54** (order number now NSVBAT54LT1G, same sheet) and **IRF4905** (newer sheet, Rev. 2.2, same pins).
+
+**Where the maker prints no pin numbers, they are ours,** and the row says so: the tab of the TPS7A4501, two-lead diodes and capacitors, screw terminal, pin headers, fuse and its holder, temperature sensor.
 
 ## Footprints of our own, and why
 KiCad's own is used unchanged where it fits the sheet (`parts.csv`). These differ:
@@ -31,19 +34,17 @@ KiCad's own is used unchanged where it fits the sheet (`parts.csv`). These diffe
 | IXTH75N10L2, TO-247 | Hole 1.8 mm. The largest lead is 1.61 mm across its corners; KiCad's hole is 1.5 mm |
 | IRF4905, IRLZ44N, TO-220 | Hole 1.3 mm. Lead up to 1.18 mm across, KiCad's hole 1.1 mm |
 | SQM120P04-04L, TO-263 | Lead pads 1.26 mm wide. Vishay asks for at least 1.257 mm, KiCad has 1.1 mm |
-| LTC6994, TSOT-23-6 | Pads as printed by the maker; KiCad's reach too far under the body |
 | TPS7A4901, HVSSOP-8 | Pads 0.45 mm wide as printed. KiCad's 0.5 mm leave a gap of only 0.15 mm. TI prints two drawings, DGN0008D and DGN0008G: their lands are the same, 1.57 × 1.89 mm in the middle |
 | WSL2512, 0.40 Ω and 5 mΩ | Pads as printed, longer for 5 mΩ; KiCad's general 2512 is smaller |
 | TPS7A4533, SOT-223-6 | Lead pads 0.65 mm wide as printed, KiCad's 0.6 mm |
 | LTST-C170KGKT | Pads 1.2 × 1.2 mm as printed |
 | B3F-1002 | Omron's four terminal numbers; KiCad numbers only two |
 | OSTTC022162 | KiCad has none |
+| **3557-2, fuse holder** | KiCad has none. Hole 1.7 mm: Keystone prints 1.6 mm for legs that are 1.57 mm wide, and 0.08 mm of tolerance would leave 1.52 mm |
 | **Fiber ports, HFBR** | **Hole 1.15 mm.** Broadcom asks for at least 1.02 mm finished, PCBWay holds ±0.08 mm: 1.07 mm at least |
 | JST plugs | Holes 0.1 mm above JST's smallest (XH 1.0 and with 2 pins 1.05, PH and PHD 0.8, VH 1.75 mm), so that JST's smallest hole stays after the same tolerance |
 
 **Bottom views:** ECS and Broadcom number their pins as seen from below. The footprints are the mirror image, checked by hand against ECS Figure 1 and the Broadcom sheet, pages 9, 19, 25. With the port to the right, pin 1 is at the top on the back row, 8 beside it toward the port.
-
-**ERC note:** pin 3 of the LM4040 must stay open or go to the anode; the symbol marks it as not connected.
 
 ## What the inputs take
 Limits from the sheets, for the rules in 3.1.1 of the specification.
@@ -70,21 +71,29 @@ Limits from the sheets, for the rules in 3.1.1 of the specification.
 |---|---|
 | FRAM FM25CL64B, both oscillators | At most their own supply plus 0.3 V: only from chips on the same 3.3 V |
 | TC4427A | At most its supply plus 0.3 V; high from 2.4 V |
-| LTC6994 | High only from 0.7 × its supply, **3.5 V on 5 V. A 3.3 V signal doesn't switch it** |
 
 ## The buffer and the 5 V logic
-- **5 V to 3.3 V: SN74LVC541A,** eight channels, one chip. Inputs up to 5.5 V at any supply, 0 V included; without supply at most ±10 µA flows at an input or output with 5.5 V on it (SCAS298O, `Ioff`). Seven channels are needed: "permit" back, "cut-off now", trip line, encoder A, B, Z, thermal switch.
-- **It needs fast edges.** A slow input can make it oscillate. So the thermal switch, with its filter, goes through a Schmitt gate (SN74AHCT14) first.
-- **3.3 V into 5 V logic: 74HCT74, SN74HCT32, SN74AHCT14.** The first two take 2.0 V as high.
+- **5 V to 3.3 V: SN74LVC541A,** eight channels, one chip. Inputs up to 5.5 V at any supply, 0 V included; without supply at most ±10 µA flows at an input or output with 5.5 V on it (SCAS298O, `Ioff`). Two chips, one for each of FPGA and microcontroller, each on its own chip's 3.3 V. Three channels are used in each: encoder A, B, Z.
+- **It needs fast edges.** A slow input can make it oscillate. So the encoder's lines, with their filter, go through a Schmitt gate first. **One SN74AHCT14 is enough:** three gates, or six with two in a row so that nothing is inverted.
+- **3.3 V into 5 V logic: SN74HCT08,** which takes 2.0 V as high. One case is enough, with none of its four gates spare: "run" A, "run" B, the light, and "start" as the 5 V driver of the current offset.
 - **SN74AHCT14 is at the edge of the rule:** it switches at 1.9 V at the latest on 4.5 V, but at 2.1 V on 5.5 V. A 3.3 V signal has room enough; a signal of exactly 2.0 V has none.
 
 ## Plugs that must not be exchanged
-**The air sensor has its own kind of plug,** B8B-PHDSS: two rows of 4 at 2.0 mm. Knob and sounder have the 5-pin XH, one row at 2.5 mm, the encoder the 5-pin PH, one row at 2.0 mm. The rows and pitches don't match, and both 5-pin housings are longer than the sensor's 9.9 mm header. The mating half is PHDR-08VS with SPHD-002T-P0.5 (AWG 28-24) or SPHD-001T-P0.5 (AWG 26-22) contacts. Reversed supply destroys the sensor.
+**The temperature sensor has its own kind of plug,** B8B-PHDSS: two rows of 4 at 2.0 mm, two pins used. All other plugs have one row, at 2.0, 2.5 or 3.96 mm. The mating half is PHDR-08VS with SPHD-002T-P0.5 contacts (AWG 28-24, insulation 0.9-1.5 mm). The sensor's leads are AWG 26 with 0.93 ± 0.1 mm insulation, so a thin one can lie just below the contact's range: put a sleeve over it before crimping.
+
+## Off the board
+| Part | Order | Note |
+|---|---|---|
+| Phase fuse, 2 and spares | Littelfuse 0287005.PXCN, F4197-ND, 77,664 | Sits in the 3557-2 holder (36-3557-2-ND, 233,826). Littelfuse's site refused the download; the copy read is the one the author of the specification had |
+| Temperature sensor | Vishay NTCALUG01T103F, BC3225-ND, 10,224 | 10 kΩ ±1 %, up to 150 °C, lug for an M3 screw, leads 150 mm. The same with 500 mm leads and ±2 %: NTCALUG01T103G501A, 1,985 |
+| Cap for the link of the fourth receiver | Sullins SPC02SYAN, S9001-ND, 1,164,569 | On PRPC002SAAN-RC, 2.54 mm |
+
+## Sense resistors that fail safely: none found
+Wanted: 2512, 0.40 Ω, opening without flame at about 8.8 W. The nearest is Stackpole FRC2512 (sheet of 2026-11-24): made to fuse, but it promises that only from 15 W, within 30 s; it starts at 0.47 Ω, drifts by up to 800 ppm/K, and its sheet says nothing about flame. None in stock. The sheet of the WSL2512 gives no figure for such an overload either.
 
 ## Stock, read 2026-12-24
 | Wanted | Order | Why |
 |---|---|---|
-| LM339DR | LM339ADR, DigiKey, 13,584 | Same sheet, same pins, smaller offset. Second source LM339DR2G (onsemi): same pins, but its channels are numbered differently |
 | SN74HCT14DR | SN74AHCT14DR, DigiKey, 197,337 | Own sheet read: same pins, same thresholds |
 | STM32G081RBT6 | Itself, **Farnell 2980913, 8,112.** DigiKey has none | The symbol keeps DigiKey's number; buy it at Farnell |
 | BAT54LT1G | NSVBAT54LT1G, DigiKey, 89,219 | Same sheet, automotive version |
