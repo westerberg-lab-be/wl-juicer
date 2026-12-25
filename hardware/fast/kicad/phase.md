@@ -65,17 +65,16 @@ While the contact is open the limiter reads no current and turns the pass gate f
 | 14.4 V | 7.8 A | 8.1 | 156 % | 61 W | 6.1 W |
 | 16.8 V | 9.1 A | 9.4 | 182 % | 83 W | 8.3 W |
 
-**What the sense resistors bear.** They are now WSR5R1000FEA: 0.10 Ω, 5 W, two in series. The sheet promises 15 W for 5 s, and 5 W without end if the board holds their terminals at 120 °C or below [V].
+**What the sense resistors bear.** They are now WSR5R1000FEA: 0.10 Ω, 5 W, two in series. The sheet promises 15 W for 5 s, and 5 W without end **only while the board holds their terminals at 120 °C or below** [V]. In a box at 60 °C it won't do that at these loads.
 
 | Pack | Each | Against the sheet |
 |---|---|---|
-| 10.5 and 12 V | 3.2 and 4.2 W | Below the rating: they last as long as the board carries the heat away |
+| 10.5 and 12 V | 3.2 and 4.2 W | **Not safe without end either:** they head for about 280 and 345 °C [C, 68 K/W, 60 °C]. They bear 275 °C, and solder melts at 217 °C |
 | 14.4 V | 6.1 W | Above 5 W, far below 15 W. The energy of 15 W for 5 s is reached after 12 s [C] |
-| 16.8 V | 8.3 W; 8.8 W by 7.1 | The same energy after about 9 s [C] |
+| 16.8 V | 8.3 W; 8.8 W by 7.1 | The same energy, 75 J, is used up after about 9 s [C] |
 
-- **The faults that a chip ends within 0.5 s don't hurt them.** Without that, at 14.4 V and more, the fuse may take up to 50 s; whether they last that long isn't promised.
+- **The faults that a chip ends within 0.5 s don't hurt them.** If nobody ends it, which takes three faults, the fuse may need up to 50 s at 14.4 V and more, up to 10 minutes at 12 V, and at 10.5 V it may never open. Then a resistor or its solder may go first, and fire can't be excluded.
 - If one opens, the current stops there. The sense node then rises to the motor rail: the MMBT3904 and its 100 Ω burn, up to 11 mA reach the TLV9001's input through 1 kΩ (sheet: 10 mA). **The microcontroller's pin stays at 2.9 V at most,** behind amplifier and divider [C].
-- It takes the three faults of section 8.
 
 **Before:** two WSL2512, 0.40 Ω, 1 W, in parallel, each with the same heat. In a box at 60 °C with `START_5V` lost they came to about 173 °C, against 170 °C; and at 8.8 W they would have passed 170 °C in about a second [C].
 
@@ -90,13 +89,19 @@ Largest means in the 56 corners [S], unless marked.
 | 1 Ω | 6.6 W; 12.6 W at the start setting | 50 W on a large plate |
 | Each sense resistor | 0.66 W; 1.26 W at the start setting | 5 W, 3 W for the same case without heat spreader |
 | Fuse | 0.17 W; 0.33 W | |
-| 33 Ω | 0.35 W | 1 W |
+| 33 Ω | 0.35 W; **up to 2.2 W if the damping capacitor is shorted** [S, by the review] | 1 W |
 | 1 kΩ at a low-side gate | 0.08 W; 0.27 W at most [C] | 0.5 W |
 | 1 kΩ at a high-side gate | 0.011 W | 0.125 W |
 | 1 kΩ at the pass gate | 0.03 W; 0.09 W whenever the motor is off [C] | 0.5 W |
 | 47 Ω, driver, amplifier, small transistors | below 0.05 W each [C] | |
 
-**If `START_5V` is lost, the start current holds for as long as the motor turns.** In a box at 60 °C the limiter then gives about 3.1 A, 0.96 W in each sense resistor: **about 125 °C, against 275 °C** [C, with the 68 K/W of the smaller WSR3 in the same case, on the 6.8 cm² of traces its sheet asks for]. So one fault costs nothing.
+**If `START_5V` is lost, the start current holds for as long as the motor turns.** In a box at 60 °C the limiter then gives about 3.1 A, 0.96 W in each sense resistor: **about 125 °C, against 275 °C** [C, with the 68 K/W of the smaller WSR3 in the same case, on about 7 cm² of copper for each resistor, not shared]. The WSR3's sheet says "1050 sq. mil. circuit traces"; literally that is 0.68 mm², less than the pad. That it means 1.05 square inches, 6.8 cm², is our reading [A]. If the two shared one such area, it would be about 190 °C [C]. So one fault costs nothing.
+
+**Damping capacitor shorted:** the 33 Ω gets up to 2.2 W, rated 1 W, while the drive goes on and nothing reports it. If it then opens, only the damping is gone.
+
+**For the layout:**
+- **About 7 cm² of copper for each of the four sense resistors, not shared.** In the placement trial that fits if one outer layer around them is kept for it: each resistor finds 7.7 to 10.4 cm² within 25 mm that no through-hole part occupies [C]. Within 15 mm it is only 3.8 to 4.7. Parts on that layer or tracks through it take their share off.
+- Nothing that burns near them: no plug, no cable, no electrolytic capacitor. **In the placement trial the plastic fuse holder stands 0.5 mm from one of them: move it.** Board material of flame class V-0.
 
 ## Voltage on every part
 Rail at 24.5 V, the clamp's top; the resistors are in `../gen/check_phase.py --table`.
