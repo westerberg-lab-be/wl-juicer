@@ -250,6 +250,21 @@ up to 18 W and can't be switched off. Two capacitors in series cured it.
 **Lesson:** for each part around a power transistor ask what happens when it fails short, and look for
 "half on", not only for on and off.
 
+### A planted fault must fail the check it was planted for
+
+The fast pump's phase simulation first counted a planted fault as found when any check failed. Two
+of them failed only because the shortened run no longer covered the whole table. One more, a missing
+sense resistor, wasn't found: the current was calculated from the voltage with the resistor's nominal
+value. The same simulation first drove the coil the wrong way round, and it still looked like a motor.
+
+**Lesson:** name the check that a planted fault must fail. Calculate a measured quantity from the
+parts that are there. Compare one full table with known figures before believing any other case.
+
+### ngspice: a closed switch is open in the small-signal run
+
+A voltage-controlled switch that was closed in the time run counted as open in the `.ac` run, and the
+loop gain read -80 dB. **Lesson:** use a small resistor when the contact doesn't move.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

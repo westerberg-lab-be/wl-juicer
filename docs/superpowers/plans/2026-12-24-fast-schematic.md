@@ -88,13 +88,14 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 4: Phase drive (sheet 3, used twice)
 - **In:** tasks 1, 2; sections 3.2 to 3.6; the makers' models from outside the repository; `hardware/fast/sim/limiter*.py`, `leg_test.py`.
 - **Out:** one sheet, placed twice; the simulation run on the netlist that KiCad exports.
-- [ ] Draw the sheet, with **the 5 A phase fuse in its holder between low-side bridge and the 1 Ω's terminal,** 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
-- [ ] **Insulate the tab of the IRLZ44N on the bracket: it is the drain,** as with the IXTH75N10L2.
-- [ ] Choose the start/run offset resistor with the diode's drop included.
-- [ ] Run the corners of 3.4 on the exported netlist, **with the fuse's 18 to 26 mΩ and the holder's leads.** Start current above 3.9 A: choose the fuse again (7.1).
+- [x] Draw the sheet, with **the 5 A phase fuse in its holder between low-side bridge and the 1 Ω's terminal,** 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
+- [x] **Insulate the tab of the IRLZ44N on the bracket: it is the drain,** as with the IXTH75N10L2.
+- [x] Choose the start/run offset resistor with the diode's drop included.
+- [x] Run the corners of 3.4 on the exported netlist, **with the fuse's 18 to 26 mΩ and the holder's leads.** Start current above 3.9 A: choose the fuse again (7.1).
 - [ ] **A fuse contact that opens and closes again** while the motor runs, at 2.7 A and at the start current: once, and bouncing for 5 ms. The voltage at the coil, the pass transistor and the clamps stays within their limits; the current after closing stays below 6.0 A. Also 0.1 Ω in the contact at 10.5 V.
-- [ ] Pass transistor shorted, legs held apart, 10.5 to 16.8 V: current through fuse, 1 Ω and sense resistors against 7.1. **What the sense resistors bear for 50 s at 8.8 W: their sheet gives no figure, so measure or calculate it.**
-- [ ] Current of each phase, cold, at the start: below the firmware's 6.0 A with tolerances, so that a healthy pump never stops for it (5.1).
+  - **Simulated, one figure not met:** the sense resistors carry up to 7.5 A, above 6.0 A for less than 1 µs in all. The firmware sees 3.3 A and every part stays within its limits (`hardware/fast/kicad/phase.md`). To be accepted or changed.
+- [x] Pass transistor shorted, legs held apart, 10.5 to 16.8 V: current through fuse, 1 Ω and sense resistors against 7.1. **What the sense resistors bear for 50 s at 8.8 W: their sheet gives no figure, so measure or calculate it.**
+- [x] Current of each phase, cold, at the start: below the firmware's 6.0 A with tolerances, so that a healthy pump never stops for it (5.1).
 - **Closed when:** currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy and above 2 A with a shorted pass transistor; with 9 V up first the pass gate stays below 2 V; heat of each part listed.
 
 ### Task 5: Both must agree (sheet 4)

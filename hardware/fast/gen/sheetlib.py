@@ -59,7 +59,7 @@ class Sheet:
         self.nets = {}  # (ref, pin) -> net
         self.x = self.y = 0
         self.row_y, self.col = 43.18, 25.4
-        self.text(f"Sheet {number}: {self.title}", 17.78, 12.7, 2.54)
+        self.text(f"Sheet {number}: {self.title}", 17.78, 15.24, 2.54)
 
     def text(self, line, x, y, size):
         self.sch.text(line, x, y, size)

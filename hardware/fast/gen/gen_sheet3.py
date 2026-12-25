@@ -35,7 +35,7 @@ def build(x):
     s.part("IXTH75N10L2", {"1": n("GPASS"), "2": n("DPASS"), "3": n("SENSE")})
     s.part("WSL2512R4000FEA", [n("SENSE"), "GND"])
     s.part("WSL2512R4000FEA", [n("SENSE"), "GND"])
-    s.part("R1k", ["+9V", n("GNODE")])
+    s.part("R1210_1k", ["+9V", n("GNODE")], "0.09 W whenever the motor is off")
     s.part("R10_1", [n("GNODE"), n("GPASS")])
     s.part("MMBT3904", {"1": n("BASE"), "2": "GND", "3": n("GNODE")})
     s.part("R100_1", [n("SENSE"), n("BASE")])
