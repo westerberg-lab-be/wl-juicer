@@ -13,7 +13,7 @@ FULL = str(2**32 - 1)
 LOCKS = "limit extra stop stuck".split()
 NEVER = "short logic".split()                             # can't be run anyway: `fail` is 0
 FAILS = "current clock encoder memory supply".split()     # a person can let it run anyway
-OTHER = "retry gate hot history quiet".split()            # `wait` stands only alone
+OTHER = "retry gate hot history quiet".split()            # `wait` and `test` stand only alone
 WARN = "miss cuts moved count phase encoder sensor battery float lost button fill watch switch ports input".split()
 FW, RX = 28, "9999,9999"                                  # longest `fw`: both builds together
 
