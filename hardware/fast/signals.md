@@ -32,9 +32,13 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - **The built-in boot loader runs in a blank chip and drives 18 of the pins.** There stand only analog inputs behind dividers, CLEAR, the float and the tone. A new board may click once.
 - All other pins begin as analog inputs, so each output has its resistor for the safe state.
 - `FRAME` needs a serial receive pin, of the same unit as `NUMBER`.
-- `REQ` and `ACCEPTED` go to counters without a long enough filter: 1 kΩ and 15 nF ahead of each pin. The requests' filter stands behind the branch to the FPGA.
+- `REQ` and `ACCEPTED` go to counters without a long enough filter: 22 kΩ and 680 pF, and 1 kΩ and 15 nF, ahead of the pins. The requests' filter stands behind the branch to the FPGA.
+- No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V.
+- **`VPACK_A` and `VPACK_B` put up to 2.6 V on the unpowered chip,** whenever a pack is on and the pump is off. PA2 and PA3 bear it: 4.0 V are allowed there without supply, also for a converter pin, and no current flows in.
 
-**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart.
+**Rules for the FPGA:** all four banks at 3.3 V; the clock at a clock input; the programming, start-up, SPI and I²C pins stay free; PROGRAMN is only the restart. **The lines from the microcontroller stand in the bottom bank, the only one with clamps, and behind a divider.** Buttons, request and fourth fiber have their pull-ups at the FPGA's 3.3 V.
+
+**One 3.3 V at 5.3 V:** at the FPGA at most 3.67 V from the microcontroller's lines and 3.65 V on the lines both read; allowed are 3.75 V. How: specification, 3.1.1. `check_pins.py` calculates it from the resistors in the plans.
 
 **Still open**
 - The resistors at the FPGA's kept pins (4.7 kΩ in the plan) are the usual practice [K], not read in the maker's programming guide. Read it before sheet 5 is drawn.
@@ -42,7 +46,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **The case "3.3 V without 5 V" isn't in the list.** Both 3.3 V are made from 5 V, so losing 5 V always takes them too: one column, `no_5V_no_3V3`. Losing one of them by its own regulator: `no_3V3_FPGA`, `no_3V3_MCU`.
 
-**Not in the list: a supply that is too high.** One 3.3 V at 5 V: that chip may die, the other one still has to agree. 5 V at the pack voltage: not safe in every case, see the specification, 7.2. 1 kΩ in series stands in every line between the chips and from a chip to 5 V logic.
+**Not in the list: a supply that is too high.** One 3.3 V at 5 V: that chip may die, the other one stays within its limits and still has to agree. 5 V at the pack voltage: not safe in every case, see the specification, 7.2. 1 kΩ in series stands in every line between the chips and from a chip to 5 V logic.
 
 ## The rules
 Decided on 2026-12-24. The specification has them in full.
@@ -55,7 +59,7 @@ Decided on 2026-12-24. The specification has them in full.
 | F4 | A 3.3 V signal enters 5 V logic only with a 2.0 V threshold | 3.1.1 |
 | F5 | The motor permission also goes to the FPGA. A movement that loses it ends and never resumes | 4.2 |
 | F6 | The microcontroller can restart the FPGA, not program it. The FPGA stops without a valid frame with a new count for 0.5 s | 4.3 |
-| F7 | Button pull-ups to 3.3 V. CLEAR must be seen released, then held for 2 to 10 s and let go, while PRIME and PURGE don't change, with all rails in order (not asked for if `supply` is what failed). PRIME and PURGE count only after 1 s of release | 4.2, 5.2 |
+| F7 | Button pull-ups to 3.3 V, never 5 V: of the FPGA, for CLEAR of the microcontroller. CLEAR must be seen released, then held for 2 to 10 s and let go, while PRIME and PURGE don't change, with all rails in order (not asked for if `supply` is what failed). PRIME and PURGE count only after 1 s of release | 4.2, 5.2 |
 | F8 | Each chip has its own 3.3 V regulator, both fed from 5 V | 3.1 |
 
 **First check of the 10 kΩ:** 0.33 mA at 3.3 V and 0.5 mA at 5 V, far below what logic gives; about 6 µs with the 0.6 nF gate of a transmitter transistor [A]. A filter resistor ahead of one must stay below 330 Ω, so that it takes less than about 3 % of the level. To be repeated with the real parts (plan, task 5).

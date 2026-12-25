@@ -6,6 +6,7 @@ pins-fpga.csv).
 2. The plans: every pin of the chip in one row, every signal at one pin, the pin able to do it,
    timers and serial lines of the same unit where they must be, bank voltage, a resistor outside
    for every state that must be safe, and the pins the maker's sheet warns of kept for harmless lines.
+3. One chip's 3.3 V at 5 V: the voltage at the other chip's pins, calculated from the resistors in the plans.
 
 The pin table doesn't say which pin of the microcontroller is a converter input, a serial line
 or a timer input. Those are in PORTS, from the maker's sheet (DS12231 Rev 5: Table 12, pages
@@ -61,14 +62,20 @@ EDGES = ["ENC_Z", "LIGHT", "READY"]        # an interrupt line each, so that no 
 OWN = ["MEM_CS", "MEM_SCK", "MEM_MISO", "MEM_MOSI", "CLOCK", "SWDIO", "SWCLK"]
 # words the plan must have for the parts around the pin: the safe state while the chip doesn't drive it
 MUST = {
-    MCU: {"PERM_MOTOR PERM_READY STATUS_TX": "10 kohm to ground", "MEM_CS FPGA_RESTART": "10 kohm pull-up", "NRST": "10 kohm pull-up",
-          "REQ ACCEPTED": "15 nF", "LEG_A1 LEG_B1 RUN_A RUN_B LIGHT HEARTBEAT READY FRAME NUMBER FPGA_RESTART REQ FOURTH ACCEPTED": "1 kohm in series",
-          "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH BTN_CLEAR FLOAT REQ FOURTH": "pull-up to 3.3 V", "SWCLK": "BOOT0 low"},
-    FPGA: {"PERM_MOTOR PERM_READY RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up",
+    MCU: {"PERM_MOTOR PERM_READY STATUS_TX": "10 kohm to ground", "MEM_CS": "10 kohm pull-up", "FPGA_RESTART": "gate of a BSS138, 10 kohm to ground", "NRST": "10 kohm pull-up",
+          "REQ": "680 pF", "ACCEPTED": "15 nF", "LEG_A1 LEG_B1 RUN_A RUN_B LIGHT HEARTBEAT READY FRAME ACCEPTED": "1 kohm in series", "NUMBER": "divider at the FPGA",
+          "BTN_CLEAR FLOAT": "pull-up to 3.3 V of this chip", "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V", "SWCLK": "BOOT0 low"},
+    FPGA: {"RUN_A RUN_B I_START LIGHT": "10 kohm to ground", "FPGA_RESTART": "10 kohm pull-up to the FPGA's 3.3 V; drain", "PERM_MOTOR PERM_READY NUMBER": "clamp on",
            "LEG_A1 LEG_B1": "1 kohm in series of its own", "LEG_A1 LEG_A2 LEG_B1 LEG_B2": "10 kohm in series",
-           "PERM_MOTOR PERM_READY RUN_A RUN_B I_START LIGHT HEARTBEAT ACCEPTED FRAME READY NUMBER REQ FOURTH": "1 kohm in series",
-           "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to 3.3 V"},
+           "RUN_A RUN_B I_START LIGHT HEARTBEAT ACCEPTED FRAME READY REQ FOURTH": "1 kohm in series",
+           "BTN_PRIME BTN_PURGE BTN_PURGE_LATCH REQ FOURTH": "pull-up to the FPGA's 3.3 V"},
 }
+
+# One 3.3 V regulator passes 5 V on: what then reaches the other chip (specification, 7.2)
+HIGH, RAIL = 5.3, (3.1, 3.5)               # V: the most that passes as good 5 V; the window of a good 3.3 V (5.1)
+FPGA_MAX, FPGA_HIGH = 3.75, 2.0            # V: absolute maximum at a pin; high from here (LVCMOS33) [XO2 sheet]
+MCU_ABOVE = 4.0                            # V above its supply at an FT pin, internal pulls off [Table 18]
+DROP, LEAK, PART = 0.05, 10e-6, 0.01       # V lost in an output at 1 mA [C, 0.4 V at 8 mA]; A into a pin; resistors
 
 PORTS = {
     "adc": "PA0 PA1 PA2 PA3 PA4 PA5 PA6 PA7 PB0 PB1 PB2 PB10 PB11 PB12 PC4 PC5",
@@ -143,6 +150,54 @@ def plan(rows, pins, part, table):
     for signals, words in MUST[part].items():
         out += [f"{s}: no {words} at {part}" for s in signals.split() if s in at and words not in at[s]["outside"]]
     return out + (plan_mcu if part == MCU else plan_fpga)(at, comes, real, table)
+
+
+def behind_divider(series, ground):
+    """Volts at an FPGA pin behind a divider: the most with 5 V on the microcontroller, the least high level."""
+    most = HIGH * ground * (1 + PART) / (ground * (1 + PART) + series * (1 - PART))
+    part = ground * (1 - PART) / (ground * (1 - PART) + series * (1 + PART))
+    return most, (RAIL[0] - DROP) * part - LEAK * 1e3 * series * part
+
+
+def pushed_back(pull, series):
+    """Volts on a line that both chips read, if the microcontroller has 5 V and drives its input high."""
+    return RAIL[1] + (HIGH - RAIL[1]) * pull * (1 + PART) / (pull * (1 + PART) + series * (1 - PART))
+
+
+def crossing(rows, plans):
+    """One chip's 3.3 V at 5 V: does any line harm the other chip? Returns findings and figures."""
+    out, volts = [], {}
+    mcu, fpga = ({r["signal"]: r for r in plans[p] if r["signal"] != "-"} for p in (MCU, FPGA))
+    for row in rows:
+        for s in row["signal"].split(", "):
+            if s not in mcu or s not in fpga:
+                continue
+            near, far = mcu[s]["outside"], fpga[s]["outside"]
+            if row["from_sheet"] == "6" and s != "FPGA_RESTART":         # its transistor can only pull down
+                if fpga[s]["bank"] != "2":
+                    out.append(f"{s}: from the microcontroller, but not in the FPGA's bottom bank, the only one with clamps")
+                m = re.search(r"([\d.]+) kohm in series and ([\d.]+) kohm to ground", far)
+                if not m:
+                    out.append(f"{s}: no divider ahead of the FPGA")
+                    continue
+                most, least = behind_divider(float(m[1]), float(m[2]))
+                volts[s] = f"{most:.2f} V, high level at least {least:.2f} V"
+                if least < FPGA_HIGH:
+                    out.append(f"{s}: {least:.2f} V isn't high for the FPGA")
+            elif row["from_sheet"] not in ("5", "6") and not s.startswith("ENC"):   # the encoder has a buffer for each chip
+                m = re.search(r"([\d.]+) kohm pull-up to the FPGA's 3\.3 V; ([\d.]+) kohm in series", near)
+                if not m:
+                    out.append(f"{s}: its pull-up isn't at the FPGA's 3.3 V")
+                    continue
+                most = pushed_back(float(m[1]), float(m[2]))
+                volts[s] = f"{most:.2f} V"
+            else:
+                if HIGH > RAIL[0] + MCU_ABOVE or port(mcu[s]["name"]) in PORTS["dac"]:
+                    out.append(f"{s}: too much for the microcontroller")
+                continue
+            if most > FPGA_MAX:
+                out.append(f"{s}: {most:.2f} V at the FPGA with 5 V on the microcontroller, {FPGA_MAX} V allowed")
+    return out, volts
 
 
 def plan_mcu(at, comes, real, table):
@@ -264,6 +319,9 @@ def check(rows, pins, plans):
         out += plan(rows, pins, part, plans[part])
         spare = [port(r["name"]) if part == MCU else r["pin"] for r in plans[part] if r["direction"] == "spare"]
         said.append(f"Plan of the {'microcontroller' if part == MCU else 'FPGA'}: {len(spare)} pins free" + (": " + " ".join(spare) if part == MCU else ""))
+    found, volts = crossing(rows, plans)
+    out += found
+    said.append("At the FPGA's pins with 5.3 V on the microcontroller (3.75 V allowed): " + "; ".join(f"{s} {v}" for s, v in volts.items()))
     return out, said
 
 
@@ -332,7 +390,15 @@ def plants(rows, pins, plans):
         ("a permission at a pin of the boot loader", *swap(MCU, "PERM_MOTOR", "PB6"), "boot loader"),
         ("a line the FPGA reads too at a pin of the boot loader", *swap(MCU, "BTN_PRIME", "PB6"), "boot loader"),
         ("two edges at one interrupt line", *swap(MCU, "ENC_Z", "PB12"), "no interrupt line of its own"),
-        ("the requests without a filter", *at(MCU, "REQ", outside="1 kohm pull-up to 3.3 V; 1 kohm in series"), "no 15 nF"),
+        ("the requests without a filter", *at(MCU, "REQ", outside="1 kohm pull-up to 3.3 V; 1 kohm in series"), "no 680 pF"),
+        ("the number line in a bank without clamps", *swap(FPGA, "NUMBER", "PL2C"), "bottom bank"),
+        ("a permission without its divider", *at(FPGA, "PERM_MOTOR", outside="1 kohm in series; clamp on"), "no divider"),
+        ("a divider that lets too much through", *at(FPGA, "PERM_MOTOR", outside="1 kohm in series and 3.3 kohm to ground; clamp on"), "V allowed"),
+        ("a divider that takes too much", *at(FPGA, "PERM_MOTOR", outside="1 kohm in series and 1.5 kohm to ground; clamp on"), "isn't high"),
+        ("a clamp left off", *at(FPGA, "NUMBER", outside="1 kohm in series and 2.2 kohm to ground"), "no clamp on"),
+        ("the request pulled up to the microcontroller's 3.3 V", *at(MCU, "REQ", outside="1 kohm pull-up to 3.3 V of this chip; 22 kohm in series and 680 pF"), "isn't at the FPGA's"),
+        ("a button with 1 kohm to the microcontroller", *at(MCU, "BTN_PRIME", outside="2 kohm pull-up to the FPGA's 3.3 V; 1 kohm in series"), "V allowed"),
+        ("the restart driven without its transistor", *at(MCU, "FPGA_RESTART", outside="1 kohm in series"), "no gate of a BSS138"),
         ("a permission without its resistor", *at(MCU, "PERM_MOTOR", outside="-"), "no 10 kohm to ground"),
         ("the step count without its own resistor", *at(FPGA, "LEG_A1", outside="10 kohm in series at the driver"), "1 kohm in series of its own"),
         ("a bank at 2.5 V", *at(FPGA, "RUN_A", bank_supply="2.5 V"), "isn't at 3.3 V"),

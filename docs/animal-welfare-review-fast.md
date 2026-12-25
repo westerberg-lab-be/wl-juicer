@@ -111,6 +111,8 @@ Unplugging that fiber alone also stops it, but the doses already accepted still 
 
 **After an alert about missing doses:** look at the animal, the spout, the tube, the plugs and the packs. The pump goes on trying meanwhile. The animal may have had much less than recorded.
 
+**Changing the only pack:** switch the pump off first, change the pack, switch it on again. With both packs on, one can be changed while the pump runs.
+
 **After `short` or `logic`:** switch the pump off and have it repaired; use the slow pump meanwhile. **After `button`:** PRIME or PURGE is stuck, or the PURGE that stays in is still in. Press it out; if that doesn't help, switch off before an animal is at the spout.
 
 **A third fill within 10 minutes needs CLEAR, and so does a fifth within an hour and a seventh within 4 hours.** A purge counts as a fill.
