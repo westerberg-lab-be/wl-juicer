@@ -26,11 +26,13 @@ NC = "NC"  # a pin left open on purpose
 # A letter behind the number: one drawing, made twice, with its own first part number and its own net names.
 SHEETS = {"1": ("1-packs-motor-rail", "Packs and motor rail"), "2": ("2-small-rails", "Small rails"),
           "3a": ("3a-phase-a", "Phase drive A"), "3b": ("3b-phase-b", "Phase drive B"),
-          "4": ("4-both-must-agree", "Both must agree")}
-FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350, "4": 400}
+          "4": ("4-both-must-agree", "Both must agree"), "5": ("5-fpga", "FPGA"), "6": ("6-microcontroller", "Microcontroller")}
+FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350, "4": 400, "5": 500, "6": 600}
 VALUES = {r["name"]: r for r in csv.DictReader(open(HERE / "values.csv", newline=""))}
 SHEET_URL = {"RC": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
              "M220": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H224KA64-01A-EN_PDF_CERAMICCAPACITORSMD",
+             "M15": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H153KA37-01A-EN_PDF_CERAMICCAPACITORSMD",
+             "M680": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM1885C1H681JA16-01A-EN_PDF_CERAMICCAPACITORSMD",
              "RT": "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"}
 
 
@@ -74,6 +76,10 @@ class Sheet:
         self.y = self.row_y
         self.text(title, self.col - 7.62, self.y - 21.59, 1.778)
 
+    def column(self, x, y):
+        """Go on with the next row at another place of the sheet."""
+        self.col, self.row_y, self.x = x, y, 0
+
     def label(self, net, x, y, rot):
         # rot is the direction the pin points into the body: 0 = body to the right, so the label goes left
         angle, just = {0: (180, "right"), 180: (0, "left"), 270: (90, "left"), 90: (270, "right")}[int(rot) % 360]
@@ -91,7 +97,7 @@ class Sheet:
         value = v["value"] if v else props["Value"]
         if v:
             props |= {"MPN": v["MPN"], "Supplier PN": v["digikey"], "Datasheet": SHEET_URL[v["datasheet"]],
-                      "Description": "wire link" if v["MPN"] == "none" else "220 nF, 50 V, X7R, 0603" if symbol[0] == "C" else f"{v['value']}, {symbol[1:5]}, Yageo {v['datasheet']} series"}
+                      "Description": "wire link" if v["MPN"] == "none" else f"{v['value'][:-1]} {v['value'][-1]}F, 50 V, {'C0G' if v['value'][-1] == 'p' else 'X7R'}, 0603" if symbol[0] == "C" else f"{v['value']}, {symbol[1:5]}, Yageo {v['datasheet']} series"}
         ref = ref or self.sch.next_ref(props["Reference"])
         extra = {k: props[k] for k in ("Description", "Manufacturer", "MPN", "Supplier", "Supplier PN") if k in props}
         if note:

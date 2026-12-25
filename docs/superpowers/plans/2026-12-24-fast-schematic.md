@@ -102,10 +102,10 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 6: FPGA and microcontroller (sheets 5 and 6)
 - **In:** tasks 1, 2; sections 2, 4.3, 5.
 - **Out:** two sheets; the FPGA's pin file and the microcontroller's pin map, **made from the schematic by a script**.
-- [ ] Draw both sheets, each chip with its own 3.3 V, buffer and crystal clock; the restart line from the microcontroller to PROGRAMN; programming plugs inside only.
-- [ ] The two permissions: 33 kΩ, 1 %, and BAT54 close to the FPGA's pins 40 and 42; 10 kΩ to ground at the microcontroller's pins 48 and 56, besides those on sheet 4.
-- [ ] **Check the directions of the programming plug by hand,** line by line against the sheet: TMS, TCK, TDI into the FPGA, TDO out of it. KiCad doesn't notice a swapped JTAG line, because these four pins are also ordinary ports and stand as bidirectional in the symbol.
-- [ ] Write the script that makes both pin files.
+- [x] Draw both sheets, each chip with its own 3.3 V, buffer and crystal clock; the restart line from the microcontroller to PROGRAMN; programming plugs inside only.
+- [x] The two permissions: 33 kΩ, 1 %, and BAT54 close to the FPGA's pins 40 and 42; 10 kΩ to ground at the microcontroller's pins 48 and 56, besides those on sheet 4.
+- [x] **Check the directions of the programming plug by hand,** line by line against the sheet: TMS, TCK, TDI into the FPGA, TDO out of it. KiCad doesn't notice a swapped JTAG line, because these four pins are also ordinary ports and stand as bidirectional in the symbol.
+- [x] Write the script that makes both pin files.
 - **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA; pulling PROGRAMN low can only make it load its own flash again.
 
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)

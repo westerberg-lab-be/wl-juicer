@@ -250,6 +250,10 @@ up to 18 W and can't be switched off. Two capacitors in series cured it.
 **Lesson:** for each part around a power transistor ask what happens when it fails short, and look for
 "half on", not only for on and off.
 
+### A large series resistor needs the pin's own pull switched off
+
+The pull-down inside an LCMXO2 pin draws 30 to 305 µA. Behind the 33 kΩ that keep the FPGA from raising a permission, it would hold the input low for ever, and the default is on. **When a resistor ahead of a chip's pin grows, look up the pin's pull current, not only its leakage,** and write the setting into the pin file that the drawing gives.
+
 ### A logic "low" isn't low enough for a transistor's gate
 
 0.74 V is a sure "no" for an SN74HCT08 (below 0.8 V). The same line on a BSS138 isn't: its 0.85 V is for 1 mA at 25 °C, about 0.80 V at 60 °C, and 0.3 mA through 4.7 kΩ already make 1.7 V at the switch behind it. **Check the transistor with its load resistor, hot, at the highest low level.** A divider ahead of the gate cures it, and must leave enough for the cold one with the highest threshold.

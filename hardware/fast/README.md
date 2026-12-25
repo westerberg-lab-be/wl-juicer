@@ -74,7 +74,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## `placement/`: does the board hold?
 | File | What | Time |
 |---|---|---|
-| `place.py` → `trial.json` | Places 463 footprints, KiCad's and those of `kicad/wl-fast.pretty`, and checks overlap (9.4), the copper of the sense resistors and that no plastic stands near them. Runs with KiCad's own Python | 30 s |
+| `place.py` → `trial.json` | Places 475 footprints, KiCad's and those of `kicad/wl-fast.pretty`, and checks overlap (9.4), the copper of the sense resistors and that no plastic stands near them. Runs with KiCad's own Python | 30 s |
 | `draw.py` → `placement.png` | Draws the result | 2 s |
 
 The numbers of small parts are an estimate. It is a trial, not a layout.
@@ -90,9 +90,10 @@ Symbols, footprints and the pin table: [`kicad/README.md`](kicad/README.md).
 | `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 14 faults | 90 s, `plant` 60 s |
 | `gen/check_phase.py` | Sheet 3: every connection of both phases against a second list, the reading, voltages and heat. `--selftest` plants 12 faults | 3 s |
 | `gen/check_agree.py` | Sheet 4: connections, levels of the permissions, the truth table with every state of both chips, the load of `START_5V`. `--selftest` plants 10 faults | 2 s |
+| `gen/check_chips.py` | Sheets 5 and 6: every part, all 164 pins against both pin plans, the JTAG lines, the restart. Writes `pins/fpga.lpf` and `pins/pins.h` with `--write`. `--selftest` plants 22 faults | 3 s |
 | `sim/phase.py` | Sheet 3 simulated from KiCad's netlist; needs ngspice and the makers' models. One case at a time: `corners`, `cold`, `standing`, `fuse`, `legs`, `hold`, `loop`; `plant` plants 9 faults | 10 to 100 s each |
 
-Values, results and limits: sheets 1 and 2 in [`kicad/power.md`](kicad/power.md), sheet 3 in [`kicad/phase.md`](kicad/phase.md), sheet 4 with its truth table in [`kicad/agree.md`](kicad/agree.md).
+Values, results and limits: sheets 1 and 2 in [`kicad/power.md`](kicad/power.md), sheet 3 in [`kicad/phase.md`](kicad/phase.md), sheet 4 with its truth table in [`kicad/agree.md`](kicad/agree.md), sheets 5 and 6 in [`kicad/chips.md`](kicad/chips.md).
 
 | Script | What | Time |
 |---|---|---|
