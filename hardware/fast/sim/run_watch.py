@@ -3,7 +3,8 @@
 The microcontroller compares both "run" lines with the doses it saw accepted, every
 millisecond. Does it ever stop a healthy pump, and how much juice comes if the FPGA
 goes wrong while the encoder has failed and is passed over? "Run" may come on only while
-a dose is open (or a button or `ALIGN` is active, not simulated here). The second part:
+a dose is open, or for the one `ALIGN` of each arming (second part), or for a button (not
+simulated here). The third part:
 does the FPGA notice a hanging microcontroller whose serial hardware goes on sending, and
 does the test at the start find an FPGA that doesn't look at the count?
 
@@ -16,16 +17,18 @@ import sys
 FULL, RAMP, HOLD, REST, STILL, LIT = 250 / 300, 20, 20, 50, 45, 22.5     # steps a ms; ms
 ML = 0.0653 / 50                     # a step
 COAST = 15                           # steps after the permission is gone, at most
+COASTS = 5, 11                       # steps, if "run" is cut at full speed (4.2)
 NEXT, FIRST, SLACK = 62, 84, 10      # a dose after another one; from its pulse or from "run"
 SPARE, IDLE = 40, 50                 # lateness added up over 10 min; "run" with nothing open
 DT = 0.25
 
 
 def pump(pulses, end, over=0, endless=False, runs_at=None, watch=True, idle=IDLE,
-         burst=None, tail=0, edge=True, stiff=0, encoder=False, forgive=True):
+         burst=None, tail=0, straight=False, edge=True, stiff=0, encoder=False, forgive=True):
     """Doses asked for at `pulses`. over: steps too many in each dose; endless: no dose ends;
     runs_at: the FPGA begins to step with nothing asked; burst (on, off): then not steadily, but
-    in bursts; tail: it turns on for so many ms after the last dose of a run.
+    in bursts; tail: it turns on for so many ms after the last dose of a run;
+    straight: without braking at the end of that dose, else it stops and starts again.
     edge: "run" may come on only while a dose is open. encoder: it works, and each dose is
     confirmed `stiff` ms after its last step; forgive: such a dose adds no lateness.
     Returns the watch's time or None, steps, doses."""
@@ -57,6 +60,11 @@ def pump(pulses, end, over=0, endless=False, runs_at=None, watch=True, idle=IDLE
             v = min(v + acc * DT, FULL)
             c += v * DT
             moving = True
+        elif moving and straight and not queue:
+            v = min(v + acc * DT, FULL)                  # runs past the end of the dose
+            c += v * DT
+            if c >= (len(reached) + 1) * 50 + extra - 1e-6 and len(reached) < accepted:
+                reached.append(t)
         elif moving:
             v = max(min(v + acc * DT, FULL, math.sqrt(2 * acc * max(goal - c, 0))), 0.008)
             c = min(c + v * DT, goal)
@@ -109,6 +117,43 @@ def bursts(on, off, minutes=1, **k):
     """mL in a minute from an FPGA that turns the motor again and again with nothing asked."""
     t, c, _ = pump([], 60000 * minutes, runs_at=0, burst=(on, off), **k)
     return t, c * ML
+
+
+def turning_on(pulses, straight, **k):
+    """The most steps too many a dose that are never noticed, if the motor turns on after each."""
+    most = 0
+    for tail in range(1, 80):
+        t, c, n = pump(pulses, 24500, tail=tail, straight=straight, **k)
+        if t is None:
+            most = max(most, c / n - 50)
+    return most
+
+
+ALIGN_MAX = 100                      # ms "run" may be on for it, from its first edge
+
+
+def align(events, rule="arming", longest=ALIGN_MAX):
+    """The microcontroller's side while the light is off. events, in order of time:
+    ("start",): a start, a new try or an unlock; it gives both permissions;
+    ("dark",): PRIME, PURGE or a held line has ended; the FPGA goes through its dark by itself,
+    and the microcontroller only gives the motor permission back after the rail test;
+    ("run", ms): "run" comes on for so long with nothing open.
+    rule "arming": one ALIGN after each of the two (the design);
+    rule "ready":  only after a new permission `ready`, so not after "dark";
+    rule "frame":  only if the FPGA's last frame said ALIGN; the edge is judged after 1 ms, the
+                   frame comes 10 to 30 ms later.
+    Returns the number of the event that gives `logic`, or None."""
+    left = 0
+    for n, (what, *ms) in enumerate(events):
+        if what == "start":
+            left = 1
+        elif what == "dark":
+            left = 1 if rule == "arming" else 0
+        else:
+            if rule == "frame" or not left or ms[0] > longest:
+                return n
+            left -= 1
+    return None
 
 
 def start_test(same_count, looks_at_count, looks_at_all=True):
@@ -167,22 +212,30 @@ def main():
     t, c, n = pump([0, 400, 800], 60000, runs_at=1500, burst=(40, 40))
     print(f"  bursts after three doses: ends within {t - 1500 + 1:.0f} ms, {(c - 150) * ML:.3f} mL too much")
     check("so too after doses", (c - 150) * ML < 0.03)
-    singles, worst = [400 * n for n in range(60)], 0
-    for tail in range(1, 80):
-        t, c, n = pump(singles, 24500, tail=tail)
-        if t is None:
-            worst = max(worst, c / 50 / n - 1)
-    print(f"  turning on after each single dose, never noticed: up to {worst:.0%} too much")
-    check("as the text says, about 0.7 of a dose", 0.6 < worst <= 0.75)
+    singles = [400 * n for n in range(60)]
+    again, on = (turning_on(singles, s) / 50 for s in (False, True))
+    low, high = (on + n / 50 for n in COASTS)
+    print(f"  turning on after each single dose, never noticed: up to {again:.0%} too much if it stops and starts again,")
+    print(f"    {on:.0%} if it runs straight on, {low:.0%} to {high:.0%} with the coasting: about one dose more")
+    check("as the text says, up to about twice the size", 0.6 < again < on and 0.8 < on < 0.87 and 0.9 < low < high < 1.1)
     for idle in (30, 40):
-        w = max(c / 50 / n - 1 for tail in range(1, 60) for t, c, n in [pump(singles, 24500, tail=tail, idle=idle)] if t is None)
-        print(f"    with {idle} ms instead of 50 (not in the design): up to {w:.0%}")
+        w = turning_on(singles, True, idle=idle) / 50
+        print(f"    with {idle} ms instead of 50 (not in the design): {w:.0%}, {w + COASTS[0] / 50:.0%} to {w + COASTS[1] / 50:.0%} with the coasting")
     rows = [singles, [0] * 16, [70.8 * n for n in range(200)], [0, 150, 300] + [600 + 300 * n for n in range(50)]]
     check("a stiff pump, each dose confirmed up to 30 ms late, is never stopped while the encoder works", all(
         pump(p, p[-1] + 1500, stiff=s, encoder=True)[0] is None for p in rows for s in (5, 10, 20, 30)))
     for s in (20, 30):
         t, _, n = pump(singles, 24500, stiff=s, encoder=True, forgive=False)
         print(f"  if these doses added up: stopped after {n} single doses at {s} ms")
+    print("ALIGN: \"run\" comes on in the dark, with nothing open")
+    day = [("start",), ("run", 70), ("dark",), ("run", 70), ("dark",), ("run", 70), ("start",), ("run", 70)]
+    check("a start, PRIME, a held line, a new try: no false `logic`", align(day) is None)
+    check("a second one in the same arming is found", align([("start",), ("run", 70), ("run", 1)]) == 2)
+    check("one without an arming is found", align([("run", 1)]) == 0)
+    check("one that doesn't end is found", align([("start",), ("run", 5000)]) == 1)
+    most = (ALIGN_MAX - RAMP / 2) * FULL
+    print(f"  steps at full speed for its whole {ALIGN_MAX} ms: {most + COAST:.0f} with the coasting, {(most + COAST) * ML:.2f} mL, once an arming")
+    check("as the text says, about 0.12 mL", 0.10 < (most + COAST) * ML < 0.125)
     print("FPGA, microcontroller hangs")
     for name, on in (("it falls silent", False), ("its serial hardware sends the last frame again and again", True)):
         s = frames(1000, on, True)
@@ -198,6 +251,9 @@ def main():
         ("no rule for coming on", bursts(50, 10, edge=False)[0] is None),
         ("late doses add up although the encoder confirmed them",
          pump(singles, 24500, stiff=20, encoder=True, forgive=False)[0] is not None),
+        ("ALIGN known only from the FPGA's frame: false `logic` at every start", align(day, "frame") == 1),
+        ("ALIGN allowed only after a new permission `ready`: false `logic` after PRIME", align(day, "ready") == 3),
+        ("no longest time for ALIGN", align([("start",), ("run", 5000)], longest=1e9) is None),
         ("frames held back at the start test only half the watch", start_test(False, False)),
         ("frames without a count", frames(1000, True, False) is None),
     ):

@@ -197,6 +197,26 @@ def slow_window(check):
     return out
 
 
+def held(presses, length_from, length=TURNS, real=True, end=60.0, dt=0.01):
+    """The FPGA's side of a length that is 0 until `length_from` s (property 27): after `fill` until
+    CLEAR, or after a start until the first frame. presses: (down, up).
+    real: the 1 s of release is measured at the real button; else a button counts as released
+    while the length is 0. Returns the mL given."""
+    released, last, turning, turns = 0.0, False, False, 0.0
+    for k in range(int(end / dt)):
+        t = k * dt
+        down = any(a <= t < b for a, b in presses)
+        if not real and t < length_from:
+            down = False
+        if down and not last and released >= 1.0 and t >= length_from:
+            turning = True
+        turning = turning and down and turns < length
+        turns += dt / TURN if turning else 0
+        released = 0.0 if down else released + dt
+        last = down
+    return turns * ML
+
+
 def random_wire(r, mean):
     at = 0.0
     for _ in range(200):
@@ -256,6 +276,11 @@ def main():
     print(f"  not caught: one contact of 12.9 s about every 5 minutes: {ml / t * 60:.1f} mL a minute, {ml / t * 3600:.0f} mL an hour")
     check("as the text says, 2.8 mL a minute", 2.7 < ml / t * 60 < 2.9)
     slow_window(check)
+    print("a button held when the length stops being 0")
+    check("latched PURGE or a stuck wire at CLEAR: nothing starts", held([(5, 60)], 20) == 0)
+    check("nor at a start with PRIME stuck, before the first frame", held([(0, 60)], 0.7) == 0)
+    check("nor if it was let go for less than 1 s", held([(5, 19.5), (20.4, 60)], 20) == 0)
+    check("let go for 1 s and pressed again, it gives its fill", 14 < held([(5, 19.5), (21, 60)], 20) < 14.3)
     print("CLEAR while a check has failed")
     waits = [(8.0 * n, 8.0 * n + 2.5) for n in range(9)]              # looks 5.5 s for the light, presses again
     check("somebody who waits for the result never starts run anyway", clear(waits)[1] == 0)
@@ -268,6 +293,7 @@ def main():
     rare = [(1201.0 * k, TURNS * TURN) for k in range(100)]
     check("a slow window that isn't there, found", windows(rare)[0] > 1000 and windows(rare, ((2, 3600),))[0] < 50)
     check("10 s between the presses, found", clear(waits, window=10)[1] > 0)
+    check("released while the length is 0: a whole fill by itself, found", min(held([(5, 60)], 20, real=False), held([(0, 60)], 1.5, real=False)) > 14)
     check("no 1 s of release, found", worst_old > 3 * prime(flicker(random.Random(6), 0.3, 0.1), 1e9) and worst_old > 40)
     check("any pressed PRIME blocks CLEAR, found", clear([(0, 3)], prime_low=True, any_level=True)[0] == 0)
     print("\n" + ("WRONG: " + "; ".join(wrong) if wrong else "all as wanted, every planted fault found"))

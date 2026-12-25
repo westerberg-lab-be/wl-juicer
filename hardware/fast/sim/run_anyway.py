@@ -1,5 +1,5 @@
-"""\"Run anyway\" (specification, 5.5): its 12 hours survive a restart and never start
-afresh. The pump has no clock while the power is off, so it counts running time only.
+"""\"Run anyway\" (specification, 5.5): its 12 hours survive a restart, which
+never starts them afresh. The pump has no clock while the power is off, so it counts running time only.
 
 Each second is taken off and stored BEFORE it is used. Two copies are written in turn;
 a power cut can tear the one being written. Then the older one counts. Times in s.
