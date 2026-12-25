@@ -33,7 +33,7 @@ LTST-C170KGKT,Lite-On,LTST-C170KGKT,160-1414-1-ND,KiCad Device:LED,wl-fast:LED_0
 C_2200u_35V,Rubycon,35ZLH2200MEFC16X25,1189-2266-ND,KiCad Device:C_Polarized,Capacitor_THT:CP_Radial_D16.0mm_P7.50mm,"KiCad, unchanged"
 C_470u_35V,Rubycon,35ZLH470MEFC10X16,1189-1890-ND,KiCad Device:C_Polarized,Capacitor_THT:CP_Radial_D10.0mm_P5.00mm,"KiCad, unchanged"
 WSL2512_5m,Vishay Dale,WSL25125L000FEA18,WSLH-.005CT-ND,KiCad Device:R,wl-fast:R_2512_WSL_5-6.9mOhm,own
-R2512_33R,Yageo,RC2512FK-0733RL,13-RC2512FK-0733RLCT-ND,KiCad Device:R,Resistor_SMD:R_2512_6332Metric,"KiCad, unchanged"
+R2512_33R,Yageo,RC2512FK-7W33RL,13-RC2512FK-7W33RLCT-ND,KiCad Device:R,Resistor_SMD:R_2512_6332Metric,"KiCad, unchanged"
 R2512_1k,Yageo,RC2512FK-071KL,YAG3390CT-ND,KiCad Device:R,Resistor_SMD:R_2512_6332Metric,"KiCad, unchanged"
 R1210_47R,Yageo,RC1210FR-0747RL,13-RC1210FR-0747RLCT-ND,KiCad Device:R,Resistor_SMD:R_1210_3225Metric,"KiCad, unchanged"
 R0805_10k,Yageo,RC0805FR-0710KL,311-10.0KCRCT-ND,KiCad Device:R,Resistor_SMD:R_0805_2012Metric,"KiCad, unchanged"

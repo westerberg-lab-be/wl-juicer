@@ -359,8 +359,8 @@ C_470u_35V,35ZLH470MEFC10X16,Rubycon,"10 x 16 mm, 5.0 mm",yes,1,+,"Plus, the lon
 C_470u_35V,35ZLH470MEFC10X16,Rubycon,"10 x 16 mm, 5.0 mm",yes,2,-,Minus,passive,ZLH,2
 WSL2512_5m,WSL25125L000FEA18,Vishay Dale,2512,yes,1,1,"End 1, either way round",passive,31057,2
 WSL2512_5m,WSL25125L000FEA18,Vishay Dale,2512,yes,2,2,End 2,passive,31057,2
-R2512_33R,RC2512FK-0733RL,Yageo,2512,yes,1,1,"End 1, either way round",passive,PYU-RC,4
-R2512_33R,RC2512FK-0733RL,Yageo,2512,yes,2,2,End 2,passive,PYU-RC,4
+R2512_33R,RC2512FK-7W33RL,Yageo,2512,yes,1,1,"End 1, either way round",passive,PYU-RC,4
+R2512_33R,RC2512FK-7W33RL,Yageo,2512,yes,2,2,End 2,passive,PYU-RC,4
 R2512_1k,RC2512FK-071KL,Yageo,2512,yes,1,1,"End 1, either way round",passive,PYU-RC,4
 R2512_1k,RC2512FK-071KL,Yageo,2512,yes,2,2,End 2,passive,PYU-RC,4
 R1210_47R,RC1210FR-0747RL,Yageo,1210,yes,1,1,"End 1, either way round",passive,PYU-RC,4

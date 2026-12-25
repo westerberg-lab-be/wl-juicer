@@ -91,7 +91,7 @@ Largest means in the 56 corners [S], unless marked.
 | 1 Ω | 7.3 W; 12.6 W at the start setting | 50 W on a large plate |
 | Each sense resistor | 0.73 W; 1.26 W at the start setting | 5 W, 3 W for the same case without heat spreader |
 | Fuse | 0.19 W; 0.33 W | |
-| 33 Ω | 0.35 W; **up to 2.2 W if the damping capacitor is shorted** [S, by the review] | 1 W |
+| 33 Ω | 0.35 W; **up to 2.2 W if the damping capacitor is shorted** [S, by the review] | 2 W |
 | 1 kΩ at a low-side gate | 0.08 W; 0.27 W at most [C] | 0.5 W |
 | 1 kΩ at a high-side gate | 0.011 W | 0.125 W |
 | 1 kΩ at the pass gate | 0.03 W; 0.09 W whenever the motor is off [C] | 0.5 W |
@@ -99,11 +99,11 @@ Largest means in the 56 corners [S], unless marked.
 
 **If `START_5V` is lost, the start current holds for as long as the motor turns.** In a box at 60 °C the limiter then gives about 3.1 A, 0.96 W in each sense resistor: **about 125 °C, against 275 °C** [C, with the 68 K/W of the smaller WSR3 in the same case, on about 7 cm² of copper for each resistor, not shared]. The WSR3's sheet says "1050 sq. mil. circuit traces"; literally that is 0.68 mm², less than the pad. That it means 1.05 square inches, 6.8 cm², is our reading [A]. If the two shared one such area, it would be about 190 °C [C]. So one fault costs nothing.
 
-**Damping capacitor shorted:** the 33 Ω gets up to 2.2 W, rated 1 W, while the drive goes on and nothing reports it. If it then opens, only the damping is gone.
+**Damping capacitor shorted:** the 33 Ω gets up to 2.2 W, rated 2 W at 70 °C (RC2512FK-7W33RL), while the drive goes on and nothing reports it. If it then opens, only the damping is gone.
 
 **For the layout:**
-- **About 7 cm² of copper for each of the four sense resistors, not shared.** In the placement trial that fits if one outer layer around them is kept for it: each resistor finds 7.7 to 10.4 cm² within 25 mm that no through-hole part occupies [C]. Within 15 mm it is only 3.8 to 4.7. Parts on that layer or tracks through it take their share off.
-- Nothing that burns near them: no plug, no cable, no electrolytic capacitor. **In the placement trial the plastic fuse holder stands 0.5 mm from one of them: move it.** Board material of flame class V-0.
+- **About 7 cm² of copper for each of the four sense resistors, not shared.** In the placement trial it fits on the board as it is, if one outer layer around them is kept for it: 10.4 to 11.0 cm² each within 25 mm, clear of through-hole parts. Parts on that layer or tracks through it take their share off.
+- Nothing that burns near them: no plug, no cable, no electrolytic capacitor. The trial keeps plugs, fuse holders, headers and electrolytic capacitors at least 10 mm away; `place.py` checks both. The fuse holders now stand beside the terminals of the 1 Ω resistors. Board material of flame class V-0.
 
 ## Voltage on every part
 Rail at 24.5 V, the clamp's top; the resistors are in `../gen/check_phase.py --table`.

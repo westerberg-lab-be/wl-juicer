@@ -35,7 +35,7 @@ LIMITS = {
 }
 CAPS = {"C0603_100n_50V": 50, "C0805_1u_50V": 50, "C1210_2u2_100V": 100}
 # power rating at 70 C; the largest steady heat found by sim/phase.py, or calculated where noted
-RATED = {"R0805_10k": .125, "R1210_47R": .5, "R2512_33R": 1, "WSR5R1000FEA": 5}
+RATED = {"R0805_10k": .125, "R1210_47R": .5, "R2512_33R": 2, "WSR5R1000FEA": 5}
 HEAT = {("DOUT1", "GH1"): .03, ("DOUT2", "GH2"): .03, ("DOUT1", "GL1"): .27, ("DOUT2", "GL2"): .27, ("COIL1", "DAMP"): .31, ("SENSE", "HALF"): 1.26, ("HALF", "GND"): 1.26, ("+9V", "GNODE"): .09}
 
 

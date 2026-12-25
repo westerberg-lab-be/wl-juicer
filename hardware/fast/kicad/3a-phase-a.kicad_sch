@@ -2536,7 +2536,7 @@
 				)
 			)
 		)
-		(property "Description" "33 ohm, 1 %, 1 W, 2512"
+		(property "Description" "33 ohm, 1 %, 2 W, 2512"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2580,7 +2580,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC2512FK-0733RL"
+		(property "MPN" "RC2512FK-7W33RL"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2602,7 +2602,7 @@
 				)
 			)
 		)
-		(property "Supplier PN" "13-RC2512FK-0733RLCT-ND"
+		(property "Supplier PN" "13-RC2512FK-7W33RLCT-ND"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6946,7 +6946,7 @@
 			(at 43.18 203.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "33 ohm, 1 %, 1 W, 2512"
+		(property "Description" "33 ohm, 1 %, 2 W, 2512"
 			(at 43.18 203.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6954,7 +6954,7 @@
 			(at 43.18 203.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC2512FK-0733RL"
+		(property "MPN" "RC2512FK-7W33RL"
 			(at 43.18 203.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6962,7 +6962,7 @@
 			(at 43.18 203.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "13-RC2512FK-0733RLCT-ND"
+		(property "Supplier PN" "13-RC2512FK-7W33RLCT-ND"
 			(at 43.18 203.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
