@@ -3948,7 +3948,7 @@ Parker line is gone, and §12 measures lid-to-base resistance (design-review BL-
 ## 8. Fluid path and mechanics
 
 ```
-[1 L vented bottle] → inlet → [PERISTALTIC HEAD] → [SONOCHECK] → [SS union ⏚] ─│enclosure│─→ 2–3 m PE line → plastic spout
+[1 L vented bottle] → inlet → [PERISTALTIC HEAD] → [SONOCHECK] → [SS union ⏚] ─│enclosure│─→ 2–3 m PE line → spout (steel since 2026-12-25; below)
    0.2 µm hydrophobic            1.0 mm ID          1.6 × 2.4 mm    bonded          (case A: 2nd SS union ⏚ at booth wall)
       vent filter                Innovaprene
 ```
@@ -3979,9 +3979,23 @@ Parker line is gone, and §12 measures lid-to-base resistance (design-review BL-
   than silicone, which is what keeps fluid-onset lag small. (3) 1.6 mm ID holds a 2.5 m run
   to **5.0 mL** of standing fluid rather than 17.7 mL at 3 mm ID — less biofilm, faster
   flush. It is also the bore used for the column-resistance figures in §8.1.
-- **Plastic spout (PEEK or PP), not stainless.** With no lick sensing, a metal spout would
-  be a floating conductor in the animal's mouth for no benefit. A plastic spout leaves the
-  bonded union at the box as the fluid column's only drain, which is where it should be.
+- **Spout: stainless steel. Replaces the plastic spout, 2026-12-25.** The owner decided, as wl-xspectator's session
+  reports: "2, but this needs to be stainless steel, monkeys break plastic". wl-xspectator designs the spout, its
+  holder and the breath sensor's mount as one piece; this project checks it against the pump and weighs the dose
+  again (wl-xspectator, `docs/decisions.md`, 2026-12-25, at commit 92cb709).
+  - **What this line said until then, and why it still matters:** "Plastic spout (PEEK or PP), not stainless. With no
+    lick sensing, a metal spout would be a floating conductor in the animal's mouth for no benefit. A plastic spout
+    leaves the bonded union at the box as the fluid column's only drain, which is where it should be." The benefit is
+    now that the animal can't break it. **The rest of the reason stands: floating metal at the mouth can bring noise
+    into the recordings.**
+  - **Our proposal, not decided by the owner:** 316L; insulated from the holder and from everything else, also when wet,
+    and tied to nothing; no insulating piece in the juice line; bore at least 2 mm. wl-xspectator has accepted this for
+    its design, as its session reports.
+  - **To be measured before any animal:** the noise with a dummy in place of the animal; the dose, weighed with the
+    finished piece; the insulation, dry and wet.
+  - **Electrical safety is judged by a qualified person, not here.** A point of its own for that person: the grounded
+    union at the booth wall. With juice in the line there is a path from the animal's mouth to earth through it (§8.1),
+    whatever the spout is made of. The finished piece goes to the owner; it is a welfare point.
 - **PRIME and PURGE** are momentary panel switches (`SW8`, `SW9` on `J13`; §7.3), with a second `PURGE` button that stays in (`SW10`), running the head continuously forward and
   reverse. **While priming or purging, the witness line is held in the FAULT state**, so the
   record shows "not armed" rather than a flood of phantom doses. Prime and purge can never
@@ -4022,6 +4036,7 @@ column, R = L/(σA), at σ = 0.3 S/m:
 |---|---|
 | 1.6 mm ID | **~1.7 MΩ/m** |
 | 0.8 mm ID | **~6.6 MΩ/m** |
+| 2.0 mm ID, the least for the fast pump's line and spout *(added 2026-12-25)* | **~1.1 MΩ/m** (0.5 to 2.4 over the 1.3–6.3 mS/cm above) |
 
 A 3 m run is therefore a ~5 MΩ series resistor, not a short. 100 mV of common mode at the
 far end drives ~20 nA through it.
@@ -4126,7 +4141,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 10 | Three-state witness on one line, idle LOW | `wl-sync` has one spare front-panel port, so witness and fault must share it. Idle-LOW keeps dose pulses active-HIGH per house convention and lets a bias pull-up — **which §2.3 asks `wl-sync` to add**, because its inbound channels have none — make a dead or unplugged box read as FAULT. Corrected 2026-09-12: this spec originally claimed such pull-ups already existed |
 | 11 | Mechanical charge interlock, not a checklist line — **superseded at Step 9e** by no charger on the box and port-less packs only (§7.3) | `wl-shook` documented the failure and accepted a checklist; this closes it for near-zero cost. Step 9e closes it the same way, by making the bond impossible rather than discouraged |
 | 12 | No window, quick-release lid | Shield integrity without making tube changes a chore |
-| 13 | Plastic spout | No lick sensing planned, so a metal spout is a floating conductor at the animal for no benefit |
+| 13 | Plastic spout — **replaced 2026-12-25 by stainless steel** (the owner, as wl-xspectator's session reports; §8) | *Until then:* no lick sensing planned, so a metal spout is a floating conductor at the animal for no benefit. *Now:* monkeys break plastic. The noise is measured with a dummy before any animal |
 
 ---
 

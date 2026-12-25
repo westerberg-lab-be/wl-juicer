@@ -215,7 +215,7 @@ Xcon is the program that runs the sessions. **This is what the owner wants from 
 3. The force the pump needs to start, also after a night with the tube clamped.
 4. **The times of the light signal.** They are measured on the first real board, **before any animal**. The kiosk and the sync box count doses from them.
 5. What is heard in the closed booth.
-6. Electrical noise in the recordings.
+6. Electrical noise in the recordings. **The spout at the animal's mouth will be stainless steel, not plastic** (the owner on 2026-12-25, as the project that designs it, wl-xspectator, reports). It is a separate piece with a welfare point of its own. **Before any animal** its noise is measured with a dummy, the dose is weighed with the finished piece, and a qualified person judges the electrical safety, also the path through the juice to the grounded wall of the booth.
 7. Whether every fault in section 8 of the specification really stops the pump.
 8. **What the pump's light receivers read when their supply sags or comes back.** Light for 3 ms would be a dose that nobody asked for.
 
