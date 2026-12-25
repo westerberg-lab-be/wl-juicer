@@ -1,0 +1,6390 @@
+(kicad_sch
+	(version 20231120)
+	(generator "wl-fast-gen")
+	(generator_version "8.0")
+	(uuid "0eac8112-19fb-5d43-89bb-c6a150bfced2")
+	(paper "A2")
+	(lib_symbols
+(symbol "wl-fast:C0805_1u_50V"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "C"
+			(at 0.635 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "1u"
+			(at 0.635 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+			(at 0.9652 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM21BR71H105KA03-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "1 uF, 50 V, X7R, 0805"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "C0805_1u_50V"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "C_0805_2012Metric"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "GCM21BR71H105KA03L"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "490-10675-1-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "C0805_1u_50V_0_1"
+			(polyline
+				(pts
+					(xy -2.032 0.762) (xy 2.032 0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -2.032 -0.762) (xy 2.032 -0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "C0805_1u_50V_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 2.794)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 2.794)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:MIC2091-1"
+		(pin_names
+			(offset 1.016)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at -7.62 6.35 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "MIC2091-1"
+			(at -7.62 -6.35 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MIC2090-1-Current-Limiting-Power-Distribution-Switches-DS20006611A.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "High-side switch, limits at 100 to 250 mA and tries again, 1.8-5.5 V, SOT-23-5"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "MIC2091-1"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SOT-23-5"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Microchip"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "MIC2091-1YM5-TR"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "576-3891-1-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "MIC2091-1_0_1"
+			(rectangle
+				(start -7.62 3.81)
+				(end 7.62 -3.81)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(symbol "MIC2091-1_1_1"
+			(pin power_in line
+				(at -11.43 2.54 0)
+				(length 3.81)
+				(name "VIN"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "1"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin input line
+				(at -11.43 0.0 0)
+				(length 3.81)
+				(name "EN"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "3"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin power_in line
+				(at -11.43 -2.54 0)
+				(length 3.81)
+				(name "GND"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "2"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin power_out line
+				(at 11.43 2.54 180)
+				(length 3.81)
+				(name "VOUT"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "5"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin open_collector line
+				(at 11.43 0.0 180)
+				(length 3.81)
+				(name "~{FAULT}"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "4"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:C0805_10u_25V"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "C"
+			(at 0.635 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10u"
+			(at 0.635 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+			(at 0.9652 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GRM21BR61E106KA73-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "10 uF, 25 V, X5R, 0805"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "C0805_10u_25V"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "C_0805_2012Metric"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "GRM21BR61E106KA73L"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "490-5523-1-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "C0805_10u_25V_0_1"
+			(polyline
+				(pts
+					(xy -2.032 0.762) (xy 2.032 0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -2.032 -0.762) (xy 2.032 -0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "C0805_10u_25V_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 2.794)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 2.794)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:B5B-PH-K-S"
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "J"
+			(at 0 7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "B5B-PH-K-S"
+			(at 0 -7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "wl-fast:Encoder_5W_Keyed_Drill0.8mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/ePH.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Plug PH, 5-way, 2 A, strong pin 1 marks (encoder)"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "B5B-PH-K-S"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "Encoder_5W_Keyed_Drill0.8mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "JST"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "B5B-PH-K-S"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "455-1707-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "B5B-PH-K-S_1_1"
+			(rectangle
+				(start -1.27 6.35)
+				(end 1.27 -6.35)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(rectangle
+				(start -1.27 5.207)
+				(end 0 4.953)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 2.667)
+				(end 0 2.413)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 0.127)
+				(end 0 -0.127)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 -2.413)
+				(end 0 -2.667)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 -4.953)
+				(end 0 -5.207)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(pin passive line
+				(at -5.08 5.08 0)
+				(length 3.81)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 2.54 0)
+				(length 3.81)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -2.54 0)
+				(length 3.81)
+				(name "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -5.08 0)
+				(length 3.81)
+				(name "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:SM05"
+		(pin_names
+			(offset 0.762)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "D"
+			(at 1.27 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SM05"
+			(at 0 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.onsemi.com/pdf/datasheet/sm05t1-d.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Two 5 V surge clamps, common anode, SOT-23"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "SM05"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SOT-23"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "onsemi"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "SM05T1G"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "SM05T1GOSCT-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "SM05_0_1"
+			(polyline
+				(pts
+					(xy -3.81 -1.27) (xy -3.81 1.27) (xy -3.302 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -3.556 0) (xy 3.81 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.27 -1.27) (xy -3.81 0) (xy -1.27 1.27) (xy -1.27 -1.27) (xy -1.27 -1.27) (xy -1.27 -1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0 0) (xy 0 -2.54)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 0 0)
+				(radius 0.254)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(polyline
+				(pts
+					(xy 1.27 1.27) (xy 3.81 0) (xy 1.27 -1.27) (xy 1.27 1.27) (xy 1.27 1.27) (xy 1.27 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 3.302 -1.27) (xy 3.81 -1.27) (xy 3.81 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(pin passive line
+				(at -7.62 0 0)
+				(length 3.81)
+				(name "K1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 0 180)
+				(length 3.81)
+				(name "K2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -5.08 90)
+				(length 2.54)
+				(name "A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:R0805_10k"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "R"
+			(at 2.032 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 0 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at -1.778 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "10 kohm, 1 %, 0805; other values are the same series, RC0805FR-07...L"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "R0805_10k"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "R_0805_2012Metric"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Yageo"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "RC0805FR-0710KL"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "311-10.0KCRCT-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "R0805_10k_0_1"
+			(rectangle
+				(start -1.016 -2.54)
+				(end 1.016 2.54)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "R0805_10k_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 1.27)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 1.27)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:C0603_100n_50V"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "C"
+			(at 0.635 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100n"
+			(at 0.635 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 0.9652 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H104KA57-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "100 nF, 50 V, X7R, 0603"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "C0603_100n_50V"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "C_0603_1608Metric"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "490-4779-1-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "C0603_100n_50V_0_1"
+			(polyline
+				(pts
+					(xy -2.032 0.762) (xy 2.032 0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -2.032 -0.762) (xy 2.032 -0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "C0603_100n_50V_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 2.794)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 2.794)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:SN74AHCT14"
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at 0 1.27 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SN74AHCT14"
+			(at 0 -1.27 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_locked" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "SN74AHCT14"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_1_0"
+			(polyline
+				(pts
+					(xy -3.81 3.81) (xy -3.81 -3.81) (xy 3.81 0) (xy -3.81 3.81)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin input line
+				(at -7.62 0 0)
+				(length 3.81)
+				(name "1A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output inverted
+				(at 7.62 0 180)
+				(length 3.81)
+				(name "1Y"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_1_1"
+			(polyline
+				(pts
+					(xy -2.54 -1.27) (xy -0.635 -1.27) (xy -0.635 1.27) (xy 0 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.905 -1.27) (xy -1.905 1.27) (xy -0.635 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_2_0"
+			(polyline
+				(pts
+					(xy -3.81 3.81) (xy -3.81 -3.81) (xy 3.81 0) (xy -3.81 3.81)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin input line
+				(at -7.62 0 0)
+				(length 3.81)
+				(name "2A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output inverted
+				(at 7.62 0 180)
+				(length 3.81)
+				(name "2Y"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_2_1"
+			(polyline
+				(pts
+					(xy -2.54 -1.27) (xy -0.635 -1.27) (xy -0.635 1.27) (xy 0 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.905 -1.27) (xy -1.905 1.27) (xy -0.635 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_3_0"
+			(polyline
+				(pts
+					(xy -3.81 3.81) (xy -3.81 -3.81) (xy 3.81 0) (xy -3.81 3.81)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin input line
+				(at -7.62 0 0)
+				(length 3.81)
+				(name "3A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output inverted
+				(at 7.62 0 180)
+				(length 3.81)
+				(name "3Y"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "6"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_3_1"
+			(polyline
+				(pts
+					(xy -2.54 -1.27) (xy -0.635 -1.27) (xy -0.635 1.27) (xy 0 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.905 -1.27) (xy -1.905 1.27) (xy -0.635 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_4_0"
+			(polyline
+				(pts
+					(xy -3.81 3.81) (xy -3.81 -3.81) (xy 3.81 0) (xy -3.81 3.81)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin output inverted
+				(at 7.62 0 180)
+				(length 3.81)
+				(name "4Y"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "8"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 0 0)
+				(length 3.81)
+				(name "4A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "9"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_4_1"
+			(polyline
+				(pts
+					(xy -2.54 -1.27) (xy -0.635 -1.27) (xy -0.635 1.27) (xy 0 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.905 -1.27) (xy -1.905 1.27) (xy -0.635 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_5_0"
+			(polyline
+				(pts
+					(xy -3.81 3.81) (xy -3.81 -3.81) (xy 3.81 0) (xy -3.81 3.81)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin output inverted
+				(at 7.62 0 180)
+				(length 3.81)
+				(name "5Y"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "10"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 0 0)
+				(length 3.81)
+				(name "5A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "11"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_5_1"
+			(polyline
+				(pts
+					(xy -2.54 -1.27) (xy -0.635 -1.27) (xy -0.635 1.27) (xy 0 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.905 -1.27) (xy -1.905 1.27) (xy -0.635 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_6_0"
+			(polyline
+				(pts
+					(xy -3.81 3.81) (xy -3.81 -3.81) (xy 3.81 0) (xy -3.81 3.81)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin output inverted
+				(at 7.62 0 180)
+				(length 3.81)
+				(name "6Y"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "12"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 0 0)
+				(length 3.81)
+				(name "6A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "13"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_6_1"
+			(polyline
+				(pts
+					(xy -2.54 -1.27) (xy -0.635 -1.27) (xy -0.635 1.27) (xy 0 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.905 -1.27) (xy -1.905 1.27) (xy -0.635 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_7_0"
+			(pin power_in line
+				(at 0 -12.7 90)
+				(length 5.08)
+				(name "GND"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "7"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(text "GND"
+				(at 2 -12 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(pin power_in line
+				(at 0 12.7 270)
+				(length 5.08)
+				(name "VCC"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "14"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(text "VCC"
+				(at 2 12 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+		)
+		(symbol "SN74AHCT14_7_1"
+			(rectangle
+				(start -5.08 7.62)
+				(end 5.08 -7.62)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:B4B-XH-A"
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "J"
+			(at 0 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "B4B-XH-A"
+			(at 0 -7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "wl-fast:JST_XH_B4B-XH-A_1x04_Drill1.0mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Plug XH, 4-way, 3 A"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "B4B-XH-A"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "JST_XH_B4B-XH-A_1x04_Drill1.0mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "JST"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "B4B-XH-A"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "455-B4B-XH-A-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "B4B-XH-A_1_1"
+			(rectangle
+				(start -1.27 3.81)
+				(end 1.27 -6.35)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(rectangle
+				(start -1.27 2.667)
+				(end 0 2.413)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 0.127)
+				(end 0 -0.127)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 -2.413)
+				(end 0 -2.667)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 -4.953)
+				(end 0 -5.207)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(pin passive line
+				(at -5.08 2.54 0)
+				(length 3.81)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -2.54 0)
+				(length 3.81)
+				(name "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -5.08 0)
+				(length 3.81)
+				(name "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:BSS138"
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "Q"
+			(at 5.08 1.905 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "BSS138"
+			(at 5.08 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 5.08 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138LT1-D.PDF"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "N-channel logic-level MOSFET, 50 V, SOT-23"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "BSS138"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SOT-23"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "onsemi"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "BSS138LT1G"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "BSS138LT1GOSCT-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "BSS138_0_1"
+			(polyline
+				(pts
+					(xy 0.254 1.905) (xy 0.254 -1.905)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.254 0) (xy -2.54 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 2.286) (xy 0.762 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 0.508) (xy 0.762 -0.508)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 -1.27) (xy 0.762 -2.286)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 -1.778) (xy 3.302 -1.778) (xy 3.302 1.778) (xy 0.762 1.778)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 1.016 0) (xy 2.032 0.381) (xy 2.032 -0.381) (xy 1.016 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(circle
+				(center 1.651 0)
+				(radius 2.794)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.54 2.54) (xy 2.54 1.778)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 2.54 1.778)
+				(radius 0.254)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(circle
+				(center 2.54 -1.778)
+				(radius 0.254)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.54 -2.54) (xy 2.54 0) (xy 0.762 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.921 0.381) (xy 3.683 0.381)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 3.302 0.381) (xy 2.921 -0.254) (xy 3.683 -0.254) (xy 3.302 0.381)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "BSS138_1_1"
+			(pin input line
+				(at -5.08 0 0)
+				(length 2.54)
+				(name "G"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 2.54 -5.08 90)
+				(length 2.54)
+				(name "S"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 2.54 5.08 270)
+				(length 2.54)
+				(name "D"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-fast:B3B-XH-A"
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "J"
+			(at 0 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "B3B-XH-A"
+			(at 0 -5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "wl-fast:JST_XH_B3B-XH-A_1x03_Drill1.0mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Plug XH, 3-way, 3 A"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "B3B-XH-A"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "JST_XH_B3B-XH-A_1x03_Drill1.0mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "JST"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "B3B-XH-A"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier" "DigiKey"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Supplier PN" "455-2248-ND"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "B3B-XH-A_1_1"
+			(rectangle
+				(start -1.27 3.81)
+				(end 1.27 -3.81)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(rectangle
+				(start -1.27 2.667)
+				(end 0 2.413)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 0.127)
+				(end 0 -0.127)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 -2.413)
+				(end 0 -2.667)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(pin passive line
+				(at -5.08 2.54 0)
+				(length 3.81)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -2.54 0)
+				(length 3.81)
+				(name "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	)
+	(text "Sheet 8: Encoder and buttons"
+		(at 17.78 15.24 0)
+		(effects (font (size 2.54 2.54)) (justify left))
+		(uuid "58ae2a5a-800e-520e-8981-29a1c3f9d3c6")
+	)
+	(text "Encoder plug. The switch limits its 5 V to 100 to 250 mA and tries again after 30 to 90 ms: a short can't pull the chips' 5 V down"
+		(at 17.779999999999998 21.59 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "f2a18f0f-4126-5b19-9f74-de2c6a35f8c9")
+	)
+	(symbol
+		(lib_id "wl-fast:C0805_1u_50V")
+		(at 27.94 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "4a26053e-3fe3-5f7b-81c8-848ddfdcc978")
+		(property "Reference" "C801"
+			(at 30.48 41.91 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1u"
+			(at 30.48 44.45 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+			(at 27.94 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM21BR71H105KA03-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 27.94 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1 uF, 50 V, X7R, 0805"
+			(at 27.94 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata"
+			(at 27.94 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM21BR71H105KA03L"
+			(at 27.94 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 27.94 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "490-10675-1-ND"
+			(at 27.94 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "602390fc-0323-5f6a-9a01-5f355a590dd8"))
+		(pin "2" (uuid "da6fd3ae-507e-5742-9ed1-043af2a081ff"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "C801") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 27.94 39.37 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "bacb12dc-c05f-584b-ba4e-4207bd7e5ed6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 27.94 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 27.94 46.99 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "c497bfe5-f7ed-57b4-9b29-9574ceeb5568")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 27.94 46.99 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:MIC2091-1")
+		(at 66.04 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "701948e3-406f-5887-9801-48487ceacf29")
+		(property "Reference" "U801"
+			(at 63.5 33.02 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "MIC2091-1"
+			(at 63.5 35.56 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
+			(at 66.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MIC2090-1-Current-Limiting-Power-Distribution-Switches-DS20006611A.pdf"
+			(at 66.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "High-side switch, limits at 100 to 250 mA and tries again, 1.8-5.5 V, SOT-23-5"
+			(at 66.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Microchip"
+			(at 66.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "MIC2091-1YM5-TR"
+			(at 66.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 66.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "576-3891-1-ND"
+			(at 66.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "ff380d5d-667d-5f2f-b71f-7dd998bd4c19"))
+		(pin "3" (uuid "a3d1c549-24b6-5c3c-9cbb-87fd53f16c06"))
+		(pin "2" (uuid "e0c48863-093b-53c9-8562-631a818a7da5"))
+		(pin "5" (uuid "07906ac3-cfd5-5690-8610-d9b1eb59aab5"))
+		(pin "4" (uuid "a4406559-33f1-5b32-b4df-c635f1d1218f"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U801") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 54.61 40.64 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "dbe220f8-9891-55be-b9a0-031af9a3ad5c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 54.61 40.64 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 54.61 43.18 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "ffcae6d8-6dc0-50f3-9464-d4b43c5e0123")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 54.61 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 54.61 45.72 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "7b30d6ef-1c66-54a8-b825-4f5fa7935b68")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 54.61 45.72 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_5V"
+		(shape bidirectional)
+		(at 77.47 40.64 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e77b0650-ebad-5304-b9e7-90063af1cbb2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 77.47 40.64 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(no_connect
+		(at 77.47 43.18)
+		(uuid "0cedd4a0-0365-5830-8143-a7fd56777f0d")
+	)
+	(symbol
+		(lib_id "wl-fast:C0805_10u_25V")
+		(at 99.06 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "c9cc7396-8cbe-5371-a51f-a5eaa96eef99")
+		(property "Reference" "C802"
+			(at 101.6 41.91 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "10u"
+			(at 101.6 44.45 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+			(at 99.06 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GRM21BR61E106KA73-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 99.06 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "10 uF, 25 V, X5R, 0805"
+			(at 99.06 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata"
+			(at 99.06 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GRM21BR61E106KA73L"
+			(at 99.06 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 99.06 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "490-5523-1-ND"
+			(at 99.06 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "66d54326-8059-51a2-ab74-9a0ccfae0440"))
+		(pin "2" (uuid "91deab8c-bd4c-5ea1-b291-175a91259e5b"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "C802") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_5V"
+		(shape bidirectional)
+		(at 99.06 39.37 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "8124ff87-0fd5-5aab-be56-17bf1e4b4533")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 99.06 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 99.06 46.99 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "217db023-5027-536a-a7e6-695dbb1e1476")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 99.06 46.99 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:B5B-PH-K-S")
+		(at 134.62 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "7636eb7e-dce7-5e50-96fc-b7da7646369a")
+		(property "Reference" "J801"
+			(at 132.08 30.48 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "B5B-PH-K-S"
+			(at 132.08 33.02 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "wl-fast:Encoder_5W_Keyed_Drill0.8mm"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/ePH.pdf"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Plug PH, 5-way, 2 A, strong pin 1 marks (encoder)"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "JST"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "B5B-PH-K-S"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "455-1707-ND"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "encoder: 5 V, ground, A, B, Z"
+			(at 134.62 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "e6645572-aadf-58ca-bbd9-5b859db86c0a"))
+		(pin "2" (uuid "b99468c4-92d8-5a83-aa4f-5699ebc855bc"))
+		(pin "3" (uuid "9db74559-fa14-575d-afec-9795b57dbbdf"))
+		(pin "4" (uuid "44d2dfe4-a5d3-5ae4-b426-4aeb8639fdf9"))
+		(pin "5" (uuid "2231f0d3-b896-5aa3-81a3-9fdfa7672ad0"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "J801") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_5V"
+		(shape bidirectional)
+		(at 129.54 38.1 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "19a7c1bd-0d73-5680-8c47-d15102e54b0c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 38.1 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 129.54 40.64 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "143e3791-4c82-5ee5-954c-709fbc96a873")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 40.64 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_A_W"
+		(shape bidirectional)
+		(at 129.54 43.18 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "ccfc1d0b-c01d-5a79-94dc-06a022e4b507")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_B_W"
+		(shape bidirectional)
+		(at 129.54 45.72 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "02f23ebd-7e94-5f3d-930c-4b0108d0f120")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 45.72 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_Z_W"
+		(shape bidirectional)
+		(at 129.54 48.26 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "dfe670e8-9f6c-53a3-b096-9d5b26a08428")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 48.26 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SM05")
+		(at 185.42 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "d0d65040-5ad0-5205-8ffb-80e0576214c6")
+		(property "Reference" "D801"
+			(at 182.88 36.83 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SM05"
+			(at 182.88 39.37 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 185.42 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pdf/datasheet/sm05t1-d.pdf"
+			(at 185.42 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Two 5 V surge clamps, common anode, SOT-23"
+			(at 185.42 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 185.42 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SM05T1G"
+			(at 185.42 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 185.42 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "SM05T1GOSCT-ND"
+			(at 185.42 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d21c131a-e158-5b0c-be3e-da38d76183e0"))
+		(pin "2" (uuid "2df855ab-a99d-5971-bc10-cbd65739ed63"))
+		(pin "3" (uuid "1c3282fe-75e0-5f52-9344-3166f8bbcda9"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "D801") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_A_W"
+		(shape bidirectional)
+		(at 177.8 43.18 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "322c58ff-3b66-59c5-8af1-28dd9acedebb")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 177.8 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_B_W"
+		(shape bidirectional)
+		(at 193.04 43.18 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "4a5d5c75-1a99-5648-89a3-3e5cdcd9a6b5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 193.04 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 185.42 48.26 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "d80d0f04-290a-50d4-8d58-5b7a4b3ffbcd")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 185.42 48.26 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SM05")
+		(at 238.76 43.18 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a7ce1474-05ca-54bc-8c84-c1764ab5e07d")
+		(property "Reference" "D802"
+			(at 236.22 36.83 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SM05"
+			(at 236.22 39.37 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 238.76 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pdf/datasheet/sm05t1-d.pdf"
+			(at 238.76 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Two 5 V surge clamps, common anode, SOT-23"
+			(at 238.76 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 238.76 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SM05T1G"
+			(at 238.76 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 238.76 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "SM05T1GOSCT-ND"
+			(at 238.76 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "77d5b8f2-486a-575f-89ec-cad55bd6b44a"))
+		(pin "2" (uuid "54e48c3a-37ff-5a9f-82c1-64cdc70746c2"))
+		(pin "3" (uuid "b4112981-204d-5dbc-8355-2f778d989f0b"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "D802") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_Z_W"
+		(shape bidirectional)
+		(at 231.14 43.18 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "30387751-4930-5b59-9d2a-e11dd1347423")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 231.14 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_5V"
+		(shape bidirectional)
+		(at 246.38 43.18 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "9af114df-9dda-5ce7-b056-584742337b88")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 246.38 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 238.76 48.26 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "a3d4e30f-c47a-56fc-bb7f-15285d999ad0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 238.76 48.26 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "Encoder lines: 1 kohm and 680 pF, then two Schmitt inverters in a row. Plug out: 10 kohm hold all three low"
+		(at 17.779999999999998 74.93 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "923f0aa0-4710-571b-9ea1-370ae554f4a9")
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 27.94 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "5c9d803b-a901-5f8d-adf6-b6303ea4f19d")
+		(property "Reference" "R801"
+			(at 30.48 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "10k"
+			(at 30.48 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 27.94 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 27.94 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "10 kohm, 1 %, 0805; other values are the same series, RC0805FR-07...L"
+			(at 27.94 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 27.94 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-0710KL"
+			(at 27.94 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 27.94 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-10.0KCRCT-ND"
+			(at 27.94 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "549d4ec5-df3e-5c44-9837-e1341e3c7ce8"))
+		(pin "2" (uuid "328d1708-c20e-5a3c-abe4-19d78086223c"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R801") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_A_W"
+		(shape bidirectional)
+		(at 27.94 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "feae80b3-6470-5e12-a97b-569f1ce7b9b3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 27.94 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 27.94 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "1556babb-256f-5db6-b531-e6c7fa41573f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 27.94 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 43.18 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "f78647e6-02fb-5518-a505-a439281d61df")
+		(property "Reference" "R802"
+			(at 45.72 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 45.72 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 43.18 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 43.18 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 43.18 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 43.18 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 43.18 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 43.18 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 43.18 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "16c9a88e-f1fa-5335-a076-ee15eea6a7f0"))
+		(pin "2" (uuid "86f1ea4a-1b00-51d5-bb49-96bc2c192639"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R802") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_A_W"
+		(shape bidirectional)
+		(at 43.18 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "feb05841-f5c7-5458-a2b1-cc81652955fb")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 43.18 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_A_IN"
+		(shape bidirectional)
+		(at 43.18 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "eb235c4e-802d-589e-b19b-618bb6b18b89")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 43.18 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:C0603_100n_50V")
+		(at 55.88 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "6be792f6-b26c-513a-a0c6-f4f2fa4413a8")
+		(property "Reference" "C803"
+			(at 58.42 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "680p"
+			(at 58.42 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 55.88 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM1885C1H681JA16-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 55.88 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "680 pF, 50 V, C0G, 0603"
+			(at 55.88 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata"
+			(at 55.88 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM1885C1H681JA16D"
+			(at 55.88 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 55.88 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "490-4966-1-ND"
+			(at 55.88 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "3f3a9323-b26d-52c6-aaa5-b0ba9a57b6aa"))
+		(pin "2" (uuid "7dca281b-d434-530e-9414-0c88ed49bd28"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "C803") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_A_IN"
+		(shape bidirectional)
+		(at 55.88 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e848ec2d-481c-5464-9f81-0f73ec4e164d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 55.88 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 55.88 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "edb5dd70-da4e-5468-ba14-3781bb820da2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 55.88 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 71.12 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "2bf9cbc8-1804-5949-86ac-cc8bc61dc748")
+		(property "Reference" "R803"
+			(at 73.66 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "10k"
+			(at 73.66 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 71.12 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 71.12 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "10 kohm, 1 %, 0805; other values are the same series, RC0805FR-07...L"
+			(at 71.12 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 71.12 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-0710KL"
+			(at 71.12 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 71.12 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-10.0KCRCT-ND"
+			(at 71.12 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "f38af647-e3ff-507b-863e-d3d58f718ffb"))
+		(pin "2" (uuid "dea93ba5-01e4-5156-981d-a55c0c3d6c94"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R803") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_B_W"
+		(shape bidirectional)
+		(at 71.12 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e913e85c-819e-55c1-81e7-3920ef1714c3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 71.12 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 71.12 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "64ff950f-aa53-5bbb-959c-f75661ea531b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 71.12 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 86.36 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "15e64184-64a6-5e65-b0be-6f18cdcbfac3")
+		(property "Reference" "R804"
+			(at 88.9 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 88.9 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 86.36 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 86.36 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 86.36 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 86.36 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 86.36 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 86.36 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 86.36 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "fffb2b19-dbd3-5808-a464-cfa682531a1b"))
+		(pin "2" (uuid "6a903239-302e-5e03-ab68-4833deceddc0"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R804") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_B_W"
+		(shape bidirectional)
+		(at 86.36 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "02ea2b80-259f-5dcc-a18b-826d8a0f5865")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 86.36 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_B_IN"
+		(shape bidirectional)
+		(at 86.36 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "2f7dff3a-556f-5fed-818a-5b3df9489026")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 86.36 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:C0603_100n_50V")
+		(at 99.06 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "b5f69b94-4d3b-502d-acdb-38e4998e58a6")
+		(property "Reference" "C804"
+			(at 101.6 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "680p"
+			(at 101.6 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 99.06 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM1885C1H681JA16-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 99.06 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "680 pF, 50 V, C0G, 0603"
+			(at 99.06 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata"
+			(at 99.06 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM1885C1H681JA16D"
+			(at 99.06 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 99.06 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "490-4966-1-ND"
+			(at 99.06 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "be321179-1903-5e91-9697-dcc86746de75"))
+		(pin "2" (uuid "54cc7eb1-2fb1-59e5-8950-997348b4f4cf"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "C804") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_B_IN"
+		(shape bidirectional)
+		(at 99.06 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e3b46049-6ccc-55f0-817b-1b5bcb267d3c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 99.06 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 99.06 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "cd99429c-033f-58dc-b5c4-d6ed81fa0e7c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 99.06 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 114.3 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "2e7729b8-ff2d-54b7-a7e6-a3cc19e18433")
+		(property "Reference" "R805"
+			(at 116.84 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "10k"
+			(at 116.84 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 114.3 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 114.3 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "10 kohm, 1 %, 0805; other values are the same series, RC0805FR-07...L"
+			(at 114.3 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 114.3 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-0710KL"
+			(at 114.3 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 114.3 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-10.0KCRCT-ND"
+			(at 114.3 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "66ae6f1f-35fd-58eb-a66b-002c075c893e"))
+		(pin "2" (uuid "e668ed68-7cba-55ff-8160-06aabd675af7"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R805") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_Z_W"
+		(shape bidirectional)
+		(at 114.3 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "809e13dc-6067-569a-8444-2023fe52a227")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 114.3 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 114.3 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "92ab062d-f667-5f6a-856b-ca77853e117d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 114.3 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 129.54 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "1a24da0b-6b3e-5fe9-96c7-7afacc81d7a7")
+		(property "Reference" "R806"
+			(at 132.08 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 132.08 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 129.54 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 129.54 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 129.54 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 129.54 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 129.54 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 129.54 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 129.54 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "3851a6cf-213f-5f37-90a5-bc282e76cf43"))
+		(pin "2" (uuid "dcf8af60-8bcd-55a2-9711-2f775a53ad2b"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R806") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_Z_W"
+		(shape bidirectional)
+		(at 129.54 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "262156fd-ed4a-55e5-8f3e-6022bf0d567f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_Z_IN"
+		(shape bidirectional)
+		(at 129.54 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "85af53a4-9b03-52cb-aa55-86cb0e4f8e38")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:C0603_100n_50V")
+		(at 142.24 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "92df98c0-cf8a-5cea-b7f0-a4ff32cb853b")
+		(property "Reference" "C805"
+			(at 144.78 95.25 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "680p"
+			(at 144.78 97.79 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 142.24 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM1885C1H681JA16-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 142.24 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "680 pF, 50 V, C0G, 0603"
+			(at 142.24 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata"
+			(at 142.24 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM1885C1H681JA16D"
+			(at 142.24 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 142.24 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "490-4966-1-ND"
+			(at 142.24 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "dabbd7ef-4fa7-5b38-b133-dff6988af273"))
+		(pin "2" (uuid "f00182c5-1cdb-5471-abf5-d663f15ccdd8"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "C805") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_Z_IN"
+		(shape bidirectional)
+		(at 142.24 92.71 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f724e06e-ccb2-5e46-9f66-00711173c5a0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 142.24 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 142.24 100.33 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "abe20ed9-4a0a-5fe1-a689-447cec971117")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 142.24 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "Out to both chips' buffers at 5 V"
+		(at 17.779999999999998 128.27 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "f141bb1d-895a-5a9e-af48-dcf18ffd7a7d")
+	)
+	(symbol
+		(lib_id "wl-fast:SN74AHCT14")
+		(at 53.34 149.86 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "8b648d93-30dd-56cf-9c4b-9afe92b0afa6")
+		(property "Reference" "U802"
+			(at 50.8 143.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SN74AHCT14"
+			(at 50.8 146.05 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 53.34 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 53.34 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 53.34 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 53.34 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 53.34 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 53.34 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 53.34 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "e8c6c78c-ce10-5b11-9eb9-5ae5232f038c"))
+		(pin "2" (uuid "27218ddf-4543-50a1-85f9-30732ca8ac03"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U802") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ENC_A_IN"
+		(shape bidirectional)
+		(at 45.72 149.86 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "d7b1717f-3dfe-521b-9109-444ab36d918b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 45.72 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_A_N"
+		(shape bidirectional)
+		(at 60.96 149.86 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "711bec0d-ad81-5809-b394-db26d720c510")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 60.96 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SN74AHCT14")
+		(at 106.68 149.86 0)
+		(unit 2)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "777537fd-52fd-5090-a52a-baf77be30803")
+		(property "Reference" "U802"
+			(at 104.14 143.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SN74AHCT14"
+			(at 104.14 146.05 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 106.68 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 106.68 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 106.68 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 106.68 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 106.68 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 106.68 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 106.68 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "3" (uuid "4054406a-4c1b-50e4-b025-406fd48dec59"))
+		(pin "4" (uuid "cb843705-fe42-580b-9ae1-522a8cad13d4"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U802") (unit 2)
+				)
+			)
+		)
+	)
+	(global_label "ENC_A_N"
+		(shape bidirectional)
+		(at 99.06 149.86 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "f23686bf-bf8b-5ebd-9ad9-2a6cb8071fd8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 99.06 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_A"
+		(shape bidirectional)
+		(at 114.3 149.86 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "8b7509b2-8a8a-59ab-8f6e-11deda28ff85")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 114.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SN74AHCT14")
+		(at 160.02 149.86 0)
+		(unit 3)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "af71b49d-7f4a-59ce-a244-4417e6d04461")
+		(property "Reference" "U802"
+			(at 157.48 143.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SN74AHCT14"
+			(at 157.48 146.05 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 160.02 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 160.02 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 160.02 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 160.02 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 160.02 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 160.02 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 160.02 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "5" (uuid "202121c9-2c8f-50e5-b599-14be2ff3345b"))
+		(pin "6" (uuid "dc458b6d-9063-5058-808b-0cc50465b619"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U802") (unit 3)
+				)
+			)
+		)
+	)
+	(global_label "ENC_B_IN"
+		(shape bidirectional)
+		(at 152.4 149.86 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "ac2a8bc7-62ab-5300-bd7c-2a5a3bfaf17d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 152.4 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_B_N"
+		(shape bidirectional)
+		(at 167.64 149.86 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "9d33decf-10d3-5711-ae86-d4798629f208")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 167.64 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SN74AHCT14")
+		(at 213.36 149.86 0)
+		(unit 4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "19f5a4c3-5956-5afd-933a-cf5e092af0f4")
+		(property "Reference" "U802"
+			(at 210.82 143.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SN74AHCT14"
+			(at 210.82 146.05 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 213.36 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 213.36 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 213.36 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 213.36 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 213.36 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 213.36 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 213.36 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "8" (uuid "14677a1d-2908-5875-bb8e-9af66d044a72"))
+		(pin "9" (uuid "cac6522a-f4a5-5b11-8d8c-312fc282aefe"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U802") (unit 4)
+				)
+			)
+		)
+	)
+	(global_label "ENC_B"
+		(shape bidirectional)
+		(at 220.98 149.86 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "cde13a48-ebd8-56cb-9f13-00e8d1e03059")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 220.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_B_N"
+		(shape bidirectional)
+		(at 205.74 149.86 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "176e15d2-70c6-5e24-a2fa-a0888b9b5f91")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 205.74 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SN74AHCT14")
+		(at 266.7 149.86 0)
+		(unit 5)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "2b5dc735-5239-5578-b9e3-3517915b5ea5")
+		(property "Reference" "U802"
+			(at 264.16 143.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SN74AHCT14"
+			(at 264.16 146.05 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 266.7 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 266.7 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 266.7 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 266.7 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 266.7 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 266.7 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 266.7 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "10" (uuid "7b7257d6-3254-5c82-b1d9-003e30223127"))
+		(pin "11" (uuid "b7768dea-fa9d-5765-bcfc-3e395cdd6895"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U802") (unit 5)
+				)
+			)
+		)
+	)
+	(global_label "ENC_Z_N"
+		(shape bidirectional)
+		(at 274.32 149.86 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d82a51eb-ba96-5ecf-b024-5f0e09a9f667")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 274.32 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_Z_IN"
+		(shape bidirectional)
+		(at 259.08 149.86 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "63987493-3126-515f-b239-5536d43a2c74")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 259.08 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SN74AHCT14")
+		(at 320.04 149.86 0)
+		(unit 6)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "2375da94-9442-5c82-9cbe-ae82780f0c0d")
+		(property "Reference" "U802"
+			(at 317.5 143.51 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SN74AHCT14"
+			(at 317.5 146.05 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 320.04 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 320.04 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 320.04 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 320.04 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 320.04 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 320.04 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 320.04 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "12" (uuid "bae90403-4c70-5513-92a5-5fdc40f52c2e"))
+		(pin "13" (uuid "90f34333-42a0-5068-af8c-77f10b691bdf"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U802") (unit 6)
+				)
+			)
+		)
+	)
+	(global_label "ENC_Z"
+		(shape bidirectional)
+		(at 327.66 149.86 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "69d025fb-981e-5b6c-9583-63cda06a4719")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 327.66 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ENC_Z_N"
+		(shape bidirectional)
+		(at 312.42 149.86 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "8aa63bc4-f6e9-538c-872b-19fefcd748e9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SN74AHCT14")
+		(at 347.98 149.86 0)
+		(unit 7)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "658aab1b-3c07-50fd-bead-8f8143ef4083")
+		(property "Reference" "U802"
+			(at 350.52 148.59 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SN74AHCT14"
+			(at 350.52 151.13 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 347.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.ti.com/lit/gpn/sn74ahct14"
+			(at 347.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Six Schmitt inverters, 5 V, TTL inputs, SOIC-14"
+			(at 347.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 347.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SN74AHCT14DR"
+			(at 347.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 347.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "296-1474-1-ND"
+			(at 347.98 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "7" (uuid "918150d7-9041-5891-943f-48c84ac5d35c"))
+		(pin "14" (uuid "1b21ff3a-ab41-5da3-86f4-67a13cf31613"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "U802") (unit 7)
+				)
+			)
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 347.98 162.56 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "4f51eb0c-f587-5c05-a5e9-87e9527951f7")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 347.98 162.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 347.98 137.16 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "3cad83c4-d1b3-5a06-bdff-93a313ef8e17")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 347.98 137.16 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:C0603_100n_50V")
+		(at 368.3 149.86 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "92f4109d-174f-5546-b28f-9084b0dcb9d2")
+		(property "Reference" "C806"
+			(at 370.84 148.59 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100n"
+			(at 370.84 151.13 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 368.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H104KA57-01A-EN_PDF_CERAMICCAPACITORSMD"
+			(at 368.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "100 nF, 50 V, X7R, 0603"
+			(at 368.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata"
+			(at 368.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 368.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 368.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "490-4779-1-ND"
+			(at 368.3 149.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "01ed4803-d555-5e46-a1df-f15934b2d875"))
+		(pin "2" (uuid "782afe86-1f76-5a68-b259-98e7c2bac6da"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "C806") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 368.3 146.05 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "eb156335-eb3c-5185-ae0f-292127f71bd1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 368.3 146.05 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 368.3 153.67 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "55880d5e-69f4-529a-a6f8-2d6acd963d0b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 368.3 153.67 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "PRIME and PURGE. Pressed = low. The transistor passes a low, but nothing above its 3.3 V"
+		(at 17.779999999999998 181.61 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "2775acf5-d46a-5c8f-8ac0-62f4dbbd8bda")
+	)
+	(symbol
+		(lib_id "wl-fast:B4B-XH-A")
+		(at 53.34 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "372052fc-c384-59a2-a9b3-dea0dc5fb9bf")
+		(property "Reference" "J802"
+			(at 50.8 194.31 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "B4B-XH-A"
+			(at 50.8 196.85 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "wl-fast:JST_XH_B4B-XH-A_1x04_Drill1.0mm"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Plug XH, 4-way, 3 A"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "JST"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "B4B-XH-A"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "455-B4B-XH-A-ND"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "PRIME at 1 and 2, PURGE at 3 and 4"
+			(at 53.34 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "b6cdedd3-4743-5009-a756-cf94745bccab"))
+		(pin "2" (uuid "e7c0c420-1102-5a46-adb6-e496e2135b60"))
+		(pin "3" (uuid "8f6b4ad5-465c-5058-ae43-3a18ea6e4169"))
+		(pin "4" (uuid "0a7a1ee0-c5d3-5854-9c2c-6c6cd96fc62c"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "J802") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PRIME_W"
+		(shape bidirectional)
+		(at 48.26 200.66 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "c8d54ffb-f749-5d93-8449-96ec4411fa22")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 48.26 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 48.26 203.2 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "d29bc31e-f36b-5923-8466-6ef5159b7d76")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 48.26 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 48.26 205.74 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "35d18d1d-b6a0-57fc-ab95-72920364f5ec")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 48.26 205.74 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_W"
+		(shape bidirectional)
+		(at 48.26 208.28 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "c2f2ead4-6ff3-5079-a359-7f7ae03ccc0f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 48.26 208.28 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:SM05")
+		(at 106.68 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "29bc1b89-fe1c-5ee3-862e-4b5071399df4")
+		(property "Reference" "D803"
+			(at 104.14 196.85 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SM05"
+			(at 104.14 199.39 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 106.68 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pdf/datasheet/sm05t1-d.pdf"
+			(at 106.68 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Two 5 V surge clamps, common anode, SOT-23"
+			(at 106.68 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 106.68 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SM05T1G"
+			(at 106.68 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 106.68 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "SM05T1GOSCT-ND"
+			(at 106.68 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "10cff93a-f6e4-5cbc-99a5-cbdf87e792d0"))
+		(pin "2" (uuid "9324ede5-7130-50d4-93bc-cebb9e469e48"))
+		(pin "3" (uuid "283769aa-dff7-5fdb-9087-37b471a95ee2"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "D803") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PRIME_W"
+		(shape bidirectional)
+		(at 99.06 203.2 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "35b24c27-b244-5754-b875-84634887f101")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 99.06 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_W"
+		(shape bidirectional)
+		(at 114.3 203.2 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d20acd0e-31dc-5e54-8969-186b7ffdccc6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 114.3 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 106.68 208.28 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "d26781b2-f61c-569d-b923-cdbf18bda47a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 106.68 208.28 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 139.7 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a379514d-94b9-5703-ac41-8824e368555e")
+		(property "Reference" "R807"
+			(at 142.24 201.93 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100"
+			(at 142.24 204.47 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 139.7 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
+			(at 139.7 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "100, 0805, Yageo RT series"
+			(at 139.7 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 139.7 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RT0805FRE07100RL"
+			(at 139.7 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 139.7 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "YAG3360CT-ND"
+			(at 139.7 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "8862f96d-3743-597a-bd1e-78005ca441c0"))
+		(pin "2" (uuid "7dcad882-97ba-56b5-b97a-1f4b707ec4a5"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R807") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PRIME_W"
+		(shape bidirectional)
+		(at 139.7 199.39 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "9ceadb6a-720a-552f-a6a9-9db54224fef1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 199.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PRIME_D"
+		(shape bidirectional)
+		(at 139.7 207.01 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "a3f29a20-4518-51d1-b704-0d40e94bae4b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 207.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:BSS138")
+		(at 177.8 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "20f482af-9a28-513b-a1ca-fc68e3c18392")
+		(property "Reference" "Q801"
+			(at 182.88 198.12 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "BSS138"
+			(at 182.88 200.66 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 177.8 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138LT1-D.PDF"
+			(at 177.8 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "N-channel logic-level MOSFET, 50 V, SOT-23"
+			(at 177.8 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 177.8 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "BSS138LT1G"
+			(at 177.8 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 177.8 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "BSS138LT1GOSCT-ND"
+			(at 177.8 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "06177f2f-badb-5723-9e7e-c94302dbb3d9"))
+		(pin "2" (uuid "363b0078-4009-5631-a733-b0a8cd775578"))
+		(pin "3" (uuid "3efebe4a-4f48-540d-ac1d-5ac3f6081cc7"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "Q801") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_FPGA"
+		(shape bidirectional)
+		(at 172.72 203.2 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "1d34f2b0-3f15-5324-aae5-aff66e526814")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 172.72 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PRIME"
+		(shape bidirectional)
+		(at 180.34 208.28 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "594580e8-2851-577e-9bbb-dce34fb495e1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 180.34 208.28 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PRIME_D"
+		(shape bidirectional)
+		(at 180.34 198.12 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "a3f5ffad-af4b-5a9a-a55b-b5efb8f4e21f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 180.34 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 200.66 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "d3bd1aa0-e831-5b86-9d0c-8f066c4629fe")
+		(property "Reference" "R808"
+			(at 203.2 201.93 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 203.2 204.47 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 200.66 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 200.66 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 200.66 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 200.66 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 200.66 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 200.66 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 200.66 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6e5e0e56-7a13-5fee-98df-64a9cdb08e36"))
+		(pin "2" (uuid "3fc66083-99c9-541f-9cfb-527a776c55af"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R808") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_FPGA"
+		(shape bidirectional)
+		(at 200.66 199.39 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7fd0cb13-c2d3-50b1-b577-502b33b779c6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 200.66 199.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PRIME"
+		(shape bidirectional)
+		(at 200.66 207.01 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "c9635f6d-95cf-50f2-ad1a-7e91a3334e56")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 200.66 207.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 213.36 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "af97bf03-7c1c-58da-95f9-65330d1a7b13")
+		(property "Reference" "R809"
+			(at 215.9 201.93 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100"
+			(at 215.9 204.47 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 213.36 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
+			(at 213.36 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "100, 0805, Yageo RT series"
+			(at 213.36 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 213.36 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RT0805FRE07100RL"
+			(at 213.36 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 213.36 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "YAG3360CT-ND"
+			(at 213.36 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "34073c30-e938-54a9-bf7d-41de827c6cbd"))
+		(pin "2" (uuid "119a92b1-66a5-56b1-a2fc-164916ca3bfd"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R809") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PURGE_W"
+		(shape bidirectional)
+		(at 213.36 199.39 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "b54f1df1-7106-5e06-8845-9be7bcbd49b1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 213.36 199.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_D"
+		(shape bidirectional)
+		(at 213.36 207.01 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "fee1f615-4c2c-5815-9536-eacc517604be")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 213.36 207.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:BSS138")
+		(at 251.46 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "460ad28e-6923-5189-8919-4d7b5d006b0f")
+		(property "Reference" "Q802"
+			(at 256.54 198.12 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "BSS138"
+			(at 256.54 200.66 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 251.46 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138LT1-D.PDF"
+			(at 251.46 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "N-channel logic-level MOSFET, 50 V, SOT-23"
+			(at 251.46 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 251.46 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "BSS138LT1G"
+			(at 251.46 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 251.46 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "BSS138LT1GOSCT-ND"
+			(at 251.46 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "248e1a88-8685-5f20-99ab-6e78932e5b76"))
+		(pin "2" (uuid "614e685f-1656-5daa-bc06-ed86d6a6c28a"))
+		(pin "3" (uuid "f89a17f1-fc98-521a-a28c-7b312b36a024"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "Q802") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_FPGA"
+		(shape bidirectional)
+		(at 246.38 203.2 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "cbab3af2-8bb5-5637-91a2-b61e79091dae")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 246.38 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE"
+		(shape bidirectional)
+		(at 254.0 208.28 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "4266fe90-0f7c-5a28-b854-1345bbd52e54")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 254.0 208.28 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_D"
+		(shape bidirectional)
+		(at 254.0 198.12 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "958623a8-7057-5085-8de2-9c03f529b91b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 254.0 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 274.32 203.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a76be88d-bd9f-520a-bc56-d4c18e6f561d")
+		(property "Reference" "R810"
+			(at 276.86 201.93 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 276.86 204.47 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 274.32 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 274.32 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 274.32 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 274.32 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 274.32 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 274.32 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 274.32 203.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "5b27b796-cfaf-513a-b9a8-3c43afb93c5c"))
+		(pin "2" (uuid "6e6b9305-93bc-5266-9dda-399355eed003"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R810") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_FPGA"
+		(shape bidirectional)
+		(at 274.32 199.39 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "04ff0abd-84e9-5eb9-bdd5-86e47e4039d8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 274.32 199.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE"
+		(shape bidirectional)
+		(at 274.32 207.01 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "382a70c0-a6d9-5ea3-8803-1a63a7ead173")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 274.32 207.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "PURGE that stays in, and CLEAR. CLEAR belongs to the microcontroller alone"
+		(at 17.779999999999998 234.95000000000002 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "6af9dc11-7a20-5077-9e25-7d469e8c4dda")
+	)
+	(symbol
+		(lib_id "wl-fast:B3B-XH-A")
+		(at 60.96 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "466e02cf-6f56-5724-a5fa-339e56afd686")
+		(property "Reference" "J803"
+			(at 58.42 247.65 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "B3B-XH-A"
+			(at 58.42 250.19 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "wl-fast:JST_XH_B3B-XH-A_1x03_Drill1.0mm"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Plug XH, 3-way, 3 A"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "JST"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "B3B-XH-A"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "455-2248-ND"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "PURGE that stays in, at 2 and 3"
+			(at 60.96 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "83f81c98-fc2d-59c6-b1b1-fa5e2762bee0"))
+		(pin "2" (uuid "c84cea9f-3329-5e46-91e2-32092308b092"))
+		(pin "3" (uuid "a914dbbc-0681-5a58-be91-a7e3d8c00d4a"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "J803") (unit 1)
+				)
+			)
+		)
+	)
+	(no_connect
+		(at 55.88 254.0)
+		(uuid "edae1fcd-f5d0-5197-bece-cdf2241ddb87")
+	)
+	(global_label "BTN_PURGE_LATCH_W"
+		(shape bidirectional)
+		(at 55.88 256.54 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "5b02db8c-5191-52d8-b5b0-efd5e0d6b1b3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 55.88 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 55.88 259.08 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "a99341ba-9372-58bd-b67b-3aef2ba61106")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 55.88 259.08 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:B4B-XH-A")
+		(at 111.76 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "dd77c0f4-fbe3-57e0-beb8-26bdf0f22aae")
+		(property "Reference" "J804"
+			(at 109.22 247.65 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "B4B-XH-A"
+			(at 109.22 250.19 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "wl-fast:JST_XH_B4B-XH-A_1x04_Drill1.0mm"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Plug XH, 4-way, 3 A"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "JST"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "B4B-XH-A"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "455-B4B-XH-A-ND"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "CLEAR at 2 and 3"
+			(at 111.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "71678be3-5ca0-53c8-a9c8-579814b85099"))
+		(pin "2" (uuid "07908178-2a7f-5715-b947-e2faaf26d819"))
+		(pin "3" (uuid "29360a11-adf0-5a7b-a4b6-74bc42857c7a"))
+		(pin "4" (uuid "62d09806-0699-5e76-ad56-6eb5144d462f"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "J804") (unit 1)
+				)
+			)
+		)
+	)
+	(no_connect
+		(at 106.68 254.0)
+		(uuid "c39e8b62-90a1-5bc3-9f8e-deb9d0bf7c01")
+	)
+	(global_label "BTN_CLEAR_W"
+		(shape bidirectional)
+		(at 106.68 256.54 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "d1072c2c-0b6b-548e-adbe-c876b28b7175")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 106.68 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 106.68 259.08 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "95605d08-bb1f-5ef6-b31c-ad75bacc8541")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 106.68 259.08 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(no_connect
+		(at 106.68 261.62)
+		(uuid "5ed86c2f-e80f-5783-96cc-197ac9f7f5b6")
+	)
+	(symbol
+		(lib_id "wl-fast:SM05")
+		(at 172.72 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "7872514e-f6d9-58de-a218-85d3e8aa43a0")
+		(property "Reference" "D804"
+			(at 170.18 250.19 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "SM05"
+			(at 170.18 252.73 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 172.72 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pdf/datasheet/sm05t1-d.pdf"
+			(at 172.72 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Two 5 V surge clamps, common anode, SOT-23"
+			(at 172.72 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 172.72 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SM05T1G"
+			(at 172.72 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 172.72 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "SM05T1GOSCT-ND"
+			(at 172.72 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "4a663e08-6563-5659-947a-ac47b0b1d40c"))
+		(pin "2" (uuid "e701eea6-2a0d-58d8-b4e5-c7de10911f26"))
+		(pin "3" (uuid "856940ee-6aaa-5477-8fdc-9c6b6a58361f"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "D804") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PURGE_LATCH_W"
+		(shape bidirectional)
+		(at 165.1 256.54 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "df65c81a-9810-5d23-8101-2cdf5376a217")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 165.1 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_CLEAR_W"
+		(shape bidirectional)
+		(at 180.34 256.54 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "2afad6d3-1519-5e4b-90e1-613219c6850e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 180.34 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 172.72 261.62 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "3b8bb2f6-3d5d-5e03-8cd0-ca79a2767e65")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 172.72 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 205.74 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "9e577916-8576-59bd-885a-bf88791b93cf")
+		(property "Reference" "R811"
+			(at 208.28 255.27 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100"
+			(at 208.28 257.81 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 205.74 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
+			(at 205.74 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "100, 0805, Yageo RT series"
+			(at 205.74 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 205.74 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RT0805FRE07100RL"
+			(at 205.74 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 205.74 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "YAG3360CT-ND"
+			(at 205.74 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "535945ff-0efc-58c5-baa4-57574af43a9a"))
+		(pin "2" (uuid "44df9131-4364-5bf9-85ab-84d7eb6a7f06"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R811") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PURGE_LATCH_W"
+		(shape bidirectional)
+		(at 205.74 252.73 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "34ea2b8b-e1da-56c9-b9b0-d670fb03b2df")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 205.74 252.73 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_LATCH_D"
+		(shape bidirectional)
+		(at 205.74 260.35 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "73189cef-116d-5f79-b922-26eb6d1b2958")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 205.74 260.35 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:BSS138")
+		(at 243.84 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "0f35623b-3dc1-5775-a157-5fc960fd4b5e")
+		(property "Reference" "Q803"
+			(at 248.92 251.46 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "BSS138"
+			(at 248.92 254.0 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 243.84 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138LT1-D.PDF"
+			(at 243.84 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "N-channel logic-level MOSFET, 50 V, SOT-23"
+			(at 243.84 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 243.84 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "BSS138LT1G"
+			(at 243.84 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 243.84 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "BSS138LT1GOSCT-ND"
+			(at 243.84 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "0db9d565-3e78-589a-bb27-23fc84d73c77"))
+		(pin "2" (uuid "c81d0195-fdb1-5c56-81db-6d664d931dfb"))
+		(pin "3" (uuid "9ea57320-1d47-5de3-a530-6ada8c98dba2"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "Q803") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_FPGA"
+		(shape bidirectional)
+		(at 238.76 256.54 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "c62e2226-74a9-57ae-895f-3bd4490a1ac9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 238.76 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_LATCH"
+		(shape bidirectional)
+		(at 246.38 261.62 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "3a7e64ef-4686-5935-9df6-23bf6876acfd")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 246.38 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_LATCH_D"
+		(shape bidirectional)
+		(at 246.38 251.46 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "88144616-830c-5c0e-8271-b5baf6142272")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 246.38 251.46 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 266.7 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "9a735848-5884-507a-b6f2-4a8d479a14b6")
+		(property "Reference" "R812"
+			(at 269.24 255.27 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "1k"
+			(at 269.24 257.81 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 266.7 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 266.7 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "1k, 0805, Yageo RC series"
+			(at 266.7 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 266.7 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-071KL"
+			(at 266.7 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 266.7 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-1.00KCRCT-ND"
+			(at 266.7 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "74dc9ec7-e79c-5621-b1af-f1ad4be71c7e"))
+		(pin "2" (uuid "2da810bb-c18d-54cd-b94f-167beac81131"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R812") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_FPGA"
+		(shape bidirectional)
+		(at 266.7 252.73 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "ba276200-8047-53d4-bbef-e3fb6b938621")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 266.7 252.73 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_PURGE_LATCH"
+		(shape bidirectional)
+		(at 266.7 260.35 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "8316eff1-7ecd-5c7c-aba5-628d49e16002")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 266.7 260.35 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 279.4 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "6857b52d-e09a-579e-8cd3-031395ec19cb")
+		(property "Reference" "R813"
+			(at 281.94 255.27 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100"
+			(at 281.94 257.81 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 279.4 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
+			(at 279.4 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "100, 0805, Yageo RT series"
+			(at 279.4 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 279.4 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RT0805FRE07100RL"
+			(at 279.4 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 279.4 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "YAG3360CT-ND"
+			(at 279.4 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6e7d9ee8-e746-50f0-a276-fcc5fae8db52"))
+		(pin "2" (uuid "685408ba-74b9-5d45-aae8-311d3f37e40f"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R813") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "BTN_CLEAR_W"
+		(shape bidirectional)
+		(at 279.4 252.73 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "32ddf765-015d-5d70-8c06-745be8b37f1a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 279.4 252.73 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_CLEAR_D"
+		(shape bidirectional)
+		(at 279.4 260.35 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "3002be3b-bf66-5618-8abc-158a1fe787d5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 279.4 260.35 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:BSS138")
+		(at 317.5 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "bdd4b7fa-90f5-53db-a670-f8e94a8b706b")
+		(property "Reference" "Q804"
+			(at 322.58 251.46 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "BSS138"
+			(at 322.58 254.0 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 317.5 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138LT1-D.PDF"
+			(at 317.5 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "N-channel logic-level MOSFET, 50 V, SOT-23"
+			(at 317.5 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "onsemi"
+			(at 317.5 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "BSS138LT1G"
+			(at 317.5 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 317.5 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "BSS138LT1GOSCT-ND"
+			(at 317.5 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "99b072c8-90ff-5156-93bd-5e7b10654cbf"))
+		(pin "2" (uuid "8ab2dfff-21d8-5c90-8f49-94294384eb61"))
+		(pin "3" (uuid "6b181b17-1c9d-52a7-bd31-8ee6b1d3df54"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "Q804") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_MCU"
+		(shape bidirectional)
+		(at 312.42 256.54 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "ec2f9628-517c-5add-88b3-8eec3fa887fc")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_CLEAR"
+		(shape bidirectional)
+		(at 320.04 261.62 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "0ddda8fa-3c3e-5f98-975e-333796b1d07f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 320.04 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_CLEAR_D"
+		(shape bidirectional)
+		(at 320.04 251.46 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "c9719e13-91b4-530c-9d3b-2663b4af5433")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 320.04 251.46 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-fast:R0805_10k")
+		(at 340.36 256.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "5bf66cb1-5bb4-5adc-8d58-e9201e04b7ba")
+		(property "Reference" "R814"
+			(at 342.9 255.27 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "2k"
+			(at 342.9 257.81 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 340.36 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L"
+			(at 340.36 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "2k, 0805, Yageo RC series"
+			(at 340.36 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Yageo"
+			(at 340.36 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0805FR-072KL"
+			(at 340.36 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 340.36 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "311-2.00KCRCT-ND"
+			(at 340.36 256.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "8d7ebe6d-e904-56cc-8a29-619ef5f199b1"))
+		(pin "2" (uuid "5d11b9fc-f138-551c-925f-3c3260aa51b8"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "R814") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3_MCU"
+		(shape bidirectional)
+		(at 340.36 252.73 90)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "9644850b-fcfe-5f2a-be5d-0cf3ffd42641")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 340.36 252.73 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "BTN_CLEAR"
+		(shape bidirectional)
+		(at 340.36 260.35 270)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "e842be5c-ea8c-5564-8a94-82eac4f8e966")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 340.36 260.35 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "Power button: closes the gate network of the main switch to ground, up to 16.8 V and 3.6 mA"
+		(at 17.779999999999998 288.29 0)
+		(effects (font (size 1.778 1.778)) (justify left))
+		(uuid "4aa6cddf-1cef-5e5f-bf22-478ef71227b1")
+	)
+	(symbol
+		(lib_id "wl-fast:B3B-XH-A")
+		(at 50.8 309.88 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "1b1b66b7-845f-5732-a8b7-8233a4052d7d")
+		(property "Reference" "J805"
+			(at 48.26 300.99 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "B3B-XH-A"
+			(at 48.26 303.53 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "wl-fast:JST_XH_B3B-XH-A_1x03_Drill1.0mm"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "Plug XH, 3-way, 3 A"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "JST"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "B3B-XH-A"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier" "DigiKey"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Supplier PN" "455-2248-ND"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "power button at 1 and 3"
+			(at 50.8 309.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "7fe44102-5264-556b-aea9-abbec531812c"))
+		(pin "2" (uuid "2d4eefd3-ed0a-59f9-a06c-030d8fad00b5"))
+		(pin "3" (uuid "7393f676-96a8-5b4f-92cd-0c7b8107c141"))
+		(instances
+			(project "fast"
+				(path "/042f36ce-a64b-5f67-a8bc-4f3b1e9def85/63755be7-ce49-5834-8e5c-da0efc10df84"
+					(reference "J805") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "PWR_BTN"
+		(shape bidirectional)
+		(at 45.72 307.34 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "20a7f583-ee86-5d8d-a444-6192c85ed914")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 45.72 307.34 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(no_connect
+		(at 45.72 309.88)
+		(uuid "dcc45813-fa68-5ea6-90b5-700738fa68ea")
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 45.72 312.42 180)
+		(effects (font (size 1.27 1.27)) (justify right))
+		(uuid "68f29a89-15cf-5254-8d0f-eac64fe06330")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 45.72 312.42 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "Plugs of one size have their contacts at different pins: two of them exchanged do nothing, and no button can work as another."
+		(at 17.779999999999998 340.36 0)
+		(effects (font (size 1.524 1.524)) (justify left))
+		(uuid "dac46f26-f4c4-5cee-a2f4-f22a6dd5b8de")
+	)
+	(text "Far from the speaker's plug on sheet 10: at least 80 mm (specification, section 8)."
+		(at 17.779999999999998 342.90000000000003 0)
+		(effects (font (size 1.524 1.524)) (justify left))
+		(uuid "5725fabd-30a8-5331-8f2d-c7c0510a3628")
+	)
+	(embedded_fonts no)
+)
