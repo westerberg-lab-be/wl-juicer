@@ -61,7 +61,7 @@ The pump accepts a dose late, by its safety net, if the shaft stops slightly sho
 ## 3. Dose and limits
 
 - **One dose is about 0.065 mL** on paper with the chosen tube; the weighed figure decides.
-- **Minute limit:** at most **20 mL in any rolling 60 s: 275 doses until the weighing (about 18 mL), then about 306.** Then the pump refuses, goes dark, and a person must hold a button for 2 s. Clearing doesn't empty the count: within the same minute the next request may lock it again. **It counts doses when they are accepted:** with a full queue up to 15 more can come in one 60 s window, about 21 mL in all after the weighing. Rare; accepted by the owner.
+- **Minute limit:** at most **20 mL in any rolling 60 s: 275 doses until the weighing (about 18 mL), then about 306.** Then the pump refuses, goes dark, and a person must hold a button for 2 s, then let go. Clearing doesn't empty the count: within the same minute the next request may lock it again. **It counts doses when they are accepted:** with a full queue up to 15 more can come in one 60 s window, about 21 mL in all after the weighing. Rare; accepted by the owner.
 - **Largest single reward: 10 mL.** Until the weighing 137 doses (about 8.9 mL), then about 153. The sender keeps this limit; the pump doesn't check it.
 - **After a restart there is no wait any more** (the owner, 2026-12-24: "No, start again at once"). The pump is ready about 5 s after the power returns; the dark of at least 3.4 s stays. **The doses of the last minute count as if given at the restart,** so `limit` may be small: go by it. If a request doesn't fit, the pump refuses and goes dark with `why=history`, and is ready again by itself at most about 65 s after the restart, **if the request line is quiet for 1 s; otherwise it stays dark with `why=quiet`,** without a lock. So stop asking when the light stays dark.
 - The minute limit is not a daily or session limit, and the pump has none (the owner, 2026-12-24: "No, the minute limit is enough"). **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** The task software or a person must notice it. What the owner wants from wl-xcon: 8.5.
@@ -145,7 +145,7 @@ Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. B
 - **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person: CLEAR at the pump (the switch in Xcon is only planned, 8.5). If such a word stands beside another, it wins.
 - As before, a line names every reason since the line before, in the order of this table. The lasting state is in the next line, at most 1.1 s later.
 - `armed=0` never comes with `why=none`.
-- "CLEAR" is the button at the box, for every lock. The owner also wants a switch in Xcon: planned, not agreed (8.5, 8.6).
+- "CLEAR" is the button at the box, for every lock: hold for 2 s, then let go. **It counts at the release.** After more than 10 s nothing happens: press again. The owner also wants a switch in Xcon: planned, not agreed (8.5, 8.6).
 
 ## 5. After a missing dose
 
@@ -156,7 +156,7 @@ The pump tries once more by itself, then locks (decided by the owner, 2026-12-24
 | 0 | The dose isn't confirmed: the motor stops, the dose counts as `unknown`, waiting doses as `cancelled` | dark | within 100 ms: `armed=0 why=retry` |
 | 0 to about 5 s | At least 3.4 s of dark, 1 s of quiet request line, motor self-test. Requests are refused and counted | dark | `armed=0 why=retry` |
 | about 5 s | Ready again. **This light is not a dose**, and the missing dose is never given later | on | `armed=1` |
-| A second missing dose within the next 100 doses | **Locked** | stays dark | `armed=0 why=stall` until CLEAR is held for 2 s |
+| A second missing dose within the next 100 doses | **Locked** | stays dark | `armed=0 why=stall` until CLEAR is held for 2 s and let go |
 
 - If the self-test fails, the pump locks at once: `current`. If the request line isn't low, the recovery takes longer: `retry,quiet`.
 - The count of 100 doses survives a power cut. Holding CLEAR starts it afresh.
@@ -316,7 +316,7 @@ Count it only while one of your pulses is outstanding, and only if:
 **In simulation** (1,200 rewards of 40 doses per fault): no false stalls, and never more confirmed than given. A false flash or a dark flicker made the count too *low* in 70 and 66 % of the affected rewards with the rules above (30 and 18 ms; the 55 ms rule isn't in that simulation). A pulse seen twice by the pump gives one extra dose. So the pump's totals must be compared after each reward; wl-xcon does that, and waits for a line with `queued=0`.
 
 ### 7.3 Showing the reason to staff
-- **If you show the status line's reason to staff:** `retry` means "recovering by itself". `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` and `memory` mean "locked: hold CLEAR for 2 s"; `trip` also needs the power off for 10 s first. `gate` means only that PRIME or PURGE is held, no longer a jam. The full list is in section 4.3.
+- **If you show the status line's reason to staff:** `retry` means "recovering by itself". `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` and `memory` mean "locked: hold CLEAR for 2 s, then let go"; `trip` also needs the power off for 10 s first. `gate` means only that PRIME or PURGE is held, no longer a jam. The full list is in section 4.3.
 
 ### 7.4 Replaced
 The 60 ms "ready" rule (now 200 ms, before a reward only), the old dose windows and fault times, and the 35 ms glitch limit.

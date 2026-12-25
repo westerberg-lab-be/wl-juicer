@@ -50,7 +50,7 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 | **One dose is missing** (the motor didn't arrive) | That dose is lost, or partly given. The reward ends there. No juice for about 5 s, then the pump is ready again. **The missing dose is not given later** | One automatic retry; the dose is recorded as "unknown" and counts as given in the daily juice. The animal may have had slightly less |
 | The kiosk counts too few on a healthy pump: it answered late, or saw a false flash or a flicker of the pump's light | The reward ends early, 1 or 2 doses more than it counted were given | The pump's own totals show the true amount. In simulation after late answers, after a false flash or flicker of the pump's light, or with a pump setting that isn't allowed |
 | A second dose is missing within 100 doses | No juice until a person comes | The pump locks |
-| An extra dose, the minute limit, or a failed self-check | **No juice until a person holds CLEAR for 2 s.** Switching off and on doesn't help. The owner also wants a switch in Xcon; the pump has no way in for it yet | The pump locks, so a fault can't repeat unseen |
+| An extra dose, the minute limit, or a failed self-check | **No juice until a person holds CLEAR for 2 s, then lets go.** Switching off and on doesn't help. The owner also wants a switch in Xcon; the pump has no way in for it yet | The pump locks, so a fault can't repeat unseen |
 | Power fails, then returns | **No wait:** the pump is ready again after about 5 s. What it gave in the last minute still counts, so the limit per minute holds, also with several power cuts [simulated, not built] | The dose that was turning may be lost, or given and not counted; it counts as given |
 | Same, and the minute was nearly used up | The pump gives what is left, then nothing until at most about 65 s after the power returned. It gets ready by itself, **if no request comes for 1 s** | It can't know how long the power was off, so it takes the strictest case |
 | **After a power cut or a stop, a program keeps asking without a pause of 1 s** | **No juice for as long as it asks.** The pump doesn't lock, so there is no lock to alert to. Xcon is asked for an alert here too | The pump waits for a quiet request line before it starts |
@@ -75,7 +75,7 @@ Unplugging that fiber alone also stops it, but the doses already accepted still 
 
 *Not approved yet:* the task computer could stop it by holding its reward line on, until a person has looked. In simulation at most 1 more dose came, and holding it for 0.75 s or longer ended every one of 198 runaways (wl-sync, its own quick run of 2026-12-24, not reviewed). It can't help if the sync box's output or power has failed.
 
-**After any lock:** find the cause first, then hold CLEAR for 2 s. After the minute limit, wait a minute as well: clearing doesn't empty the count, and the next request could lock the pump again.
+**After any lock:** find the cause first, then hold CLEAR for 2 s, then let go. Held for more than 10 s it does nothing: press again. After the minute limit, wait a minute as well: clearing doesn't empty the count, and the next request could lock the pump again.
 
 **At every change of the pump tube:** take it only from the lab's stock, which holds this one type: Pumpsil 913.A024.016, bore 2.4 mm, wall 1.6 mm. Check the size printed on it. If it can't be read or is another, don't fit it. Then look for wear, leaks and air, and see that juice comes at the spout.
 
@@ -172,7 +172,7 @@ Xcon is the program that runs the sessions. **This is what the owner wants from 
 - [ ] Light times measured on the real board.
 - [ ] Listening test done; highest knob position marked.
 - [ ] A person watches the animal at the spout through its first session, looks for spilling, coughing and choking, and can stop the pump at once. **Any coughing or choking stops the session.**
-- [ ] Staff know: how to stop juice that nobody asked for (off at the front, unplug the reward fiber, don't press that sync box's reward button, box out of use), CLEAR for 2 s, what each lock means, and that a locked pump gives nothing.
+- [ ] Staff know: how to stop juice that nobody asked for (off at the front, unplug the reward fiber, don't press that sync box's reward button, box out of use), CLEAR (hold for 2 s, then let go), what each lock means, and that a locked pump gives nothing.
 - [ ] This review finished and signed.
 
 ## What the owner has decided

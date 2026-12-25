@@ -23,7 +23,7 @@ Decided on 2026-12-24. The specification has them in full.
 | F4 | A 3.3 V signal enters 5 V logic only with a 2.0 V threshold | 3.1.1 |
 | F5 | "Permit" goes back to the FPGA. A movement that loses it ends and never resumes | 4.2 |
 | F6 | The trip latch is cleared only by the start of 5 V, and armed once | 7.2 |
-| F7 | Button pull-ups to 3.3 V. CLEAR must be seen released first, with all rails in order | 5.2 |
+| F7 | Button pull-ups to 3.3 V. CLEAR must be seen released, then held for 2 to 10 s and let go, with all rails in order | 5.2 |
 | F8 | 3.3 V is made from 5 V | 3.1 |
 
 **First check of the 10 kΩ:** 0.33 mA at 3.3 V and 0.5 mA at 5 V, far below what logic gives; about 6 µs with the 0.6 nF gate of a transmitter transistor [A]. A filter resistor ahead of one must stay below 330 Ω, so that it takes less than about 3 % of the level. To be repeated with the real parts (plan, task 5).

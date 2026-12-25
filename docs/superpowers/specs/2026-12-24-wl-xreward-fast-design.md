@@ -515,7 +515,7 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
 ### 5.2 Lock, or try again
 | | What happens |
 |---|---|
-| **Extra dose, extra movement, volume limit, any failed check, any tripped cut-off** | **Locked until a person holds CLEAR for 2 s.** Switching off doesn't clear it |
+| **Extra dose, extra movement, volume limit, any failed check, any tripped cut-off** | **Locked until a person holds CLEAR for 2 s, then lets go.** Switching off doesn't clear it |
 | **First missing dose** (the rotor didn't arrive) | That dose is `unknown`, the queue is emptied, dark for at least 3.4 s, `ALIGN` measures both currents, then ready again |
 | **Second missing dose within 100 doses** | Locked, as above |
 | **Limit reached while doses from before a restart are counted** | Refuses, dark, `why=history`; ends by itself at most about 65 s after the restart, if the request line is quiet for 1 s; otherwise it stays dark with `quiet`, without a lock (5.3) |
@@ -530,7 +530,7 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
 | 0 | The dose isn't confirmed: the motor stops, the dose counts as `unknown`, waiting doses as `cancelled` | dark | within 100 ms: `armed=0 why=retry` |
 | 0 to about 5 s | At least 3.4 s of dark, 1 s of quiet request line, motor self-test. Requests are refused and counted | dark | `armed=0 why=retry` |
 | about 5 s | Ready again. **This light is not a dose**, and the missing dose is never given later | on | `armed=1` |
-| A second missing dose within the next 100 doses | **Locked** | stays dark | `armed=0 why=stall` until CLEAR is held for 2 s |
+| A second missing dose within the next 100 doses | **Locked** | stays dark | `armed=0 why=stall` until CLEAR is held for 2 s and let go |
 
 - If the self-test fails, the pump locks at once: `current`. If the request line isn't low, the recovery takes longer: `retry,quiet`.
 - The count of 100 doses survives a power cut. Holding CLEAR starts it afresh.
@@ -540,7 +540,9 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
 - **CLEAR counts only like this,** all of it after the lock, and afresh after each start:
   1. 9 V, 5 V and 3.3 V are inside their windows, and stay there to the end.
   2. The button is seen **released**.
-  3. Then it is pressed for 2 s without a break.
+  3. Then it is pressed for 2 to 10 s without a break, **and let go** (steadily for 20 ms). **It counts at the release.**
+
+  **After more than 10 s: nothing.** Let go and press again. The same after less than 2 s. So a wire that shorts to ground and stays so clears nothing.
 
   So a stuck button clears nothing, and neither does a supply that fails or returns. The buttons' pull-ups go to 3.3 V, which also feeds the chip that reads them. An unlock from Xcon needs point 1 too. A tripped cut-off also needs the power off for 10 s first. **For every lock** [O]. The owner also wants a switch in Xcon for it: planned, not agreed (4.3.1).
 - **CLEAR doesn't empty the count of the minute.** After `limit`, the next request may lock the pump again until the oldest doses are 60 s old. So wait a minute, and look for the cause.
@@ -645,7 +647,7 @@ XREWARD seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 
 - **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person at the pump. If such a word stands beside another, it wins.
 - As before, a line names every reason since the line before, in the order of this table. The lasting state is in the next line, at most 1.1 s later.
 - `armed=0` never comes with `why=none`.
-- "CLEAR" is the button at the box. The switch in Xcon is planned, not agreed (4.3.1).
+- "CLEAR" is the button at the box: hold for 2 s, then let go. More than 10 s does nothing (5.2). The switch in Xcon is planned, not agreed (4.3.1).
 
 **The rest of the line**
 - **Why the weighed dose isn't sent:** it belongs to wl-xcon. To store it the juicer would need a way in, and its fibers have none: the light only asks for doses. It could also go stale after a tube change without anyone seeing it.
@@ -773,8 +775,9 @@ Extra juice beyond what was asked [C].
 | **Tongue or rotor broken** | **Not seen**: confirmed, not given | none; **too little juice** |
 | Clamp screw of the adapter loose | The pin drives after at most 12° | none; one dose may be short by up to 9 µL |
 | Empty bottle, air in the line | Float switch and air sensor if fitted, otherwise not | none; too little juice |
-| CLEAR stuck, or a supply lost or back | It must be seen released, then pressed for 2 s, with all rails in order (5.2) | none |
-| **CLEAR's wire shorted to ground after the lock, for 2 s or more** | **Not seen:** it looks like a press | none; the lock is gone without a look |
+| CLEAR stuck, or a supply lost or back | It must be seen released, then pressed for 2 to 10 s and let go, with all rails in order (5.2) | none |
+| CLEAR's wire shorted to ground after the lock, and staying so | More than 10 s don't count (5.2) | none; the lock stays |
+| **Same, but the short opens again after 2 to 10 s** | **Not seen:** it looks like a press | none; the lock is gone without a look |
 | Motor rail lost in a movement (cut-off, thermal switch, permission) | "Permit" at the FPGA: the movement ends and never resumes (4.2) | at most 0.014 mL from coasting |
 | 5 V dips, the trip latch is lost | The lock in the FRAM; the line's fall is caught (7.2) | none |
 | Number line broken or stuck | Checksum; the FPGA's report. The minute counts as used up for 60 s after each start | none |
@@ -890,7 +893,7 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
 3. **1 mL comes in about 0.92 s**, about six times faster than today (1.1 against 0.17 mL/s; about seven times against the slow pump's sustained 2.88 doses a second, 0.144 mL/s [C]): **full speed from the first session** [O], against the recommendation. A person watches at the spout in each animal's first session only [O]; any coughing or choking stops the session.
 4. A pulse seen twice gives one extra dose.
 5. A broken pump tongue, a wrong tube, a burst tube and an empty bottle are not seen by the pump. **The owner chose looking only,** against the recommendation; a weight sensor may come with a later revision. A tube of 3.2 mm bore makes every limit 1.6 times too high until someone notices it: about 16 mL per reward, 32 mL a minute. Accepted by the owner, with a protection: the lab stocks only the right pump tube, and staff check the size printed on it at every change. **Not verified: that the size is printed on this tube.** None of our sources says so. It is looked at when the first tube arrives (plan, task P2).
-6. After every lock the animal gets nothing until a person holds CLEAR for 2 s [O], or uses the switch in Xcon the owner wants (4.3.1). Switching off doesn't help. **Nobody near:** Xcon alerts, and a named person looks at animal and juicer within 30 minutes [O].
+6. After every lock the animal gets nothing until a person holds CLEAR for 2 s [O] and lets go, or uses the switch in Xcon the owner wants (4.3.1). Switching off doesn't help. **Nobody near:** Xcon alerts, and a named person looks at animal and juicer within 30 minutes [O].
 7. **Decided:** after one missing dose the pump is ready again by itself after about 5 s. A second one within 100 doses locks it. The missing dose is recorded as unknown and never given again. **It counts as given in the animal's daily juice** [O]; the animal may have had slightly less.
 8. After a power cut the pump is ready again in about 5 s [O], and the 20 mL a minute still hold. Only if the minute was nearly used up does it refuse, for at most about 65 s if the request line is quiet for 1 s (5.3).
 9. With a PRIME button stuck *and* the counter broken, up to about 30 mL once: accepted by the owner. With the dose logic *and* the watching microcontroller broken, about 2.5 mL.
