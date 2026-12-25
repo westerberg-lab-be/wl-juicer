@@ -32,7 +32,8 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | Main switch off under 8 A | off in 8 to 14 ms, +1.5 K | 50 ms |
 | Motor rail after the permission | 95 % in 2.6 to 3.7 ms, at most 3.5 A | 10 ms |
 | Supply switch, on or off under 8 A | +18 K | +40 K |
-| Rail to half, healthy | 325 ms; 261 ms with the capacitor at −20 %, 394 ms at +20 % and the bleeder 1 % high [S, 2026-12-25] | 118-400 ms |
+| Rail to half, healthy | 325 ms; 261 ms with the capacitor at −20 %, 394 ms at +20 % and the bleeder 1 % high; **552 ms with every error at once** (below) [S, 2026-12-25] | 60 ms to 600 ms, where the firmware acts |
+| Motor rail shorted, the supply switch closes into it | **Without a cut it is overloaded:** below | 175 °C |
 | A pack snapped on, one slope capacitor shorted, worst corner (independent review) | 29 to 35 A for a moment, +27 K; the pack may cut out for a moment, nothing breaks | 330 A, +40 K |
 | Rail to half, 0.1 A leak, capacitor +20 % | 37 ms at 14.4 V, 43 ms at 16.8 V | 60 ms |
 | Pack pulled under 8 A, and put back | 3.3 V stays at 3.30, 5 V at 4.95 V; 2200 µF at least 10.4 V | 3.1 V, 4.7 V |
@@ -44,7 +45,22 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
 | 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
 
-`power.py plant` plants 14 faults, at least one per closing test. Each makes its test fail.
+`power.py plant` plants 16 faults, at least one per closing test. Each makes its test fail.
+
+**Rail fall: the limit of 600 ms is right, 500 would be too short.** 1 kΩ and 470 µF give 325 ms, whatever the voltage. On top: capacitor +20 % when new and up to +25 % over its life [V], +5 % when warm [A], four ceramics on sheets 3a and 3b +1.4 %, bleeder +2 %, converter 2.4 %, the chip's internal clock 1.75 %. All at once 552 ms. What the limit has to find, a shorted supply switch or an open bleeder, takes seconds or never falls: 600 finds it as surely as 400.
+
+**Motor rail shorted to ground (D107, C117, C118): the supply switch Q104 doesn't stay within its sheet unless the firmware cuts at once** [S, `power.py railshort`; safe operating area and thermal curves of the maker's sheet].
+
+| Full pack, 60 mΩ [A] | Without a cut | Cut when the rail current reads above 10 A |
+|---|---|---|
+| Short of 1 to 10 mΩ | 142 to 154 A, 740 to 830 W; +223 to +246 K. The sheet allows 840 W for 1 ms, 375 W for 10 ms | 39 to 45 A, +59 to +70 K |
+| The same, both packs feeding | 252 A, 1.4 kW, +454 K | 60 A, +89 K |
+| Short of 0.2 Ω | 57 A, +64 K | 22 A, +38 K |
+
+- **Allowed: 150 K from a case at 25 °C, 110 K from 65 °C.** So a hard short may destroy Q104 at the first try, long before the test after 50 ms.
+- **Nothing in the circuit limits this current** but the pack, its lead and the fuse. The phase limiters lie behind the rail.
+- **If Q104 fails, it most likely shorts** [A]: the short then hangs on the pack until the 10 A fuse opens, 8 to 26 ms. The other pack takes over and loses its fuse too. No juice: the motor has no supply, and the pass gates are off. The heat ends with the fuses.
+- **Cure, proposed, software only:** in the first 10 ms after the permission the converter's own limit watches `IMOT`, sampled every 0.1 ms. Above 10 A its interrupt takes the permission away. Filling a healthy rail reads at most 5 A. With the 100 nF drawn at `IMOT` that is fast enough; with a cut 2 ms late the test fails.
 
 **Two capacitors in series at each switch** because one 100 nF that fails short from drain to gate turned the transistor into a heater: about 2.7 V across it, 8 W at 3 A and 17 to 18 W at 6 A, and the switch no longer went off (found by the independent review). Now one short only halves the slope.
 

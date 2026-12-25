@@ -75,7 +75,7 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## `placement/`: does the board hold?
 | File | What | Time |
 |---|---|---|
-| `place.py` → `trial.json` | Places all 416 parts of `kicad/bom.csv`, so of the netlist. Checks overlap (9.4), the copper of the sense resistors, that neither plastic nor hot parts stand near them, and 80 mm between the speaker's plug and the buttons'. Runs with KiCad's own Python | 30 s |
+| `place.py` → `trial.json` | Places all 418 parts of `kicad/bom.csv`, so of the netlist. Checks overlap (9.4), the copper of the sense resistors, that neither plastic nor hot parts stand near them, and 80 mm between the speaker's plug and the buttons'. Runs with KiCad's own Python | 30 s |
 | `draw.py` → `placement.png` | Draws the result | 2 s |
 
 It is a trial, not a layout. Also KiCad's own check runs on it, and each 5 V regulator must have its copper; `plant` shows that KiCad finds an overlap.
@@ -88,15 +88,15 @@ Symbols, footprints and the pin table: [`kicad/README.md`](kicad/README.md).
 |---|---|---|
 | `gen/gen_top.py` | Writes all sheets and the top sheet, `kicad/fast.kicad_sch`. One generator per sheet, `gen_sheet1.py` and so on; `sheetlib.py` places parts, `values.csv` has the order numbers of other resistor values | 1 s |
 | `gen/check_power.py` | Sheets 1 and 2 against `signals.csv`, a second list of their connections, and the voltage limits of every part; KiCad's check. `--selftest` plants 15 faults | 5 s |
-| `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 14 faults | 90 s, `plant` 60 s |
+| `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 16 faults | 90 s, `plant` 60 s |
 | `gen/check_phase.py` | Sheet 3: every connection of both phases against a second list, the reading, voltages and heat. `--selftest` plants 12 faults | 3 s |
 | `gen/check_agree.py` | Sheet 4: connections, levels of the permissions, the truth table with every state of both chips, the load of `START_5V`. A broken chip may drive its own inputs too. `--reach` lists the inputs that the other chip can move; `--selftest` plants 12 faults | 2 s |
 | `gen/check_chips.py` | Sheets 5 and 6: every part, all 164 pins against both pin plans, the JTAG lines, the restart. Writes `pins/fpga.lpf` and `pins/pins.h` with `--write`. `--selftest` plants 27 faults | 3 s |
-| `gen/check_ports.py` | Sheets 7 to 10: connections, light, each 5 V missing alone, a destroyed receiver, every outside wire shorted, plugs exchanged, the speaker's level. `--selftest` plants 21 faults | 3 s |
+| `gen/check_ports.py` | Sheets 7 to 10: connections, light, each 5 V missing alone, a destroyed receiver, every outside wire shorted, plugs exchanged, the speaker's level, both pull-up pairs. `--selftest` plants 25 faults | 3 s |
 | `gen/check_top.py` | The complete schematic: KiCad's check with every rule on; each signal on exactly the sheets `signals.csv` names, driven from the right one; no net driven twice; two ends for every net; every row of section 8 traced, `kicad/faults.csv`. `--parts` compares with the placement trial, `--selftest` plants 15 faults | 4 s, `--selftest` 12 s |
 | `gen/gen_bom.py` | The parts list, [`kicad/parts-list.md`](kicad/parts-list.md): writes `kicad/bom.csv`; `--stock` reads stock at DigiKey and Farnell with the keys in the environment (3 minutes). `--selftest` plants 6 faults | 5 s |
 | `sim/sense_short.py` | One of a phase's two sense resistors bridged: the rail current shows it, and a healthy pump stays below the limits of 5.1; built on `sim/phase.py`, needs the same; `plant` leaves the bridge out | 50 s |
-| `sim/phase.py` | Sheet 3 simulated from KiCad's netlist; needs ngspice and the makers' models. One case at a time: `corners`, `cold`, `standing`, `fuse`, `legs`, `hold`, `loop`; `plant` plants 10 faults | 10 to 100 s each |
+| `sim/phase.py` | Sheet 3 simulated from KiCad's netlist; needs ngspice and the makers' models. One case at a time: `corners`, `cold`, `standing`, `fuse`, `legs`, `hold`, `loop`; `plant` plants 10 faults, `plant WORDS` only those with these words in their name | 10 to 100 s each |
 
 Values, results and limits: sheets 1 and 2 in [`kicad/power.md`](kicad/power.md), sheet 3 in [`kicad/phase.md`](kicad/phase.md), sheet 4 with its truth table in [`kicad/agree.md`](kicad/agree.md), sheets 5 and 6 in [`kicad/chips.md`](kicad/chips.md), sheets 7 to 10 with the table of shorted wires in [`kicad/ports.md`](kicad/ports.md), the top sheet in [`kicad/top.md`](kicad/top.md).
 

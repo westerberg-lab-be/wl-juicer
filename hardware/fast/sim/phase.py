@@ -343,9 +343,11 @@ def plants(parts):
 
 def main(args):
     parts = netlist()
-    if args == ["plant"]:
-        missed = []
-        for what, want, go in plants(parts):
+    if args[:1] == ["plant"]:   # after "plant": words that stand in the names of the plants to run; none = all
+        missed, chosen = [], [p for p in plants(parts) if not args[1:] or any(a in p[0] for a in args[1:])]
+        if not chosen:
+            raise SystemExit("no such plant")
+        for what, want, go in chosen:
             RESULTS.clear()
             print(f"PLANTED: {what}")
             go()

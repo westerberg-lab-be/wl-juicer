@@ -57,7 +57,7 @@ CLEAR's wire shorted to ground after the lock,BTN_CLEAR_M,B4B-XH-A@BTN_CLEAR_W,
 "Same, but the short opens again",BTN_CLEAR_M,B4B-XH-A@BTN_CLEAR_W,not seen
 "Same, three times",BTN_CLEAR_M,B4B-XH-A@BTN_CLEAR_W,not seen; the status line tells
 CLEAR's wire touches PRIME's,BTN_CLEAR_M BTN_PRIME_M BTN_PURGE_M,STM32G081RBT6@BTN_PRIME_M STM32G081RBT6@BTN_CLEAR_M,the microcontroller reads all of them
-PRIME or PURGE stuck pressed,BTN_PRIME_F BTN_PURGE_F BTN_PRIME_M,LCMXO2-1200HC@BTN_PRIME_F LCMXO2-1200HC@BTN_PURGE_F,
+PRIME or PURGE stuck pressed,BTN_PRIME_W BTN_PRIME_D BTN_PRIME BTN_PURGE BTN_PRIME_F BTN_PURGE_F BTN_PRIME_M,SM05@BTN_PRIME_W R0805_10k@BTN_PRIME_D BSS138@BTN_PRIME R0805_10k@BTN_PRIME BSS138@BTN_PURGE R0805_10k@BTN_PURGE LCMXO2-1200HC@BTN_PRIME_F LCMXO2-1200HC@BTN_PURGE_F,two pull-ups at PRIME (check_ports.py)
 Motor rail lost in a movement,VMOT_SENSE READY,SQM120P04-04L@GATE_SW,
 Plug of the encoder or temperature sensor shorted,ENC_5V TEMP_W,MIC2091-1@ENC_5V R0805_10k@TEMP_W,
 Supply comes and goes,VBUS_SENSE,C_2200u_35V@VBUS,
@@ -75,7 +75,7 @@ Light output stuck on,LIGHT_OUT PERM_READY,SN74HCT08@LIGHT_OUT AO3400A@LIGHT_GAT
 Light path broken,LIGHT_OUT LIGHT_GATE LIGHT_K LIGHT_A,HFBR-1414TZ@LIGHT_A R2512_33R@LIGHT_A,the pump doesn't see it
 False light on the fiber,,,outside the board
 Pulse seen twice,,,outside the board
-Request line stuck high,REQ_F,HFBR-2412TZ@REQ_RX LCMXO2-1200HC@REQ_F,
+Request line stuck high,REQ_RX REQ REQ_F,HFBR-2412TZ@REQ_RX BSS138@REQ R0805_10k@REQ LCMXO2-1200HC@REQ_F,two pull-ups: one open joint leaves the line held (check_ports.py)
 Request line sticks again and again,REQ_F REQ_M,HFBR-2412TZ@REQ_RX STM32G081RBT6@REQ_M,
 Sender repeats,REQ_F,LCMXO2-1200HC@REQ_F,
 Sender asks steadily,REQ_F,LCMXO2-1200HC@REQ_F,not seen

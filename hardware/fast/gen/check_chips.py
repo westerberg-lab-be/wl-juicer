@@ -19,6 +19,7 @@ from check_power import FAST, number, read
 
 F, M, NC = "+3V3_FPGA", "+3V3_MCU", "NC"
 SERIES = "HEARTBEAT READY FRAME ACCEPTED RUN_A RUN_B I_START LIGHT".split()
+# the pull-up is 1 kohm: one resistor, or two of 2 kohm side by side (check_ports.py wants two at BTN_PRIME and REQ)
 READS = dict.fromkeys(("BTN_PRIME", "BTN_PURGE", "BTN_PURGE_LATCH", "REQ", "FOURTH"), 1e3)   # read by both chips: pull-up to the FPGA's 3.3 V
 # FPGA-TN-02155 5.1, table and text on the JTAG port: TDI, TMS and TCK are inputs of the FPGA, TDO is its output
 JTAG = {"90": ("TMS", "in"), "91": ("TCK", "in"), "94": ("TDI", "in"), "95": ("TDO", "out")}
@@ -77,7 +78,9 @@ def around(parts, net):
             other = p["1"] if p["2"] == net else p["2"]
             out.add(f"{k(v)} {'down' if other == 'GND' else 'up' if other in (F, M) else 'series'}")
             if other not in ("GND", F, M):
-                far |= {f"{k(w)} {'down' if 'GND' in q.values() else 'up'}" for s, (_, w, q) in parts.items() if s[0] == "R" and other in q.values() and {"GND", F, M} & set(q.values())}
+                for rail in ("GND", F, M):
+                    side = [number(w) for s, (_, w, q) in parts.items() if s[0] == "R" and set(q.values()) == {other, rail}]
+                    far |= {f"{1 / sum(1 / x for x in side) / 1e3:g}k {'down' if rail == 'GND' else 'up'}"} if side else set()
                 far |= {f"{w} cap" for s, (_, w, q) in parts.items() if s[0] == "C" and other in q.values()}
         elif r[0] == "C":
             out.add(f"{v} cap")
@@ -189,7 +192,9 @@ def shared(all_parts):
     """The five lines both chips read. {line: (V at the microcontroller while a broken FPGA pulls its pin low; the same at the FPGA for a broken
     microcontroller; most at the FPGA's pin while the line is low; ns of delay at the FPGA)}. Worst supplies, resistors, leaks."""
     out = {}
-    r = lambda a, b, worst: next((number(v) * worst for k, v, p in all_parts.values() if k == "R0805_10k" and set(p.values()) == {a, b}), None)  # noqa: E731
+    def r(a, b, worst):
+        side = [number(v) for k, v, p in all_parts.values() if k == "R0805_10k" and set(p.values()) == {a, b}]
+        return worst / sum(1 / x for x in side) if side else None
     for s, pull in READS.items():
         up, f, m = r(F, s, 1.01) or pull * 1.01, r(s + "_F", s, .99), r(s, s + "_M", .99)
         if None in (f, m):
