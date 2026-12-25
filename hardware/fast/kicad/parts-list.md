@@ -19,8 +19,7 @@ Task 10 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-
 |---|---|---|
 | Parts on the board | about €340 | Read at DigiKey and Farnell, 2026-12-25; the two 0.1 % resistors of that day's change are missing, well under €1 |
 | Off the board, as far as DigiKey and Farnell have it | about €514 | The same, with whole strips of 100 crimp contacts; the box is in it |
-| Pump head and tube | about €343 | **From the documents,** a distributor's price of 2026-12-24, not read again; 5 m of tube |
-| Shaft adapter, block, heat bracket, pack carrier, gasket | about €165 | **From the documents, estimated** |
+| Pump head, tube, shaft adapter, block, heat bracket, pack carrier, gasket | about €510 | **From the documents,** not read again: distributors' prices of 2026-12-24, the machined parts estimated |
 | Bare boards (5), wire, screws, insulating sheets, unions | about €110 | **Estimated here** |
 | **Total** | **about €1,470, ±€150** | Nearly all of the ±€150 comes from the estimated lines |
 | Of that for the fourth fiber's port, which the €1,350 leaves out | about €80 | |
@@ -30,8 +29,7 @@ Task 10 of [the schematic plan](../../../docs/superpowers/plans/2026-12-24-fast-
 
 | | |
 |---|---|
-| Two packs, two plates, one charger | about €595, **from the documents,** dealers' prices, not read again |
-| Four fiber cables | about €70, estimated |
+| Two packs, two plates, one charger, four fiber cables | about €665, **from the documents,** dealers' prices, not read again; the cables estimated |
 | **Assembly of one board at PCBWay** | **Not known.** 410 parts, 73 of them through hole or by hand; needs a quote, and the owner's word first |
 
 With packs, plates, charger and cables about **€2,140, plus the assembly.** Single prices stay out of this public document.

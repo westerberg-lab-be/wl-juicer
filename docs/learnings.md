@@ -317,6 +317,19 @@ check run on the result, and show with one part pushed onto another that it sees
 A search for JST's crimp contacts shows only full reels, from 6,000 pieces. The strips of 100 (`455-1135-100-ND`) are
 products of their own: ask `productdetails` with that number.
 
+### A short behind a slow switch is decided in the first millisecond
+
+A supply switch that is slowed down against the inrush also closes slowly into a short. The fast pump's test after 50 ms
+came far too late: 740 W for some ms, +223 K. **Lesson:** simulate "closes into a short" for every such switch, against the maker's
+safe operating area, and let the converter's own limit watch the current from the first moment. Check that limit
+against a bouncing pack contact too, not only against a normal start.
+
+### Confirm a current by how fast the rail falls
+
+A soft short pulls the rail down by less than the dividers' errors. Once the switch is off, the rail falls in 3 ms
+instead of 200 or more. **Lesson:** to tell a broken sensor from a real fault, look for a second effect of the fault that differs by a
+large factor, read through another pin.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,
