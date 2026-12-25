@@ -101,9 +101,9 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 5: Both must agree (sheet 4)
 - **In:** tasks 1, 2; sections 3.2, 7.
 - **Out:** one small sheet; truth table.
-- [ ] Draw one AND gate per phase ("run" and motor permission), one for the light, the fourth as 5 V driver of the start/run offset, and the transistor of the supply switch. **No timer, no comparator, no latch: the owner decided so.**
-- [ ] Check each 10 kΩ of 3.1.1 against its driver and its filter.
-- [ ] Write the truth table: each chip blank, in reset, unpowered, stuck high; each supply missing; each 3.3 V at 5 V.
+- [x] Draw one AND gate per phase ("run" and motor permission), one for the light, the fourth as 5 V driver of the start/run offset, and the transistor of the supply switch. **No timer, no comparator, no latch: the owner decided so.**
+- [x] Check each 10 kΩ of 3.1.1 against its driver and its filter.
+- [x] Write the truth table: each chip blank, in reset, unpowered, stuck high; each supply missing; each 3.3 V at 5 V.
 - **Closed when:** in every line where only one chip says yes, no current flows in the motor; what happens with 5 V at 16.8 V is written down as it is, not as safe.
 
 ### Task 6: FPGA and microcontroller (sheets 5 and 6)

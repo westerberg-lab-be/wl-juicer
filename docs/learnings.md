@@ -250,6 +250,10 @@ up to 18 W and can't be switched off. Two capacitors in series cured it.
 **Lesson:** for each part around a power transistor ask what happens when it fails short, and look for
 "half on", not only for on and off.
 
+### A logic "low" isn't low enough for a transistor's gate
+
+0.74 V is a sure "no" for an SN74HCT08 (below 0.8 V). The same line on a BSS138 isn't: its 0.85 V is for 1 mA at 25 °C, about 0.80 V at 60 °C, and 0.3 mA through 4.7 kΩ already make 1.7 V at the switch behind it. **Check the transistor with its load resistor, hot, at the highest low level.** A divider ahead of the gate cures it, and must leave enough for the cold one with the highest threshold.
+
 ### A planted fault must fail the check it was planted for
 
 The fast pump's phase simulation first counted a planted fault as found when any check failed. Two

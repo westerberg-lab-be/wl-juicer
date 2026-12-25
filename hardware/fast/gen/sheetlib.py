@@ -25,8 +25,9 @@ NC = "NC"  # a pin left open on purpose
 # number, file, title; the order of section 15.1. A sheet is on the top sheet once its file exists.
 # A letter behind the number: one drawing, made twice, with its own first part number and its own net names.
 SHEETS = {"1": ("1-packs-motor-rail", "Packs and motor rail"), "2": ("2-small-rails", "Small rails"),
-          "3a": ("3a-phase-a", "Phase drive A"), "3b": ("3b-phase-b", "Phase drive B")}
-FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350}
+          "3a": ("3a-phase-a", "Phase drive A"), "3b": ("3b-phase-b", "Phase drive B"),
+          "4": ("4-both-must-agree", "Both must agree")}
+FIRST = {"1": 100, "2": 200, "3a": 300, "3b": 350, "4": 400}
 VALUES = {r["name"]: r for r in csv.DictReader(open(HERE / "values.csv", newline=""))}
 SHEET_URL = {"RC": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
              "M220": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GCM188R71H224KA64-01A-EN_PDF_CERAMICCAPACITORSMD",
@@ -81,8 +82,9 @@ class Sheet:
         self.sch.body[-1] = s.replace(f"(at {x} {y} 0)\n\t\t(effects (font (size 1.27 1.27)) (justify left))",
                                       f"(at {x} {y} {angle})\n\t\t(effects (font (size 1.27 1.27)) (justify {just}))", 1)
 
-    def part(self, kind, nets, note="", fitted=True):
-        """Place `kind` (a library part or a name in values.csv) at the next place. nets: pin number -> net, or one net per pin in order."""
+    def part(self, kind, nets, note="", fitted=True, unit=1, ref=None):
+        """Place `kind` (a library part or a name in values.csv) at the next place. nets: pin number -> net, or one net per pin in order.
+        A case with several gates is placed gate by gate: `unit`, and `ref` of the first one."""
         v = VALUES.get(kind)
         symbol = v["library_part"] if v else kind
         props = _props(symbol)
@@ -90,11 +92,11 @@ class Sheet:
         if v:
             props |= {"MPN": v["MPN"], "Supplier PN": v["digikey"], "Datasheet": SHEET_URL[v["datasheet"]],
                       "Description": "wire link" if v["MPN"] == "none" else "220 nF, 50 V, X7R, 0603" if symbol[0] == "C" else f"{v['value']}, {symbol[1:5]}, Yageo {v['datasheet']} series"}
-        ref = self.sch.next_ref(props["Reference"])
+        ref = ref or self.sch.next_ref(props["Reference"])
         extra = {k: props[k] for k in ("Description", "Manufacturer", "MPN", "Supplier", "Supplier PN") if k in props}
         if note:
             extra["Note"] = note
-        K_pins = K.unit_pins(K.extract_symbol("wl-fast", symbol), symbol, 1)
+        K_pins = K.unit_pins(K.extract_symbol("wl-fast", symbol), symbol, unit)
         if not isinstance(nets, dict):
             nets = dict(zip(sorted(K_pins, key=int), nets, strict=True))
         assert set(nets) == set(K_pins), f"{ref} {kind}: nets for {sorted(nets)}, pins are {sorted(K_pins)}"
@@ -105,7 +107,7 @@ class Sheet:
         self.x = x + half + right
         y = self.y
         x, y = round(x, 2), round(round(y / 2.54) * 2.54, 2)
-        pins = self.sch.place("wl-fast", symbol, ref, value, x, y, footprint=props["Footprint"], extra_props=extra, dnp=not fitted)
+        pins = self.sch.place("wl-fast", symbol, ref, value, x, y, footprint=props["Footprint"], extra_props=extra, dnp=not fitted, unit=unit)
         # reference and value: beside an upright part, above any other
         upright = {int(p.rot) for p in pins.values()} <= {90, 270} and len(pins) == 2
         top = max(p.y for p in pins.values())

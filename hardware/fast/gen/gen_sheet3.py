@@ -39,7 +39,7 @@ def build(x):
     s.part("R10_1", [n("GNODE"), n("GPASS")])
     s.part("MMBT3904", {"1": n("BASE"), "2": "GND", "3": n("GNODE")})
     s.part("R100_1", [n("SENSE"), n("BASE")])
-    s.part("R1k8", [n("OFFSET"), n("BASE")], "sets the run current; trim at build")
+    s.part("R2k1", [n("OFFSET"), n("BASE")], "sets the run current; trim at build. Not below 2.1k: START_5V feeds both phases and gives 4 mA")
     s.part("BAT54", {"1": "START_5V", "2": NC, "3": n("OFFSET")})
     for t in ("SENSE", "GPASS", "DPASS"):
         s.part("TestPoint_5000", [n(t)])

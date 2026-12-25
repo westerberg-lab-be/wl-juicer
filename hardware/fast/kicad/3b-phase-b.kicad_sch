@@ -7564,7 +7564,7 @@
 			(at 193.04 255.27 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "1.8k"
+		(property "Value" "2.1k"
 			(at 193.04 257.81 0)
 			(effects (font (size 1.27 1.27)) (justify left))
 		)
@@ -7576,7 +7576,7 @@
 			(at 190.5 256.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "1.8k, 0805, Yageo RC series"
+		(property "Description" "2.1k, 0805, Yageo RC series"
 			(at 190.5 256.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7584,7 +7584,7 @@
 			(at 190.5 256.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0805FR-071K8L"
+		(property "MPN" "RC0805FR-072K1L"
 			(at 190.5 256.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7592,11 +7592,11 @@
 			(at 190.5 256.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Supplier PN" "311-1.80KCRCT-ND"
+		(property "Supplier PN" "311-2.10KCRCT-ND"
 			(at 190.5 256.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "sets the run current; trim at build"
+		(property "Note" "sets the run current; trim at build. Not below 2.1k: START_5V feeds both phases and gives 4 mA"
 			(at 190.5 256.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
