@@ -157,7 +157,7 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | **Shaft adapter, motor block** | Own parts, CNC (9.1) | - |
 | Tube | Pumpsil 913.A024.016, **bore 2.4 mm, wall 1.6 mm** | Code [V]; EU 1935/2004 declaration [V2] |
 | Pass transistor, 2 | IXTH75N10L2 | Linear use guaranteed, 240 W for 5 s; 0.31 K/W; 150 °C; threshold 2.5-4.5 V [V] |
-| Bridge, low side, 4 | IRLZ44NPBF, on the heat bracket | Threshold 1-2 V [R] |
+| Bridge, low side, 4 | IRLZ44NPBF, on the heat bracket | 55 V, gate at most ±16 V, threshold 1.0-2.0 V [V] |
 | Bridge, high side, 4 | IRF4905PBF, on the board | 55 V, 0.02 Ω at 10 V, threshold 2-4 V, gate ±20 V, 62 K/W without heat sink [V]: about 0.4 W, 25 K, no heat sink [C] |
 | Series resistor, 2 | Vishay RH0501R000FE02, 1 Ω, 50 W | 5 × rated power for 5 s; 71 × 29 × 15.5 mm; 50 W only on a 305 mm square panel [V]. Here 6 W, 24 W with a fault |
 | **Phase fuse, 2** (new) | **Littelfuse 0287005.PXCN**, ATOF blade fuse, 5 A, 32 V, in series with the 1 Ω. Holder: **Keystone 3557-2**, through-hole | Fuse [V, sheet of 2022]: series 287, which replaced the obsolete 257; cold 17.85 mΩ, melting 26 A²s; times and temperature: 7.1. Holder [V]: for ATOF 287, 30 A, up to 145 °C, 19.8 × 6.8 mm. In stock at DigiKey: 77,674 and 233,826 |
@@ -167,17 +167,27 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 | Clock of the FPGA | ECS-2520MV-250-BN, 25 MHz | ±50 ppm all in, 1.6-3.6 V, output can be switched off by pin 1: tie it high [V] |
 | **Clock of the microcontroller** | **ECS-2520MV-080-BN, 8 MHz, its own part** | Same sheet, ±50 ppm. Never shared with the FPGA: a shared one would hide its own error. The internal oscillator is off by up to 1.75 % [10c], which could lock a healthy juicer |
 | **Current amplifier, 1 per phase** | TLV9001 (single; the double TLV9002 is no longer needed) | Input may go to 0.5 V below ground, beyond that at most 10 mA; offset 0.4 mV typical, 0-5 V supply [V: TLV900x sheet] |
-| Microcontroller | **STM32G081RBT6, 64 pins** (pins and stock to be confirmed; none was shown in stock). The count from the signal list is 41: 34 signals between the sheets and 7 for memory, clock and programming (`hardware/fast/gen/check_signals.py`). The 48-pin type, STM32G081CBT6, has 44 usable [V] and would do too; the 64-pin type leaves room | True random-number generator, two 12-bit analog outputs [V]; same family as the G071, whose sheet says "Random number generator: No" [V]. **Erasing a flash page takes 22-40 ms** (G071 sheet), so nothing is written to flash in use |
+| Microcontroller | **STM32G081RBT6, 64 pins** (pins read twice [V]; in stock at Farnell on 2026-12-24, not at DigiKey). The count from the signal list is 41: 34 signals between the sheets and 7 for memory, clock and programming (`hardware/fast/gen/check_signals.py`). The 48-pin type, STM32G081CBT6, has 44 usable [V] and would do too; the 64-pin type leaves room | True random-number generator, two 12-bit analog outputs [V]; same family as the G071, whose sheet says "Random number generator: No" [V]. **Erasing a flash page takes 22-40 ms** (G071 sheet), so nothing is written to flash in use |
 | **Memory for the lock and totals** | FM25CL64B-G, 64 kbit FRAM, SPI | **Sheet read** (Cypress rev. G) [V]: 2.7-3.65 V, 20 MHz, no write delay, never busy, 10^14 writes, first access 1 ms after power-up. Supply may not rise or fall faster than 30 µs per volt |
 | Supply switch | SQM120P04-04L, P-channel, 40 V | 4-6 mΩ, gate ±20 V, 0.40 K/W [V]: 0.3 W at 7 A [C] |
 | Battery switch | LTC4414 (today's part) | 3-36 V; gate clamp 8-9 V [V] |
 | 9 V rail | TPS7A4901 | 3-35 V in, 150 mA [V] |
-| 5 V rail | TPS7A4501KTTR (today's part) | 20 V maximum input [R] |
+| 5 V rail | TPS7A4501KTTR (today's part) | 20 V maximum input [V] |
 | **3.3 V, two: one for each chip** | TPS7A4533, made from 5 V | Input may be up to 20 V [V] |
-| Temperature sensor | A 10 kΩ thermistor with a lug, on the heat bracket; type to be chosen | Replaces the switch 67L075. Read by the firmware |
 | Bridge driver, 2 | TC4427A, one per phase | 4.5-18 V, at most 22 V; switches at 0.8 / 2.4 V, so the FPGA drives it directly [V] |
 | Sounder, knob, op-amp | CPT-1495C-300, P16NP103MLB15, TLV9001 | 3.7 |
-| Buffer capacitor | EEU-FR1V222B, 2200 µF, 35 V | 16 × 27 mm, 14 mΩ, 3 A ripple at 120 Hz [distributor] |
+| **Capacitors of the power path** | Rubycon ZLH: 35ZLH2200MEFC16X25 and 35ZLH470MEFC10X16 | 2200 µF, 35 V: 16 × 25 mm, 13 mΩ, 2.54 A ripple at 120 Hz. 470 µF, 35 V: 10 × 16 mm, 28 mΩ [V]. Replaces EEU-FR1V222B: 35 left, and its sheet can't be loaded |
+| **Main switch** | SQM120P04-04L, as the supply switch | **Heat:** at 9 A at most 0.48 W, about 19 K on 6.5 cm² of copper [V, C]. **Gate:** 12 V Zener (MMSZ5242B) and a resistor from gate to source, a resistor in series to the button; the pack's 16.8 V stay below its ±20 V. **Filling 2200 µF** at about 3 A takes 11 ms and warms it by at most about 15 K [C]. **Slow only when switching on:** switched off under 8 A it must be off within 50 ms, or it takes more than its sheet allows for long. Sheet 1 has to show both |
+| **3.3 V regulators, 2** | TPS7A4533DCQR | **The output may stand above the input:** with 0 V at the input at most 1 mA flows back at 3.3 V. Stable from 10 µF up. 3.2-3.4 V from 4.3 V in; 1.5 A [V] |
+| **Both must agree** | SN74HCT08DR, one case | High from 2.0 V [V]. Its four gates are all used: both "run", the light, and "start" as the 5 V driver of the offset (3.3) |
+| **Encoder filter** | SN74AHCT14DR, one case | Schmitt gates for A, B, Z; the buffers behind it need fast edges. High at 2.1 V at the latest [V]. It inverts: with two gates in a row, all six are used and nothing is turned over |
+| **Buffers 5 V to 3.3 V, 2** | SN74LVC541A, one for each chip | Takes 5.5 V at its inputs, also without its own supply [V] |
+| **Rail amplifier** | INA180A2, gain 50 | 5 mΩ × 50 = 0.25 V per ampere [V, C] |
+| **Rail current resistor** | WSL25125L000FEA18, 5 mΩ, 2 W | 0.4 W at 9 A [V, C] |
+| **Clamps** | Rail SMCJ20A; lines SM05T1G; gates 12 V MMSZ5242BT1G and 18 V SZMMSZ5248BT1G | SMCJ20A: conducts from 22.2-24.5 V, at most 32.4 V at 46 A: below the 35 V of the capacitors and the 40 V of the switches [V] |
+| **Temperature sensor, chosen** | Vishay NTCALUG01T103FA, 10 kΩ ±1 %, B 3984 K | On the heat bracket; replaces the switch 67L075; read by the firmware. -55 to +150 °C, lug for M3, 2.7 kV between leads and lug, two leads of 150 mm, AWG 26 [V] |
+| **Fuse holder** | Keystone 3557-2 | Four holes, 13.5 × 3.4 mm. The sheet prints 1.6 mm for legs 1.57 mm wide; ours are 1.7 mm, so that PCBWay's tolerance leaves 1.62 mm [V, C] |
+| **Connectors** | Motor: JST VH, 4-pin, 10 A. Packs and series resistors: On Shore OSTTC022162, 15 A. Encoder: JST PH, 5-pin. **Temperature sensor: JST PHD, two rows of 4,** two pins used. All other plugs: JST XH, 3 A | Replace Molex and Phoenix, whose sites refuse their drawings. XH is too weak for the motor's 3.5 A. The temperature sensor's plug is of a kind used nowhere else on the board, so it can't be exchanged |
 | CLEAR button | APEM ISR3SAD200, as PRIME | Hole 13.6 mm, at least 20 mm apart [V] |
 | Box | **Hammond 1550N** | 240.3 × 240.3 × 96.3 mm inside, 8 screw bosses [V] |
 | Packs | SWIT PB-S98S | 100 W, 8 A in total [10a, V2]; 121 × 95 × 59 mm [10b] |
@@ -200,7 +210,7 @@ Decided 2026-12-24 for the signal list (`hardware/fast/signals.csv`). Parts and 
 - **A digital 5 V signal reaches a 3.3 V chip only through a buffer** that runs on 3.3 V, takes 5 V at its input and is specified for its own supply missing.
 - **An analog signal reaches it only through a divider.** The pin stays inside its limits at the highest input, 5.25 V from an amplifier, also with the chip unpowered; the current into the pin stays below the sheet's figure.
 - **A 3.3 V signal enters 5 V logic only where 2.0 V counts as high.**
-- **10 kΩ to ground at the receiving end** of both "run", both permissions, the drive lines behind the AND gates, the supply switch's transistor, light and status. The four bridge lines get none: behind their 10 kΩ in series it would halve the level to 1.65 V, between the driver's 0.8 and 2.4 V. They need none.
+- **10 kΩ to ground at the receiving end** of both "run", the start signal, both permissions, the drive lines behind the AND gates, the supply switch's transistor, light and status. The four bridge lines get none: behind their 10 kΩ in series it would halve the level to 1.65 V, between the driver's 0.8 and 2.4 V. They need none.
 ### 3.2 Phase drive (twice)
 Motor rail → high-side bridge pair → coil → low-side bridge pair → **5 A fuse** → 1 Ω → pass transistor → 0.20 Ω → ground.
 - **Series resistors:** they stand on the floor plate; two 2-pole screw terminals on the board take their four wires.
@@ -1132,28 +1142,19 @@ See `hardware/fast/mech/floorplan.png`. A script checks every part drawn against
 - **Not proven:** the board's filling (only a placement does that), the box's real wall taper, the tube's slope.
 
 ### 9.4 Placement trial (Step 10c)
-**The board holds, with room to route.** 551 real KiCad footprints on 175 × 138 mm with the notch: `hardware/fast/placement/placement.png`. The circuits aren't drawn yet, so the numbers of small parts are my estimate [A], on the generous side; the types and sizes are real.
+**The board holds, with room to route.** 462 footprints on 175 × 138 mm with the notch, KiCad's own and those made from the makers' sheets: `hardware/fast/placement/placement.png`. The circuits aren't drawn yet, so the numbers of small parts are my estimate [A], on the generous side; the types and sizes are real.
 
-**After the rewrite of 2026-12-24 it holds more easily,** also with the two holders of the phase fuses and the link of the fourth receiver. It is the trial of the parts branch, repeated with this design's parts; same method, no overlap. **Its script isn't on this branch:** it needs that branch's checked footprints. It comes with task 10 of the plan.
+| | Before the rewrite of 2026-12-24 | **Now** | Today's board, finished and routed [R] |
+|---|---|---|---|
+| Size | 175 × 138 mm | 175 × 138 mm | 175 × 138 mm |
+| Footprints | 556 | **462** | - |
+| Pads | 1,662 | **1,299** | 1,626 |
+| Area taken, parts with 0.25 mm around | 56 % | **47 %** | 53 % |
+| Copper layers | 4 | 4 | 4 |
 
-| | Before | **Now** |
-|---|---|---|
-| Footprints | 556 | **455** |
-| Pads | 1,662 | **1,309** |
-| Area taken | 56 % | **47 %** |
-
-The rest of this section describes the trial before it. Its picture still shows the old parts; the next placement replaces it (plan, task 10).
-
-| | New board | Today's board, finished and routed [R] |
-|---|---|---|
-| Size | 175 × 138 mm | 175 × 138 mm |
-| Area taken, parts with 0.25 mm around | **55 %** (52 % before the re-check's parts) | 53 % |
-| Pads | 1,629 | 1,626 |
-| Copper layers | 4 | 4 |
-
-- **My own check and KiCad's design check both find no overlap** and nothing over the edge or in the notch. Tall parts (over 35 mm) stay out from under the buttons. The capacitor is 27 mm.
-- **This is over my earlier 46 %**, which was counted without the test posts, straps and clearances now in it. It also passes the 50 % at which the review wanted the Hammond: right choice, and **no larger board fits this box**.
-- **Why it should route:** today's board is as full, has as many pads and is routed on 4 layers. Place both motor drives first: their wide tracks decide. **It isn't proof:** the wide 7 A tracks need area too. If it gets tight, 20 of the test posts can become flat pads.
+- **My own check and KiCad's design check both find no overlap** and nothing over the edge or in the notch. Tall parts (over 35 mm) stay out from under the buttons. The capacitor is 25 mm high; the trial allows it 27.
+- **Before the rewrite it was over 50 %,** at which the review wanted the Hammond. The choice stays right, and **no larger board fits this box**.
+- **Why it should route:** today's board is fuller, has more pads and is routed on 4 layers. Place both motor drives first: their wide tracks decide. **It isn't proof:** the wide 7 A tracks need area too. If it gets tight, 20 of the test posts can become flat pads.
 - **Watch the edge at the bracket:** the leads of its six transistors come through the board only 3 mm above the bracket's foot, which is bonded to the box. Cut them to 1.5 mm and put an insulating sheet between.
 - KiCad's check was tested with one chip put on top of another: it found it.
 - The mounting hole beside the right-hand pass transistor had to move 2 mm.
@@ -1269,7 +1270,7 @@ Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-b
 - **A decoder of the fast pump's light, for wl-xarcade:** turns the light's times into doses by section 6. With test recordings: single doses, runs, a rest, a missing dose, dark after a stop, a ready light that is not a dose, light flicker. Real time, so in Rust.
 
 **During the schematic and layout**
-1. Real number of small parts against the 455 of the trial. 2. The limiter again with the real layout. 3. Ringing at the first board: measured with a disturbed current, damping fitted.
+1. Real number of small parts against the 462 of the trial. 2. The limiter again with the real layout. 3. Ringing at the first board: measured with a disturbed current, damping fitted.
 
 **Later, not designed now:** a weight sensor, as a revision (the owner: "Weigh sensor as a revision down the road").
 
@@ -1283,7 +1284,7 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | 1 Packs and motor rail | Two pack inputs, LTC4414 pair, main switch, 2200 µF, reading of its voltage, supply switch, 5 mΩ with INA180, 470 µF, 24 V clamp, bleeder, rail voltage reading |
 | 2 Small rails | 9 V, 5 V, and two 3.3 V, one for each chip, each with test point. 9 and 5 V branch off before the supply switch; both 3.3 V are made from 5 V |
 | 3 Phase drive (A and B) | Driver with 47 Ω, 1 µF, 18 V zener and **10 kΩ at each input**; bridge with 12 V zeners; damping; terminals for 1 Ω and coil; 5 A fuse in its holder; pass transistor; limiter; sense resistors; start/run offset; hold transistor BSS138; 1 kΩ and BAT54 to the TLV9001 |
-| 4 Both must agree | One AND gate per phase, one for the light, the transistor of the supply switch |
+| 4 Both must agree | One AND gate per phase, one for the light, one as 5 V driver of the start/run offset for both phases; the transistor of the supply switch |
 | 5 FPGA | Its own 3.3 V buffer, 25 MHz clock, programming plug, both permissions, the number line, restart, the fourth fiber's input, spare pins |
 | 6 Microcontroller | Its own 3.3 V buffer, 8 MHz clock, FRAM, analog inputs behind their dividers, both "run" inputs, the light, the number line and restart (out), the pin of the fourth fiber's input, programming plug |
 | 7 Fibers | Request in, light out, status out, the fourth fiber in with its link (7.3) |
@@ -1301,7 +1302,7 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | 5 | Sheet 4 | Truth table: motor on only if both chips say yes, for each single supply missing, too high, and each chip blank or stuck |
 | 6 | Sheets 5 and 6 | The FPGA's pin file and the microcontroller's pin map made from the schematic, not by hand. Blank chips: pass gates low, light off |
 | 7 | Sheets 7 to 10 | Fiber current and levels; each outside wire shorted to 0 V, 5 V, the box and its neighbour, on paper; speaker plug far from the PRIME plug |
-| 8 | Top sheet, KiCad's electrical check | No error, each warning explained. Every row of section 8 traced to a net. Part count against the 455 of the trial |
+| 8 | Top sheet, KiCad's electrical check | No error, each warning explained. Every row of section 8 traced to a net. Part count against the 462 of the trial |
 | 9 | Independent review of the schematic | No serious finding open. Then the parts list with stock, then the placement |
 
 - **Work that can run beside it:** the FPGA's logic with the proofs of 4.4, and the microcontroller's code. Both need only the signal list (2).

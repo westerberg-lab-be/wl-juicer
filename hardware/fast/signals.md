@@ -1,6 +1,6 @@
 # Signals between the sheets
 
-First half of task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-schematic.md). The list is `signals.csv`; `gen/check_signals.py` checks its form and rules. **No pin plan yet:** that waits for the checked pin table of task 1. Nothing is drawn, simulated or measured.
+First half of task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-schematic.md). The list is `signals.csv`; `gen/check_signals.py` checks its form and rules. `gen/check_pins.py` compares it with the checked pin table of task 1. **No pin plan yet;** it can start now. Nothing is drawn, simulated or measured.
 
 **How to read it**
 - One row per signal that crosses a sheet. Supplies are not rows; they are the columns.
@@ -11,6 +11,8 @@ First half of task 2 of [the schematic plan](../../docs/superpowers/plans/2026-1
 **The result, on paper: no single missing supply turns the motor.** Without 9 V the pass gates have nothing to rise to. Without 5 V the AND gates are off. Without its own 3.3 V a chip can't agree.
 
 **Rewritten on 2026-12-24** after the owner's principle: no cut-offs, latch, timers, test voltage, straps, bench link or air sensor. `check_signals.py` reports a line that comes back.
+
+**Found by the comparison with the pin table, 2026-12-25:** the fourth gate of the one SN74HCT08 drives the start/run offset. It sits on sheet 4, because sheet 3 is used twice. So `I_START` ends at sheet 4, and `START_5V` is new. `I_START` has 10 kΩ to ground, because a gate's input must not float when the FPGA has no supply.
 
 **The case "3.3 V without 5 V" isn't in the list.** Both 3.3 V are made from 5 V, so losing 5 V always takes them too: one column, `no_5V_no_3V3`. Losing one of them by its own regulator: `no_3V3_FPGA`, `no_3V3_MCU`.
 

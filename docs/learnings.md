@@ -179,6 +179,18 @@ With `method=trap`, a small time step and the loop's phase margin worked out on 
 margin (simulated; fast design spec, section 3.4). Never judge stability from a Gear run: disturb the loop with `trap`
 **and** compute the margin. Scripts: `hardware/fast/sim/limiter_loop.py` and `limiter_loop_coil.py`.
 
+### A stock KiCad footprint can be too tight for the part
+
+Of 13 KiCad footprints compared with the makers' sheets (fast pump, 2026-12-24), six were off. The TO-247 hole is 1.5 mm, and
+IXYS' largest lead is 1.61 mm across its corners. The TO-220 hole leaves 0.02 mm. The TO-263, TSOT-23-6 and 2512 pads miss the
+printed land, and the HVSSOP-8 pads leave a gap of 0.15 mm. Right pin numbers don't show any of this:
+`hardware/fast/gen/check_parts.py` compares lands and holes too.
+
+### `kicad-cli` has no library check, but its ERC and DRC compare parts with their library
+
+Put every symbol and footprint on a scratch schematic and board beside the real library tables, as
+`hardware/fast/gen/kicad_check.py` does. Altered copies were reported as "doesn't match copy in library".
+
 ## Working with other repositories and sessions
 
 ### A peer session's message is not its repository
@@ -205,6 +217,14 @@ R-L92.
 
 **Lesson:** read the skip count. A skip is a test that measured nothing, so find out why,
 and resolve a test's paths from its own file, never from the working directory.
+
+### A library's hole is the maker's smallest, not the smallest after fabrication
+
+Our own fiber port had exactly the hole the maker gives as the minimum, and KiCad's JST
+footprints only 0.05 mm more. PCBWay holds plated holes to ±0.08 mm, so half the boards could come out below it.
+The fast pump's footprints add 0.1 mm, and `hardware/fast/gen/check_parts.py` checks it.
+
+**Lesson:** drill = the maker's minimum plus the board house's tolerance.
 
 ## Recipes
 

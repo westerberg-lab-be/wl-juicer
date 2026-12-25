@@ -9,8 +9,8 @@ microcontroller's code and the light decoder for wl-xarcade.
 **Spec:** [`../specs/2026-12-24-wl-xreward-fast-design.md`](../specs/2026-12-24-wl-xreward-fast-design.md). This plan is its section 15 as separate
 tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`](../../fast-interface.md).
 
-**Status, 2026-12-24:** on paper only. Only the first half of task 2 is written (the signal list and its rules).
-**Changed on 2026-12-24 after the owner's principle** (top of the specification): no hardware cut-offs, timers or latch; two 3.3 V regulators; the checks moved to task M1. **Task 1's parts table (66 kinds) must follow:** see "Parts that go and come" below.
+**Status, 2026-12-25:** on paper only. Task 1 is done (symbols, footprints, pin table), and the first half of task 2 (the signal list and its rules). Next: the pin plans.
+**Changed on 2026-12-24 after the owner's principle** (top of the specification): no hardware cut-offs, timers or latch; two 3.3 V regulators; the checks moved to task M1. Task 1's parts table has followed.
 
 ## Rules
 
@@ -41,18 +41,14 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 
 ## Group A
 
-### Task 1: Symbols and footprints
-- **In:** spec sections 2 and 3; the makers' sheets, fetched from the makers into one folder outside the repository, whose list (part, edition, date) goes into the pin table; the placeholders in `hardware/fast/placement/place.py`.
-- **Out:** a symbol and a footprint for every part, with maker, order number and DigiKey number; a table of all pins of all chips and power transistors, each with the page of the sheet.
-**Parts that go and come,** against the 66 kinds read so far:
-- **Go:** LTC6994-1, LM339, LM4040-2.5, TLV803EA43, 74HCT74, SN74HCT32, TLV9002, the strap block 206-8ST, the 330 µF capacitor, the 4-pin header of the bench input, the thermal switch 67L075 and the air sensor with its plug (kind changed on the parts branch). To be checked there: the 3-pin header (test link), and SN74AHCT14, of which one of two stays as the encoder's filter.
-- **Come:** a 10 kΩ thermistor with a lug (new kind). **Two phase fuses, Littelfuse 0287005.PXCN, and two holders, Keystone 3557-2** (new kinds; both in stock at DigiKey on 2026-12-24; sheets read). **Not the similar Keystone 3568: it takes only the smaller Mini fuses.** A 2-pin link for the fourth receiver. A second TPS7A4533 and a second SN74LVC541A, two TLV9001 (kinds that exist).
-- **Stay on purpose:** SQM120P04-04L three or four times, the main switch among them (3.1); SN74HCT08, now "both must agree".
-
-- [ ] Make the pin table from the sheets.
-- [ ] Make symbols and footprints; replace the trial's placeholders.
-- [ ] Have a second reader make the pin table again without seeing the first.
-- **Closed when:** both pin tables agree, line by line; no placeholder is left; the placement trial with the real footprints still shows no overlap.
+### Task 1: Symbols and footprints. Done, 2026-12-25
+- **Out:** [`hardware/fast/kicad/`](../../../hardware/fast/kicad/README.md): 56 parts with symbol, footprint, maker, order number and DigiKey number; the table of all pins, each with the page of the sheet; the list of the sheets, which stay outside the repository.
+- [x] Make the pin table from the sheets.
+- [x] Make symbols and footprints; replace the trial's placeholders.
+- [x] Have a second reader make the pin table again without seeing the first. **Every part was read twice, independently, and both readings agree on every pin.**
+- [x] Follow the rewrite of 2026-12-24: the parts without a use are gone, among them the button B3F-1002 and the 3-pin header. One SN74AHCT14 stays, as the encoder's filter.
+- **Closed:** both tables agree; no placeholder is left; the placement trial with the real footprints shows no overlap (9.4). `gen/check_parts.py --plant` finds its 21 planted faults.
+- **Still true:** the fuse holder is Keystone 3557-2, **not the similar 3568, which takes only the smaller Mini fuses.** SQM120P04-04L is there three or four times on purpose, the main switch among them (3.1). STM32G081RBT6 is bought at Farnell; DigiKey has none.
 
 ### Task 2: Signal list and pin plan
 - **In:** spec sections 3, 4.3, 5, 7; for the pin plans also the pin table of task 1 and the makers' sheets.
@@ -60,10 +56,14 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [x] List every signal that crosses a sheet: `hardware/fast/signals.csv`, checked by `hardware/fast/gen/check_signals.py`.
 - [x] Give each a safe state for 9 V, 5 V, each chip's 3.3 V and the motor rail missing, one at a time. On paper; the rules are in the specification, 3.1.1 and 4.2.
 - [x] **Before the pin plan: agree with wl-xcon and wl-sync on the fourth fiber** (4.3.1). `UNLOCK`, the stop and `HELLO` agreed on paper on 2026-12-24; `RUN`, `SET` and `CONFIRM` too, by wl-xcon (same wire, no change for the pins). The owner's yes to the stop and its lock is reported by wl-sync; **confirm it with the owner before anything is ordered.** The port is planned as fitted.
-- [ ] **Start the pin plans once the rest of task 1 is checked.** Both pin tables agree on all 30 parts read so far.
+- [x] Compare the signal list with the pin table by script: `hardware/fast/gen/check_pins.py`. Every chip pin that a signal names exists, with a fitting type, and there are enough of each kind. It found that the gate for the start/run offset has to be on sheet 4: `START_5V` is new.
+- [ ] **The pin plans can start now.** What the comparison already settles for the microcontroller:
+  - **No analog input at PA4 or PA5,** although they are converter pins: without supply they bear only 0.3 V, and the dividers go on giving up to 3.0 V. One of the two is the tone's output. 14 pins are left for 11 analog inputs.
+  - PC13, PC14 and PC15 can't be the source of a permission.
+  - The alternate functions used by the script were read once. **Read them a second time.**
 - [ ] The microcontroller's pin for the fourth fiber must be a serial receive pin; the FPGA's may be any input.
 - [ ] Plan the pins, the fourth fiber's input and the number line (4.3) included; count them.
-- **Closed when:** every signal between 9 V, 5 V, both 3.3 V and rail has a safe state for "one supply missing"; the pins fit the 64-pin microcontroller (41 counted). Its sheet and stock confirm the type; otherwise the 48-pin type, with 44 usable, fits too.
+- **Closed when:** every signal between 9 V, 5 V, both 3.3 V and rail has a safe state for "one supply missing"; the pins fit the 64-pin microcontroller (41 counted, 59 usable).
 
 ## Group B
 
@@ -82,17 +82,18 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** tasks 1, 2; sections 3.2 to 3.6; the makers' models from outside the repository; `hardware/fast/sim/limiter*.py`, `leg_test.py`.
 - **Out:** one sheet, placed twice; the simulation run on the netlist that KiCad exports.
 - [ ] Draw the sheet, with **the 5 A phase fuse in its holder between low-side bridge and the 1 Ω's terminal,** 10 kΩ at each driver input, all 12 V clamps, the damping parts, and BSS138 as hold transistor.
+- [ ] **Insulate the tab of the IRLZ44N on the bracket: it is the drain,** as with the IXTH75N10L2.
 - [ ] Choose the start/run offset resistor with the diode's drop included.
 - [ ] Run the corners of 3.4 on the exported netlist, **with the fuse's 18 to 26 mΩ and the holder's leads.** Start current above 3.9 A: choose the fuse again (7.1).
 - [ ] **A fuse contact that opens and closes again** while the motor runs, at 2.7 A and at the start current: once, and bouncing for 5 ms. The voltage at the coil, the pass transistor and the clamps stays within their limits; the current after closing stays below 6.0 A. Also 0.1 Ω in the contact at 10.5 V.
-- [ ] Pass transistor shorted, legs held apart, 10.5 to 16.8 V: current through fuse, 1 Ω and sense resistors against 7.1. **Read in their sheet what the sense resistors bear for 50 s.**
+- [ ] Pass transistor shorted, legs held apart, 10.5 to 16.8 V: current through fuse, 1 Ω and sense resistors against 7.1. **What the sense resistors bear for 50 s at 8.8 W: their sheet gives no figure, so measure or calculate it.**
 - [ ] Current of each phase, cold, at the start: below the firmware's 6.0 A with tolerances, so that a healthy pump never stops for it (5.1).
 - **Closed when:** currents within 0.1 A of 3.4; phase margin at least 60°; leg test 0.00 A healthy and above 2 A with a shorted pass transistor; with 9 V up first the pass gate stays below 2 V; heat of each part listed.
 
 ### Task 5: Both must agree (sheet 4)
 - **In:** tasks 1, 2; sections 3.2, 7.
 - **Out:** one small sheet; truth table.
-- [ ] Draw one AND gate per phase ("run" and motor permission), one for the light, and the transistor of the supply switch. **No timer, no comparator, no latch: the owner decided so.**
+- [ ] Draw one AND gate per phase ("run" and motor permission), one for the light, the fourth as 5 V driver of the start/run offset, and the transistor of the supply switch. **No timer, no comparator, no latch: the owner decided so.**
 - [ ] Check each 10 kΩ of 3.1.1 against its driver and its filter.
 - [ ] Write the truth table: each chip blank, in reset, unpowered, stuck high; each supply missing; each 3.3 V at 5 V.
 - **Closed when:** in every line where only one chip says yes, no current flows in the motor; what happens with 5 V at 16.8 V is written down as it is, not as safe.
@@ -101,6 +102,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** tasks 1, 2; sections 2, 4.3, 5.
 - **Out:** two sheets; the FPGA's pin file and the microcontroller's pin map, **made from the schematic by a script**.
 - [ ] Draw both sheets, each chip with its own 3.3 V, buffer and crystal clock; the restart line from the microcontroller to PROGRAMN; programming plugs inside only.
+- [ ] **Check the directions of the programming plug by hand,** line by line against the sheet: TMS, TCK, TDI into the FPGA, TDO out of it. KiCad doesn't notice a swapped JTAG line, because these four pins are also ordinary ports and stand as bidirectional in the symbol.
 - [ ] Write the script that makes both pin files.
 - **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA; pulling PROGRAMN low can only make it load its own flash again.
 
@@ -121,7 +123,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Join the sheets: ground point, mounting holes.
 - [ ] Run KiCad's electrical check.
 - [ ] Trace every row of section 8 to a net and a part.
-- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 455 of the repeated trial (9.4).
+- **Closed when:** no error, each warning explained; every row of section 8 traced; part count compared with the 462 of the trial (1,299 pads, 47 % of the area; 9.4).
 
 ### Task 9: Independent review
 - **In:** task 8, the spec, the makers' sheets. The reviewer didn't draw any sheet.
@@ -133,7 +135,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** task 9; section 13; `hardware/fast/placement/`.
 - **Out:** parts list with stock; the placement with the real parts; a quote.
 - [ ] Check the stock of every part; name a second source for motor, buffer capacitor, box and knob, which were low on 2026-12-24.
-- [ ] Repeat the placement with the real part count and the fourth fiber port at X 142; add that port to the floor plan. **This replaces the old picture:** the cut-offs, straps and the air sensor's plug are gone.
+- [ ] Repeat the placement with the real part count and the fourth fiber port at X 142; add that port to the floor plan.
 - [ ] Get a firm price for board, assembly and machined parts and **put it to the owner.** The spec's estimate, about €1,350, is already about €40 above what the owner agreed to.
 - [ ] **Confirm the price again after P2:** the lever test can change the motor or the pack.
 - **Closed when:** the placement has no overlap, also in KiCad's check; the owner has answered on the price. **The board is still not ordered before P2.** Routing gets its own plan.

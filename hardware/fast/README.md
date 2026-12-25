@@ -56,6 +56,8 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## Signals between the sheets
 `signals.csv` is the list, `signals.md` explains it. `gen/check_signals.py` checks the list's form and level rules; with `--selftest` it also shows that it finds planted faults. Under 1 s.
 
+`gen/check_pins.py` compares the list with `kicad/pin-table.csv`: every chip pin that a signal names exists, with a fitting type; there are enough pins of each kind; and one assignment of the microcontroller's pins exists in which timers, serial lines, memory and converter fit together. It is not the pin plan. `--selftest` plants 11 faults. 1 s.
+
 ## `mech/`: floor plan and shaft parts
 | File | What | Time |
 |---|---|---|
@@ -69,7 +71,16 @@ Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit t
 ## `placement/`: does the board hold?
 | File | What | Time |
 |---|---|---|
-| `place.py` → `trial.json` | Places 551 real KiCad footprints and checks overlap (9.4). Runs with KiCad's own Python | 24 s |
+| `place.py` → `trial.json` | Places 462 footprints, KiCad's and those of `kicad/wl-fast.pretty`, and checks overlap (9.4). Runs with KiCad's own Python | 30 s |
 | `draw.py` → `placement.png` | Draws the result | 2 s |
 
-The numbers of small parts are an estimate. It is a trial, not a layout. **It shows the parts from before the rewrite of 2026-12-24.** The repeated trial (455 footprints, 47 %; 9.4) isn't on this branch: its script needs the checked footprints of the parts branch.
+The numbers of small parts are an estimate. It is a trial, not a layout.
+
+## `kicad/` and `gen/`: the schematic's parts
+Symbols, footprints and the pin table: [`kicad/README.md`](kicad/README.md).
+
+| Script | What | Time |
+|---|---|---|
+| `gen/gen_parts.py` | Writes the library | 1 s |
+| `gen/check_parts.py` | Checks it against the pin table; `--plant` shows that it finds faults | 1 s |
+| `gen/kicad_check.py` | KiCad's own checks on it | 4 s |

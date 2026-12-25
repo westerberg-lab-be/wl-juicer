@@ -11,7 +11,7 @@ import copy, csv, pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SUPPLY = ["no_9V", "no_5V_no_3V3", "no_3V3_FPGA", "no_3V3_MCU", "no_motor_rail"]
 CHIPS = {"5", "6"}  # sheets of the two 3.3 V chips
-PULLED_DOWN = ["RUN_A", "RUN_B", "DRIVE_A", "DRIVE_B", "PERM_MOTOR", "PERM_READY", "LIGHT", "LIGHT_OUT", "STATUS_TX"]
+PULLED_DOWN = ["RUN_A", "RUN_B", "I_START", "DRIVE_A", "DRIVE_B", "PERM_MOTOR", "PERM_READY", "LIGHT", "LIGHT_OUT", "STATUS_TX"]
 INTO_5V = ["PERM_MOTOR", "PERM_READY", "RUN_A", "RUN_B", "LIGHT", "I_START"]
 BOTH = {"DRIVE_A": ["RUN_A", "PERM_MOTOR"], "DRIVE_B": ["RUN_B", "PERM_MOTOR"]}  # both chips must agree (F1)
 GONE = "PERMIT PERMIT_BACK TRIP_OK CUT_NOW RAILS_OK LATCH_EN TEST_V THERMAL AIR LID_LINK".split()  # taken out 2026-12-24

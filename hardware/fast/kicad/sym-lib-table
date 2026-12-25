@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "wl-fast") (type "KiCad") (uri "${KIPRJMOD}/wl-fast.kicad_sym") (options "") (descr "The fast pump's parts, from gen/gen_parts.py"))
+)
