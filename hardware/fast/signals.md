@@ -10,7 +10,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **The result, on paper: no single missing supply turns the motor.** Without 9 V the pass gates have nothing to rise to. Without 5 V the AND gates are off. Without its own 3.3 V a chip can't agree. Without the ports' 5 V no request arrives.
 
-**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark. The microcontroller notices (`V5P_SENSE`), but it can say so only once the ports work again; until then the alert comes from the reader. If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
+**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark. The microcontroller notices (`V5P_SENSE`), but it can say so only once the ports work again; until then the alert comes from the reader. If it reads 6 to 20 V, light and status go dark (specification, 5.1). If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
 
 **Rewritten on 2026-12-24** after the owner's principle: no cut-offs, latch, timers, test voltage, straps, bench link or air sensor. `check_signals.py` reports a line that comes back.
 
@@ -40,7 +40,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - No internal pull resistor at a line from the FPGA: without it the pin bears 5.3 V. **Not without the chip's own supply:** then 4.0 V. Left, a double fault.
 - **Each permission has 10 kΩ to ground at the pin and again at the receiving end.**
 - **68 kΩ of its own at `RUN_A`, `RUN_B` and `LIGHT`,** at this chip's pins: it reads the FPGA's yeses and can't give them.
-- **At the FPGA 10 kΩ, not 1, ahead of the three buttons, `REQ` and `FOURTH`:** a broken FPGA can then pull these lines only to 2.47 V at this chip, which still reads as high. So it can't fake a press or a request. `BTN_PRIME` has the least room: its pin PD3 may leak 4.5 µA.
+- **At the FPGA 10 kΩ, not 1, ahead of the three buttons, `REQ` and `FOURTH`:** a broken FPGA can then pull these lines only to 2.71 V at this chip, with 1 kΩ as pull-up; that still reads as high. So it can't fake a press or a request. `BTN_PRIME` has the least room: its pin PD3 may leak 4.5 µA.
 - `BTN_PURGE` at PC13: the tamper input and the RTC output stay off.
 - **`VPACK_A` and `VPACK_B` put up to 2.6 V on the unpowered chip,** whenever a pack is on and the pump is off. PA2 and PA3 bear it: 4.0 V are allowed there without supply, also for a converter pin, and no current flows in.
 
@@ -71,6 +71,6 @@ Decided on 2026-12-24. The specification has them in full.
 | F7 | Button pull-ups to 3.3 V, never 5 V: of the FPGA, for CLEAR of the microcontroller. CLEAR must be seen released, then held for 2 to 10 s and let go, while PRIME and PURGE don't change, with all rails in order (not asked for if `supply` is what failed). PRIME and PURGE count only after 1 s of release | 4.2, 5.2 |
 | F8 | Each chip has its own 3.3 V regulator, both fed from 5 V | 3.1 |
 
-**First check of the 10 kΩ:** 0.33 mA at 3.3 V and 0.5 mA at 5 V, far below what logic gives; about 6 µs with the 0.6 nF gate of a transmitter transistor [A]. A filter resistor ahead of one must stay below 330 Ω, so that it takes less than about 3 % of the level. To be repeated with the real parts (plan, task 5).
+**First check of the 10 kΩ:** 0.33 mA at 3.3 V and 0.5 mA at 5 V, far below what logic gives; about 6 µs with the 0.6 nF gate of a transmitter transistor [A]. The filter resistor ahead of a transmitter's transistor is 1 kΩ (sheet 7): it takes about 10 % of the level, and the gate still gets at least 4.0 V (light) and 2.77 V (status); 2.5 V are enough [V].
 
 **Assumption to measure on the first board:** a fiber receiver without supply reads dark, and doesn't read light for 3 ms while its supply rises or falls.
