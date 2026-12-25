@@ -1,4 +1,4 @@
-"""Rule C at the kiosk (bridge protocol 4). Rules: raw = C without any kiosk text; X = wl-xcon's wording; F = the agreed text (docs/fast-interface.md section 6). Default: a short run. The full one is `500 4 2000`; its output is settle_kiosk_out.txt.
+"""Rule C at the kiosk (bridge protocol 4). Rules: raw = C without any kiosk text; X = wl-xcon's wording; F = the agreed text (docs/fast-interface.md section 6); F0 = that text before 2026-12-24, which dropped the order at every Nack, REPEATED included. Default: a short run. The full one is `500 4 2000`; its output is settle_kiosk_out.txt.
 The board, the pump, the status line and the program are modelled; every delay and fault rate is assumed. Times in s."""
 import random,sys,bisect,heapq,importlib.util,pathlib
 sp=importlib.util.spec_from_file_location('m',str(pathlib.Path(__file__).parent/'settle_chair.py'));m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m)
@@ -8,7 +8,7 @@ exec("def make_lines(s,R,rs,garble=0.,backlog=None,poll=0.,frozen=None,splice=0.
 class K:
     resume=m.World.resume;C=m.World.C
     def __init__(s,seed,n=600,gap=(2.,25.),lost=.03,lightmiss=.02,stop=.03,jam=.01,extra=0.,extra_idle=0.,staff=0.,staffdelay=(0,2.5),staff_idle=0.,
-                 late=0.,latemax=10.,G=90.,port=0.,portmax=60.,reset=0.,nack=0.,nacklost=0.,xlost=0.,fast=False,hang=None,stall=None,restart=0.,ppm=100e-6,**kw):
+                 late=0.,latemax=10.,G=90.,port=0.,portmax=60.,reset=0.,nack=0.,nacklost=0.,acklost=0.,xlost=0.,fast=False,hang=None,stall=None,restart=0.,ppm=100e-6,**kw):
         R=s.R=random.Random(seed);s.G=G;s.rw=[];s.extra=[];s.staff=[];T=[];acc=[];s.gaps=[];s.jump=[];s.clock='ok';s.ppm=ppm;s.st=[];s.hg=[]
         rs=[];t=15.;last=-9.;dark=-9.
         for i in range(n):
@@ -65,6 +65,7 @@ class K:
                     if R.random()<.5:o['reads'].append(o['reads'][0]+R.uniform(1,30))
                 if R.random()<reset or (xlost and xi>=0 and xi<sent):o['reads']=[]
                 if o['reads'] and R.random()<.1:o['reads'].append(o['reads'][0]+R.uniform(1,40))      # sent again
+                if acklost and R.random()<acklost:o['rep']=t+R.uniform(.05,.3)      # Dose taken, Ack lost, Dose sent again: Nack(REPEATED)
             g=R.uniform(*gap);nt=e+g
             if not o['nack'] and not o['reads']:nt=max(nt,t+G+2)       # no new order while one is open
             elif not o['nack']:nt=max(nt,min(o['reads'][0],o['p']+G)+.05)
@@ -80,7 +81,7 @@ class K:
         make_lines(s,R,rs,**kw)
 def run(W,rule,G=None):
     G=G or W.G
-    HOLD=3. if rule=='F' else 0.;fin=rule=='F'
+    fin=rule in('F','F0');HOLD=3. if fin else 0.
     r=dict(ng_wrong=0,lost_ng=0,lost_unk=0,given_unk=0,warn=0,warn_false=0,x_missed=0,x_unknown=0,lat=[],latng=[],settled=0,open=0,noS=0)
     ev=[]
     for o in W.rw:
@@ -89,6 +90,7 @@ def run(W,rule,G=None):
             if o['read']:ev.append((max(p,W.resume(o['read']))+1e-4,1,'N',o))
         else:
             for x in o['reads']:ev.append((max(p+1e-4,W.resume(x)),1,'R',o))
+            if 'rep' in o and rule!='F':ev.append((max(p+1e-4,W.resume(o['rep'])),1,'N',o))      # F: REPEATED changes nothing
     ev+=[(W.resume(b),2,'F',a) for a,b in W.staff]+[(L['r'],3,'L',L) for L in W.lines if not L['bad']]
     ev.sort(key=lambda e:(e[0],e[1]))
     base=None;S=0;op=[];order=None;pairs=[];dlow=None;first=None;P=0.;Pt=0.;own=None;prev=None;lastL=None;since=None;newbase=-99.;undo=None
@@ -179,6 +181,7 @@ CASES=[('1 healthy link',{}),
 ('2c Reward read long before the lines (lines 1.3 s late)',dict(fast=True,backlog=lambda t:1.3)),
 ('3a Reward lost with the port, repeated 1-60 s later, some twice',dict(port=.15)),('3a2 the same, waiting only 30 s instead of 90',dict(port=.15,G=30.)),('3b Reward lost for good (board reset), 5 %',dict(reset=.05)),
 ('4 Nack 10 %, one in five lost',dict(nack=.1,nacklost=.2)),
+('4b Ack lost in 10 %, the same Dose sent again: Nack(REPEATED)',dict(acklost=.1)),
 ('5 many stalls and stops',dict(lost=.1,lightmiss=.1,stop=.2,jam=.05)),
 ('6a lines 3 s late from the start',dict(backlog=lambda t:3.)),('6b lines 6 s late from the start',dict(backlog=lambda t:6.)),
 ('6c lines 0.5-6 s late, comes and goes',dict(backlog=on(60,400,(.5,6)))),('6d lateness grows 1 s in 10 min, up to 6 s',dict(backlog=lambda t:min(6,t/600))),
@@ -197,7 +200,7 @@ if __name__=='__main__':
         A={}
         for i in range(M):
             W=K(s0+i,n=n,**kw)
-            for ru in('raw','X','F'):
+            for ru in('raw','X','F0','F') if 'acklost' in kw else ('raw','X','F'):
                 z=A.setdefault(ru,{});
                 for k,v in run(W,ru).items():z[k]=z.get(k,[] if isinstance(v,list) else 0)+v
                 z['doses']=z.get('doses',0)+sum(o['sent'] for o in W.rw)+len(W.staff);z['lost']=z.get('lost',0)+sum(sum(o['ps']) for o in W.rw)

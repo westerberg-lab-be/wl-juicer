@@ -250,10 +250,11 @@ You know only bounds. They are enough.
 **Other endings**
 | What happens | What to do |
 |---|---|
-| `Nack` for this order | No pulse was sent: drop N, S stays. Judge the latest line again |
+| `Nack` for this order, **any reason but `REPEATED`** | No pulse was sent: drop N, S stays. Judge the latest line again |
+| **`Nack(REPEATED)`** | **The board already has this order; its `Ack` was lost. The doses are being given.** Keep the reward running. It is settled by its `Reward`, or by the next `Hello` |
 | The port was lost | The reward stays running. The board repeats the last `Reward` after `HelloAck` |
 | The repeated `Reward` has another number, or `boot` changed | The result is gone: **S is unknown.** What is open is unknown, `P` = `now`, new chain |
-| Neither `Reward` nor `Nack` after **90 s** | The same |
+| Neither `Reward` nor `Nack` after **90 s** (`REPEATED` doesn't count as a `Nack` here) | The same |
 | A `Reward` whose number isn't running | Ignore it: it has been counted |
 
 **An extra dose**
@@ -460,6 +461,7 @@ These four are real differences in what each project counts or records. The revi
 
 | Change, 2026-12-24 | Concerns |
 |---|---|
+| **Correction in section 6:** `Nack(REPEATED)` doesn't mean "no pulse was sent". Found by wl-xarcade's review | wl-xcon, wl-xarcade |
 | The status line begins with `XREWARD`, not `JUICER`; the longest line is 500 bytes, and that is the ceiling | wl-xcon, wl-sync |
 | **Two new locks, `stuck` and `cuts`** (4.3), and `stop`; all three are staff words | all |
 | **At most two holds of the reward line in 10 minutes** (8.3) | wl-xcon |

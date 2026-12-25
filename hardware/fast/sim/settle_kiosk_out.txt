@@ -40,6 +40,12 @@ given but "not given" | lost: "not given" / unknown | given unknown | extra: tot
   X       0 |   37 /    2 |   2378 |    0 /   0 |    0 /    0 ;; 0.02 , 4.16 / 10.38 ;; 0
   F       0 |   38 /    1 |   1788 |    0 /   0 |    0 /    0 ;; 0.02 , 2.11 / 2.18 ;; 0
 
+4b Ack lost in 10 %, the same Dose sent again: Nack(REPEATED): 2000 rewards, 64696 doses, 53 lost
+  raw     0 |    0 /   50 |  57884 |    0 /   0 | 1022 / 1022 ;; 0.03 , nan / nan ;; 0
+  X       0 |   36 /   13 |    571 |    0 /   0 |  182 /  182 ;; 0.02 , 4.18 / 15.71 ;; 0
+  F0      0 |   38 /   12 |    749 |    0 /   0 |  144 /  144 ;; 0.02 , 2.11 / 2.27 ;; 0
+  F       0 |   53 /    0 |      0 |    0 /   0 |    0 /    0 ;; 0.02 , 2.11 / 2.27 ;; 0
+
 5 many stalls and stops: 2000 rewards, 56931 doses, 176 lost
   raw     0 |    0 /  176 |  56426 |    0 /   0 | 1044 / 1044 ;; 0.03 , nan / nan ;; 0
   X       0 |  174 /    2 |     54 |    0 /   0 |    0 /    0 ;; 0.02 , 4.23 / 16.78 ;; 0
