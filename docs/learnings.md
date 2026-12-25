@@ -289,6 +289,18 @@ resistors of 68 kΩ cured it.
 **Lesson:** in a check of "neither alone", let every pin of the broken chip drive, not only its outputs. Take the pins from
 the netlist, so that a line added later is in the check by itself.
 
+### A clamp to 3.3 V needs somewhere for the current to go
+
+A diode to a supply holds a line only if that supply can take the current. Our regulators can't sink any, and a small
+chip draws only a few mA. A fault of 16.8 V behind a small resistor would have lifted the whole 3.3 V. **Lesson:** put an
+N-channel transistor in the line, gate on 3.3 V, wire at the drain, pull-up at the source. It passes a low and stops
+everything higher, and no current flows. It suits open-collector outputs and buttons alike.
+
+### Check distances in the placement, not only in the text
+
+Three documents asked for 80 mm between the speaker's plug and the buttons'. The placement trial had 36 mm, and nobody
+had measured. **Lesson:** a distance that matters goes into the placement script as a check.
+
 ### ngspice: a closed switch is open in the small-signal run
 
 A voltage-controlled switch that was closed in the time run counted as open in the `.ac` run, and the

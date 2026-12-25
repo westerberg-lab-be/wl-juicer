@@ -20,7 +20,7 @@ Sheets: `5-fpga.kicad_sch`, `6-microcontroller.kicad_sch`, written by `../gen/ge
 | `V5P_SENSE`: is the fiber ports' 5 V there? | 47 kΩ and 2.2 kΩ, 100 nF. See below | 6 |
 | `ACCEPTED` | 15 nF at the microcontroller | 6 |
 | Encoder | Each chip has its own buffer. 10 kΩ to ground at both, so 5 kΩ for the gate on sheet 8 | 5, 6 |
-| Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | **not drawn yet** | 7 to 10 |
+| Pull-ups of `REQ`, `FOURTH`, buttons, float; divider of `TEMP`; 10 kΩ of `TONE` | See [`ports.md`](ports.md) | 7 to 10 |
 
 ## The five lines that both chips read
 Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All five have 1 kΩ to the FPGA's 3.3 V:** the buttons too, because `PRIME` stands at PD3, which may leak 4.5 µA [V]. With 2 kΩ it had 2.47 V where 2.38 V are needed.

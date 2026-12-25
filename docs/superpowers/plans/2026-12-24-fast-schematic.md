@@ -115,11 +115,11 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **In:** tasks 1, 2; sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
 - [x] **Before the fiber sheet:** the fourth fiber's message is agreed on paper (task 2), and it is fitted.
-- [ ] Draw the sheets. The fourth fiber's receiver is fitted, **with a link in its output that staff can pull (7.3)**; without a fiber, or without the part, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
-- [ ] **The ports have their own 5 V, `+5V_PORTS`** (specification, 3.1, 15.1). Show: with +5V gone and +5V_PORTS there, light and status stay dark; the transmitters' transistors bear 5 V at the gate while +5V_PORTS is missing; with 16.8 V on +5V_PORTS a broken driver can't keep the light on. **A series resistor and a clamp at the request and the fourth line,** so that a broken receiver can't put 16.8 V on both chips: at most 3.75 V at the FPGA. The clamp mustn't hang on the FPGA's 3.3 V alone if the current would lift it.
+- [x] Draw the sheets. The fourth fiber's receiver is fitted, **with a link in its output that staff can pull (7.3)**; without a fiber, or without the part, it must read dark: no stop, no unlock. Pull-up by the rule for receivers in `docs/fiber-interface-draft.md`, 2.2.
+- [x] **The ports have their own 5 V, `+5V_PORTS`** (specification, 3.1, 15.1). Show: with +5V gone and +5V_PORTS there, light and status stay dark; the transmitters' transistors bear 5 V at the gate while +5V_PORTS is missing; with 16.8 V on +5V_PORTS a broken driver can't keep the light on. **A series resistor and a clamp at the request and the fourth line,** so that a broken receiver can't put 16.8 V on both chips: at most 3.75 V at the FPGA. The clamp mustn't hang on the FPGA's 3.3 V alone if the current would lift it.
 - [ ] What a receiver reads while +5V_PORTS is missing, rises and falls: from its sheet if it says so, otherwise on the first board.
-- [ ] Give the encoder's and the temperature sensor's plug each its own series resistor or limiter, so that a short there doesn't pull 5 V down.
-- [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
+- [x] Give the encoder's and the temperature sensor's plug each its own series resistor or limiter, so that a short there doesn't pull 5 V down.
+- [x] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; each 5 V missing alone is dark and gives no request; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
 
 ## Group C

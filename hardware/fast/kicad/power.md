@@ -98,7 +98,8 @@ Target: the largest load plus 25 %, 16.8 V, 60 °C in the box, junction at most 
 
 **(a) can't do it even with the largest copper in the sheet. (b) is drawn:** +5V for the chips and all else, +5V_PORTS for the ports alone. **For the layout: each gets at least 1000 mm² on top and its own 2500 mm² below, and they stand apart;** shared copper would heat both. A port that shorts its 5 V no longer takes the chips down: they stay at 3.30 V [S].
 
-- **Sheet 7:** the signals into the ports' circuit come from logic on +5V. They must bear the ports' rail being absent. **The other way round, without +5V and with +5V_PORTS, light and status must stay dark;** only the 10 kΩ at the transmitters' transistors see to that.
+- **Sheet 7 shows both** ([`ports.md`](ports.md)): with +5V gone and +5V_PORTS there, light and status stay dark; the transmitters' transistors bear 5 V at the gate with +5V_PORTS missing.
+- **The load of the four ports, as drawn:** at most 192 mA, both lights steadily on and every part at its worst. That is 2.4 W and about 120 °C with 1000 mm² [C]: inside 125 °C, but without 25 % to spare. In use the status line is lit only in its 0 bits.
 - **No reading of its own:** without +5V_PORTS the light and the status line go dark, which the other side sees; the receivers read "no request, no stop".
 
 ## One regulator passing its input on
