@@ -45,7 +45,7 @@ ngspice, from KiCad's own netlist. The models are our own fits to the makers' sh
 | One regulator taken out | The others stay. Without 5 V both 3.3 V go too | |
 | 3.3 V above 5 V while all falls | 0.04 V; 3.3 V if 5 V is shorted | 20 V |
 
-`power.py plant` plants 30 faults, at least one per closing test. Each makes its test fail.
+`power.py plant` plants 33 faults, at least one per closing test. Each makes its test fail.
 
 **Rail fall: the limit of 600 ms is right, 500 would be too short.** 1 kΩ and 470 µF give 325 ms, whatever the voltage. On top: capacitor +20 % when new and up to +25 % over its life [V], +5 % when warm [A], four ceramics on sheets 3a and 3b +1.4 %, bleeder +2 %, converter 2.4 %, the chip's internal clock 1.75 %. All at once 552 ms. What the limit has to find, a shorted supply switch or an open bleeder, takes seconds or never falls: 600 finds it as surely as 400.
 
@@ -135,7 +135,7 @@ Tried at 10.5, 13.5 and 16.8 V, healthy and with 1 mΩ also at 12 and 15 V; two 
 
 **The same when the short begins while the motor turns** [S, `power.py runs`; 1, 2 and 3 Ω, the five kinds of pack above, 200 shorts each, the same assumptions; a run takes 0.8 to 1.3 times the usual dose's power [A]]. The motor doesn't rest in a run, so nothing is read there. The rule needs 17 of its 32 readings at rest, about 4 s.
 
-| The short begins in | Found after, latest | Heat in the short until then, at most (1 Ω, 264 W) | If each dose were read (proposed, below) |
+| The short begins in | Found after, latest | Heat in the short until then, at most (1 Ω, 264 W) | If each dose were read (prepared option, below) |
 |---|---|---|---|
 | Rewards of 1.5 s, one every 5 s | 6.8 s | 1.7 kJ | 3.9 s, 0.9 kJ |
 | Rewards of 1.5 s, 0.3 s apart, up to the minute limit | 16 s | 3.8 kJ | 4.2 s, 1.0 kJ |
@@ -147,9 +147,29 @@ Tried at 10.5, 13.5 and 16.8 V, healthy and with 1 mΩ also at 12 and 15 V; two 
 No false alarm in 200 simulated hours for each row. The pack's fuse isn't counted; it may open earlier.
 
 **A pack taken off** [S, `power.py packoff`]. The voltage steps down to the other pack. By the voltage alone it can't be told from a short: with stiff packs 0.1 V set the check off in 50 to 90 % of the sessions, 0.2 V always; with weak ones 0.5 V in up to 44 %, 1 V always. **The pack's own reading tells it:** it falls below 7 V within 70 ms, at 0.05 and at 1 V, at rest and in a dose, while a short of 1 Ω leaves even a weak pack at 9 V. **So: a pack reading that goes or comes starts the 32 readings, the reference and the usual sag in a dose afresh.** No false alarm then, from 0.05 to 1 V.
-**Its price:** for about 8 s at rest the check is blind, and a short that is there already becomes part of the reference. That matters if the short itself opened that pack's fuse or its protection. So the test should be forced in the first pause of 10 s after a pack went, as it is after 10 minutes. The case doesn't cover that, nor a pack put on.
+**The price:** the check then needs about 8 s of rest before it can compare again, and a short that is there by then becomes part of the reference. **So the change also forces the test** (arming anew, about 5 s dark), as 10 minutes without one do: in the first pause of 10 s, while `current` is run anyway. **At most one in 10 minutes because of packs;** a further change waits until these are over. Changes before or during the test ask for no second one, so a pack that bounces on counts once.
 
-**Proposed, not part of the rule: read each dose of a run too** [S, the notes of `runs`]. The mean over the last 20 ms of a dose's steps, plus the usual sag in a dose, goes into the same list of 32; reference and limit stay. PRIME and PURGE count as doses. The alarm then comes about 1 s after the start of the short, in the median. No false alarm at 15 mV of noise; at 30 mV one in 40 hours in the worst of three kinds of pack; at 45 mV up to 1.7 an hour, against 0.1 today. **It rests on two things nobody has measured:** the noise while the motor turns, and that no run takes more than about 1.3 times the usual power. A false alarm would cut a reward. Measure both on the first pump, then decide.
+| [S, `power.py packon`, `packlost`; the same assumptions] | Result |
+|---|---|
+| A healthy pump, a pack put on, up to 1 V higher, or lower | No false alarm. One test, also when it bounces for 90 ms |
+| A short of 3 Ω 20 s after a pack was put on | Found after 8 s at the latest. Without a look at the pack readings, in some cases not within 15 minutes |
+| **A short opens one pack's fuse or protection, the other pack goes on feeding it.** 1 and 3 Ω; the pack goes 0.1 to 60 s after the start; pauses of 10 s come | Found after 26 s at the latest; up to 6.7 kJ |
+| The same, requests never pause for 10 s | 2 to 30 % not found within 15 minutes; **if the pack doesn't sink slowly under load, 60 %. Up to 227 kJ in these 15 minutes** (1 Ω, 16.8 V), and on after them |
+| A contact that comes and goes every 2, 7 or 20 s, for 20 minutes, healthy | Dark for 0.8 % of the time. Without the limit 25 to 75 %: useless. With three tests in 10 minutes 2.5 % |
+| A short of 3 Ω while the contact does that | With changes every 2 or 7 s only by the next test: up to 10 minutes and a pause, about 45 kJ at 16.8 V; never, if there is no pause. Every 20 s: after 4 s, or after up to 10 minutes with rewards of 4 s |
+
+**What stays unfound, then:** a short that begins within about 8 s of rest after a change of pack or after a test, or while a contact keeps coming and going, until the next test: up to 10 minutes and the first pause of 10 s after them. The remaining pack's fuse isn't counted; at 1 Ω it carries about 15 A and may open.
+**Proposed, not part of the rule:** once a change of pack has waited 60 s for its pause, the next rest between two movements is enough. Then every one of these shorts was found after about a minute, with at most 16 kJ. The price: a pack changed during a session without pauses costs 5 s of dark in it.
+
+**A prepared option, not built in: read each dose of a run too** [S, the notes of `runs`]. The mean over the last 20 ms of a dose's steps, plus the usual sag in a dose, goes into the same list of 32; reference and limit stay. PRIME and PURGE count as doses. The table above has the times: found after 1 to 2 s in the median, 4.6 s at the latest, at most 1.0 kJ.
+
+| Noise of one reading | False alarms with it | With the rule as it is |
+|---|---|---|
+| 15 mV [A] | none | none |
+| 30 mV | one in 40 hours | none |
+| 45 mV | up to 1.7 an hour | up to 0.1 an hour |
+
+Three kinds of pack, rewards of 4 s and PRIME. **It rests on two things nobody has measured:** the noise while the motor turns, and that no run takes more than about 1.3 times the usual power. **Both are measured on the first pump, long runs and PRIME included; only then is it decided.** A false alarm would cut a reward.
 
 **Two capacitors in series at each switch** because one 100 nF that fails short from drain to gate turned the transistor into a heater: about 2.7 V across it, 8 W at 3 A and 17 to 18 W at 6 A, and the switch no longer went off (found by the independent review). Now one short only halves the slope.
 
