@@ -17,7 +17,8 @@ FPGA invents requests,ACCEPTED REQ_M,STM32G081RBT6@REQ_M STM32G081RBT6@ACCEPTED,
 FPGA clock stops,HEARTBEAT FPGA_RESTART,STM32G081RBT6@HEARTBEAT BSS138@FPGA_RESTART,
 The FPGA doesn't get one of its permissions,PERM_MOTOR_F PERM_READY_F READY,R0805_10k@PERM_MOTOR_F R0805_10k@PERM_READY_F,
 "Same, it always reads the permission",PERM_MOTOR_F PERM_READY_F,BAT54@PERM_MOTOR_F BAT54@PERM_READY_F,not seen
-"`HEARTBEAT`, `ACCEPTED`, `FRAME` or `READY` open",HEARTBEAT ACCEPTED FRAME READY,R0805_10k@HEARTBEAT R0805_10k@ACCEPTED R0805_10k@FRAME R0805_10k@READY,
+"`HEARTBEAT`, `FRAME` or `READY` open",HEARTBEAT FRAME READY,R0805_10k@HEARTBEAT R0805_10k@FRAME R0805_10k@READY,
+`ACCEPTED` open,ACCEPTED,R0805_10k@ACCEPTED,the lock extra after about one dose
 The microcontroller's 8 MHz clock dead,CLOCK_M,ECS-2520MV-080@CLOCK_M,
 Limiter transistor open,GNODE_A GNODE_B ISENSE_A_MCU ISENSE_B_MCU,MMBT3904@GNODE_A MMBT3904@GNODE_B TLV9001@AMP_IN_A TLV9001@AMP_IN_B,
 Pass transistor shorted,DPASS_A DPASS_B ISENSE_A_MCU ISENSE_B_MCU IMOT DRIVE_A DRIVE_B HOLD_A HOLD_B,SN74HCT08@DRIVE_A SN74HCT08@DRIVE_B BSS138@HOLD_A BSS138@HOLD_B R0805_10k@HOLD_A R0805_10k@HOLD_B IXTH75N10L2@DPASS_A IXTH75N10L2@DPASS_B INA180A2@IMOT_RAW,
@@ -36,6 +37,9 @@ Broken coil wire,ISENSE_A_MCU ISENSE_B_MCU ENC_A_M,B4P-VH@COIL_A1 TLV9001@AMP_IN
 Supply switch shorted,VMOT_SENSE GATE_SW,SQM120P04-04L@GATE_SW,
 The motor rail doesn't come up,VMOT_SENSE SWITCH_ON,SQM120P04-04L@GATE_SW BSS138@SW_GATE,
 Motor rail shorted to ground,VMOT VMOT_SENSE,SMCJ20A@VMOT C_470u_35V@VMOT SQM120P04-04L@GATE_SW,a hard short overloads the supply switch unless the firmware cuts at once (power.md)
+"Same, but a soft short",VMOT VMOT_SENSE,R2512_1k@VMOT SMCJ20A@VMOT,the timed fall
+"Same, beginning while `current` is run anyway",VMOT IMOT VMOT_SENSE,INA180A2@IMOT_RAW,
+"Same, and the current reading is broken too",VMOT IMOT VMOT_SENSE,INA180A2@IMOT_RAW,only the next arming
 Motor permission stuck high,PERM_MOTOR VMOT_SENSE,STM32G081RBT6@PERM_MOTOR SQM120P04-04L@GATE_SW,
 Main switch or power button fails closed,PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
 "Same, fails open",PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
@@ -47,7 +51,7 @@ The only pack taken off,VBUS NRST,C_2200u_35V@VBUS,
 The ports' 5 V missing,+5V_PORTS V5P_SENSE,TPS7A4501@+5V_PORTS,the reading stands on sheet 6
 "Same, sagging, or coming and going",+5V_PORTS V5P_SENSE,HFBR-1414TZ@LIGHT_A HFBR-2412TZ@REQ_RX,
 The reading of the ports' 5 V,V5P_SENSE,STM32G081RBT6@V5P_SENSE,only a warning
-"Same, a joint of about 4 to 440 kΩ",V5P_SENSE,STM32G081RBT6@V5P_SENSE,run anyway
+"Same, a joint of about 4 to 760 kΩ",V5P_SENSE,STM32G081RBT6@V5P_SENSE,run anyway
 The FPGA's request input open or dead,REQ_F REQ_M ACCEPTED,LCMXO2-1200HC@REQ_F R0805_10k@REQ_F STM32G081RBT6@REQ_M,the microcontroller hears the requests at its own pin and compares
 "The reward receiver dead, or its transistor",REQ_RX REQ,HFBR-2412TZ@REQ_RX BSS138@REQ_RX,not seen by the pump
 "One of the two pull-ups at the request line, or at PRIME",REQ BTN_PRIME,R0805_10k@REQ R0805_10k@BTN_PRIME,not seen; R701 or R702 / R808 or R809; check_ports.py wants two at each

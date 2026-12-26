@@ -70,7 +70,7 @@ Worst supplies, resistors and leaks, calculated by `check_chips.py` [C]. **All f
 
 **The order of the pins is ours** [K]; no sheet of a programming cable was read. So compare the names, not the positions.
 
-**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, and 4.7 kΩ up at CSSPIN, SN, SCL, SDA, DONE, INITN and PROGRAMN too [V, FPGA-TN-02154 p. 12]. **The last five had 10 kΩ until 2026-12-25** (CSSPIN, SN, DONE, INITN, PROGRAMN); specification and pin plan still say so.
+**Resistors:** 4.7 kΩ to ground at TCK, 4.7 kΩ up at TMS, TDI and TDO, and 4.7 kΩ up at CSSPIN, SN, SCL, SDA, DONE, INITN and PROGRAMN too [V, FPGA-TN-02154 p. 12]. **The last five had 10 kΩ until 2026-12-25** (CSSPIN, SN, DONE, INITN, PROGRAMN).
 
 **Order at the first board** (review 11):
 1. Motor unplugged. **The FPGA first,** while the microcontroller is still blank.
@@ -136,7 +136,7 @@ FPGA-TN-02154-2.2, table 16.1, p. 27 [V].
 The microcontroller's pin drives the gate of a BSS138, whose drain is PROGRAMN. It can pull it low, nothing else. **Against 4.7 kΩ that is easy:** 0.75 mA, with the FPGA's own pull-up 1.1 mA at most. The transistor has 10 Ω at most with 2.75 V at its gate [V], so the pin stands at about 0.01 V; 0.8 V are allowed [C]. `check_chips.py` follows every line of the microcontroller through all resistors and reports it if one reaches PROGRAMN or another programming pin.
 
 ## The fiber ports' 5 V is read at PA4
-`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again, `ports`.** About 0 V only warns, because the reading alone may be broken; in between, 0.5 to 4.6 V, the pump isn't ready; at 6 to 20 V light and status go dark. The reading is calibrated once at the build (specification, 3.1, 5.1). For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
+`+5V_PORTS` has its own regulator. If it fails, light, status and both receivers are dead, and until now the pump didn't notice. **Pin 21, PA4, reads it.** It can't tell a reader, because its ports are dead. **It keeps the event in its memory and reports it when the line speaks again, `ports`.** About 0 V only warns, because the reading alone may be broken; in between, 0.3 to 4.6 V, the pump isn't ready; at 6 to 20 V light and status go dark. The reading is calibrated once at the build (specification, 3.1, 5.1). For staff the press on PRIME stays the test: if the motor turns, the pump has power and its ports don't. The speaker says nothing; it sounds only while juice is pumped. No other new part.
 
 - **Why PA4:** it is the only free pin with a converter input. All others with one are taken [V, DS12231 table 12].
 - **Why such a small divider:** PA4 is of the kind TT_a. It takes no current from above its supply and bears 0.3 V while the chip has none [V]. The ports' 5 V can be there without the chip's 3.3 V. 47 and 2.2 kΩ give 0.22 V, at most 0.24 V at 5.25 V [C].

@@ -63,7 +63,7 @@ def play(pattern, minutes=12, **k):
 
 def slow_pair(extra):
     """wl-sync's slow pairs: high as soon as the light is on, until `extra` ms after the
-    pump has gone dark. Its simulation (not reviewed): 1.94 to 2.96 s, then low for 1.23 s or longer."""
+    pump has gone dark. Its simulation, reviewed there: 1.94 to 2.96 s, then low for about 1.2 s or longer."""
     def f(t, p):
         return p.ready or t - p.dark < extra
     return f
@@ -94,6 +94,8 @@ CASES = {        # pattern, must it lock (None: either)
     "slow pair, line falls with the light": (slow_pair(0), True),
     "slow pair, line falls 1.94 s later": (slow_pair(1940), True),
     "slow pair, line falls 2.96 s later": (slow_pair(2960), True),
+    "high 2.94 s, low only 1.2 s, again and again": (bursts(5000, 2940, 4140, 100), True),
+    "high 3.96 s, low only 1.2 s, again and again": (bursts(5000, 3960, 5160, 100), True),
     "line stuck high for good": (lambda t, p: t > 5000, False),
     "one hold of 5 min": (bursts(5000, 300_000, 1, 1), False),
     "one hold with a break of 0.5 s every 2 s": (bursts(5000, 1500, 2000, 100), False),

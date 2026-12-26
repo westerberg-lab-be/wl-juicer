@@ -10,7 +10,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 
 **The result, on paper: no single missing supply turns the motor.** Without 9 V the pass gates have nothing to rise to. Without 5 V the AND gates are off. Without its own 3.3 V a chip can't agree. Without the ports' 5 V no request arrives.
 
-**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark. The microcontroller notices (`V5P_SENSE`), but it can say so only once the ports work again; until then the alert comes from the reader. If it reads 0.5 to 4.6 V, the pump isn't ready; at 6 to 20 V light and status go dark (specification, 3.1, 5.1). If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
+**The ports have their own 5 V since 2026-12-25** (`kicad/power.md`; specification, 3.1). Two consequences: if only the ports' 5 V fails, light and status are dark. The microcontroller notices (`V5P_SENSE`), but it can say so only once the ports work again; until then the alert comes from the reader. If it reads 0.3 to 4.6 V, the pump isn't ready; at 6 to 20 V light and status go dark (specification, 3.1, 5.1). If only the chips' 5 V fails, the transmitters still have a supply, and **nothing but the 10 kΩ at their transistors keeps light and status dark.** Sheet 7 has to show it.
 
 **Rewritten on 2026-12-24** after the owner's principle: no cut-offs, latch, timers, test voltage, straps, bench link or air sensor. `check_signals.py` reports a line that comes back.
 
@@ -33,7 +33,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 - No analog input at PA4 or PA5, which bear 0.3 V at most without supply. **One exception: the fiber ports' 5 V, `V5P_SENSE`, at PA4,** the only converter pin left. Its divider of 47 and 2.2 kΩ gives 0.24 V at most; `check_pins.py` calculates it.
 - **No line from outside the board at PA6, PB0, PB3 or PC0:** they bear no current below ground.
 - **No output at PA8, PB15, PD0 or PD2:** a pull-down may be on after reset. None at PC13 to PC15: they can't source.
-- **The built-in boot loader runs in a blank chip and drives 18 of the pins.** There stand only analog inputs behind dividers, CLEAR, the float and the tone. A new board may click once.
+- **The built-in boot loader runs in a blank chip and touches 18 of the pins:** it drives 5 of them, and pulls or reads the others [V: AN2606 rev. 71, table 108; list in `kicad/chips.md`]. There stand only analog inputs behind dividers, CLEAR, the float and the tone, or nothing. The tone's pin is only read, so a new board doesn't click.
 - All other pins begin as analog inputs, so each output has its resistor for the safe state.
 - `FRAME` needs a serial receive pin, of the same unit as `NUMBER`.
 - `REQ` and `ACCEPTED` go to counters without a long enough filter: 22 kΩ and 680 pF, and 1 kΩ and 15 nF, ahead of the pins. The requests' filter stands behind the branch to the FPGA.
@@ -51,7 +51,7 @@ Task 2 of [the schematic plan](../../docs/superpowers/plans/2026-12-24-fast-sche
 **Read since** (2026-12-25): the FPGA maker's guide FPGA-TN-02155 5.1 for the resistors at the kept pins (specification, 4.3), and RM0444 rev. 6: a new chip ignores the boot pin PA14 (specification, 5.7).
 
 **Still open**
-- What the boot loader really drives is only in ST's note AN2606. The plan takes every pin that belongs to its interfaces as driven [A]. On the first board: both permissions stay low with a blank chip.
+- With a blank chip both permissions stay low: neither is among the boot loader's pins [V]. To be seen on the first board.
 
 **The case "3.3 V without 5 V" isn't in the list.** Both 3.3 V are made from 5 V, so losing 5 V always takes them too: one column, `no_5V_no_3V3`. Losing one of them by its own regulator: `no_3V3_FPGA`, `no_3V3_MCU`.
 
