@@ -84,6 +84,7 @@ Writing to the memory hangs,MEM_CS MEM_SCK MEM_MISO MEM_MOSI,FM25CL64B@MEM_CS,
 Sender never pauses,REQ_F,LCMXO2-1200HC@REQ_F,
 Fourth fiber (4.3.1) broken,FOURTH_F FOURTH_M,HFBR-2412TZ@FOURTH_RX,
 "Same, flickering or stuck at light",FOURTH_F FOURTH_M,HFBR-2412TZ@FOURTH_RX PRPC002SAAN-RC@FOURTH_RX,staff can pull the link
+Reward and stop fiber swapped,REQ_RX FOURTH_RX,HFBR-2412TZ@REQ_RX HFBR-2412TZ@FOURTH_RX,both receivers take the same plug
 An old or repeated message,FOURTH_F,LCMXO2-1200HC@FOURTH_F,logic
 FPGA restarts alone,HEARTBEAT,STM32G081RBT6@HEARTBEAT,
 Power or FPGA fails between shaft and counter,VBUS_SENSE HEARTBEAT,C_2200u_35V@VBUS,
