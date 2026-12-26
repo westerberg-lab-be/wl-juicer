@@ -148,13 +148,22 @@ Tried at 10.5, 13.5 and 16.8 V, healthy and with 1 mΩ also at 12 and 15 V; two 
 
 No false alarm in 200 simulated hours for each row. The pack's fuse isn't counted; it may open earlier.
 
+**By calculation it can be longer** [C, independent review; without noise]. A reading needs 60 ms of rest, and in a row of doses 0.10 to 0.147 s apart there is none. The cases above are the longest simulated, not a limit.
+
+| The short begins with | Found after |
+|---|---|
+| 153 doses, 70.8 or 140 ms apart | 15 or 25 s |
+| 274 doses, 70.8 or 140 ms apart | 24 or **42 s** |
+| 274 doses at 70.8 ms, PRIME of 15 s, 3.5 s dark, PURGE of 15 s | **54 s** |
+| The same at 140 ms | **72 s, 19 kJ at 264 W** |
+
 **A pack taken off** [S, `power.py packoff`]. The voltage steps down to the other pack. By the voltage alone it can't be told from a short: with stiff packs 0.1 V set the check off in 50 to 90 % of the sessions, 0.2 V always; with weak ones 0.5 V in up to 44 %, 1 V always. **The pack's own reading tells it:** it falls below 7 V within 70 ms, at 0.05 and at 1 V, at rest and in a dose, while a short of 1 Ω leaves even a weak pack at 9 V. **So: a pack reading that goes or comes starts the 32 readings, the reference and the usual sag in a dose afresh.** No false alarm then, from 0.05 to 1 V.
 **The price:** the check then needs about 8 s of rest before it can compare again, and a short that is there by then becomes part of the reference. **So the change also forces the test** (arming anew, about 5 s dark) while `current` is run anyway, as 10 minutes without a test do. **At most one in 10 minutes because of packs;** a further change waits until these are over. Changes before or during the test ask for no second one, so a pack that bounces on counts once.
 
 **When a test that is due begins** [K]; the same for the one after a pack's change and for the regular one after 10 minutes:
 - In the first pause of 10 s.
 - **After 60 s of waiting, in the next 90 ms with nothing turning, nothing waiting and no new request.** "Nothing waiting" alone isn't enough: at 70.8 ms from pulse to pulse the queue is empty for a few ms again and again within a reward, and the motor rests after 16 doses. With 90 ms the test never cut a reward paced at 70.8 ms.
-- **Such 90 ms always come.** The minute limit of 275 doses leaves the motor still for at least 36 s of any 60, in at most 275 pieces: one of them has 130 ms or more [C]. With the limit at its upper bound of 330, 98 ms. So don't make the 90 ms longer. The longest a test can wait is about 95 s: 60, then 18 s of doses in one row, then a PRIME of 15 s [C]; 76 s simulated without PRIME.
+- **Such 90 ms always come.** The minute limit of 275 doses leaves the motor still for at least 36 s of any 60, in at most 275 pieces: one of them has 130 ms or more [C]. With the limit at its upper bound of 330, 98 ms. So don't make the 90 ms longer. **The longest a test can wait is about 120 s** [C]: up to 105 s with a row of 270 doses 0.17 s apart, then single ones [S, independent review with `session`], and a PRIME of 15 s. Doses 0.12 to 0.17 s apart leave no gap of 90 ms; at 70.8 ms the same row gives 59 s. Our own patterns gave 76 s without PRIME.
 - **What it can cut:** a reward whose pulses are more than about 0.17 s apart. The pump can't tell that from single doses.
 
 | [S, `power.py packon`, `packlost`; the same assumptions] | Result |
@@ -163,7 +172,7 @@ No false alarm in 200 simulated hours for each row. The pack's fuse isn't counte
 | A short of 3 Ω 20 s after a pack was put on | Found after 8 s at the latest. Without a look at the pack readings, in some cases not within 15 minutes |
 | **A short opens one pack's fuse or protection, the other pack goes on feeding it.** 1 and 3 Ω; the pack goes 0.1 to 60 s after the start; pauses of 10 s come | Found after 26 s at the latest; up to 6.7 kJ |
 | The same, requests never pause for 10 s; six patterns up to the minute limit | Found 78 s after the pack went at the latest; up to 21 kJ, also if the other pack doesn't sink slowly under load. Without the 60 s: up to 227 kJ in 15 minutes, and on after them |
-| `power.py regular`: a short that the comparison doesn't see, requests never pause for 10 s | Found by the regular test after 675 s at the latest. If it takes 264 W, that is about 180 kJ [C] |
+| `power.py regular`: a short that the comparison doesn't see, requests never pause for 10 s | Found by the regular test after 675 s at the latest; by calculation after 720 s. If it takes 264 W, that is about 190 kJ [C] |
 | `regular`, healthy, requests never pause for 10 s | 25 to 27 s of dark an hour (0.75 %), 5 s about every 11 minutes. A sender that doesn't watch the light loses 6 to 115 of about 16,000 requests an hour; no reward was cut |
 | A contact that comes and goes every 2, 7 or 20 s, for 20 minutes, healthy | Dark for 0.8 % of the time. Without the limit 25 to 75 %: useless. With three tests in 10 minutes 2.5 % |
 | A short of 3 Ω while the contact does that | With changes every 2 or 7 s only by the next test: after up to 10 minutes and the wait above, about 50 kJ at 16.8 V. Every 20 s: after 4 s, or after up to 10 minutes with rewards of 4 s |
