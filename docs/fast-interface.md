@@ -446,7 +446,7 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
   - It fits into the dark of at most 3 s: 20 ms, the message, and a line that began at least 100 ms after it; that line has arrived after about 1.3 s at the latest. Judge no earlier line. A line with a new `boot`, or none, counts neither way: go on.
   - Doses that stops gave count as given, toward the upper limits only, not toward the daily minimum.
 - **The sync box's reward fiber in the stop port:** its pulses do nothing there. If its light sticks on, the pump locks after 2 s with `why=stop`, though you sent none. Text for that case: "The pump was stopped, but not from here. Look which fiber is in its stop port, and whether its sender is stuck."
-- Our ports have their names printed beside them. The stop fiber wears a coloured sleeve with the word at both ends; the colour is open for the owner.
+- Our ports have their names printed beside them. The stop fiber wears a sleeve in the lab's magenta (`#C9187B`) with the word STOP at both ends (the owner, 2026-12-26).
 
 | You send | The pump |
 |---|---|
