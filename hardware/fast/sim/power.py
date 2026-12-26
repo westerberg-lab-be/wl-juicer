@@ -483,56 +483,159 @@ DOSE = 25          # W out of the motor rail while a dose turns [A]; measure it
 LOOK, FLOOR, ABOVE = .25, .05, 1.2   # s between two readings; V; the sag that counts: this many times the usual sag in a dose, at least FLOOR
 FOLLOW = 1e-3, 10e-3     # V/s the reference follows down and up
 NOISE, WANDER, RUNDOWN = .015, .05, 1e-4   # [A] V rms of one reading (mean over 20 ms); V amplitude of a slow drift, period 1 h; V/s of the pack
+GRID = .0625       # s; one dose in a run. A reading needs 40 ms of rest and 20 ms to read: one such step
 
 
-def watch(sag, dip, ohm, volts, short=None, busy=.95, hours=2, n=200, seed=1, median=32, floor=FLOOR):
+def plan(*spans):
+    """[(turns, s), ...] as a list of steps, for one period."""
+    return np.concatenate([np.full(max(1, round(s / GRID)), on, bool) for on, s in spans])
+
+
+DOSES = [(1, GRID), (0, 3 * GRID)]
+SINGLE = {"rare doses": plan((1, GRID), (0, 25)), "240 a minute": plan(*DOSES), "5 minutes of them, 5 of rest": plan(*DOSES * 1200, (0, 300))}
+# name -> (one period, s from the start of the first movement to the end of the last). Rewards at the minute limit, about 19 s of turning a minute
+RUNS = {"rewards of 1.5 s, spread out": (plan((1, 1.5), (0, 3.5)), 1.5),
+        "rewards of 1.5 s, 0.3 s apart": (plan(*[(1, 1.5), (0, .3)] * 12, (0, 38)), 21.3),
+        "rewards of 4 s, spread out": (plan((1, 4), (0, 11)), 4),
+        "rewards of 4 s, 0.3 s apart": (plan(*[(1, 4), (0, .3)] * 4, (0, 43)), 16.9),
+        "PRIME of 16 s": (plan((1, 16), (0, 44)), 16),
+        "PRIME, 3.5 s dark, PURGE": (plan((1, 16), (0, 3.5), (1, 16), (0, 60)), 35.5)}
+
+
+def watch(sag, dip, ohm, volts, turns, short=None, hours=1, n=200, seed=1, median=32, floor=FLOOR, step=None, know=True, inrun=False, naive=False, noise=NOISE):
     """The 2200 uF compared with itself, in time, for n sessions. Reading: mean over the last 20 ms before a movement, at least 40 ms after the last one.
-    Returns alarms per hour without a short, or the delays in s from the short to the alarm. `ohm`: of the pack; it recovers from a load by 1/3 of that in 1 s and by 2/3 in 60 s [A]."""
-    g, steps, on = np.random.default_rng(seed), int(hours * 3600 / LOOK), 600
-    i_dose, r = DOSE / volts, np.array([[1 / 3], [2 / 3]]) * ohm
-    keep, slow, phase = np.exp(-LOOK / np.array([[1.0], [60.0]])), np.zeros((2, n)), g.uniform(0, 2 * np.pi, n)
-    last, ref, hold, alarms, delay = np.zeros((median, n)), np.zeros(n), np.zeros(n), np.zeros(n), np.full(n, np.nan)
-    limit = np.maximum(floor, ABOVE * dip * g.uniform(.9, 1.1, n))
-    for j in range(steps):
-        t = j * LOOK
-        shorted = short and t >= on
-        turning = g.random(n) < (busy if busy is not None else .95 * ((t // 300) % 2))   # None: 5 minutes of doses, 5 of rest
-        amps = turning * i_dose * .062 / LOOK + (sag / ohm if shorted else 0)
+    `turns`: one period of movements. `short`: begins while the motor turns if the period has runs. `step`: V by which the pack that takes over is lower; the other one is taken off.
+    `know`: a pack reading that goes or comes starts the list and the reference afresh. `inrun`, a proposal: each dose in a run is read too, and the usual sag in a dose added back; `naive` forgets to add it.
+    Returns alarms per hour (with `step`: the share of sessions with one within 5 minutes), or the delays in s from the short to the alarm.
+    `ohm`: of the pack; it recovers from a load by 1/3 of that in 1 s and by 2/3 in 60 s [A]."""
+    g, on = np.random.default_rng(seed), 120
+    r = np.array([[1 / 3], [2 / 3]]) * ohm
+    keep, slow, drift = np.exp(-GRID / np.array([[1.0], [60.0]])), np.zeros((2, n)), g.uniform(0, 2 * np.pi, n)
+    starts = np.flatnonzero(turns)
+    at = round(on / GRID)
+    phase = g.choice(starts, n) - at if short or step else g.integers(0, len(turns), n)   # at `on` the motor turns in every session
+    if step and not inrun:
+        phase = phase + g.integers(-8, 9, n)                                              # or it has just stopped
+    last, count, ref = np.full((median, n), np.nan), np.zeros(n, int), np.full(n, np.nan)
+    hold, alarms, delay, since, before = np.zeros(n), np.zeros(n), np.full(n, np.nan), np.full(n, 99.0), np.zeros(n, bool)
+    limit, power_ = np.maximum(floor, ABOVE * dip * g.uniform(.9, 1.1, n)), g.uniform(.8, 1.3, n)   # [A] a run takes 0.8 to 1.3 times the usual dose's power
+    rest, level = np.full(n, 99.0), np.zeros(n)
+    for j in range(at + round(300 / GRID) if step or short else int(hours * 3600 / GRID)):
+        t = j * GRID
+        now_on = turns[(j + phase) % len(turns)]
+        shorted, off = short and t >= on, step and t >= on
+        if step and j == at:
+            slow, level = np.zeros((2, n)), level - step
+            if know:
+                count[:], ref[:], last[:] = 0, np.nan, np.nan
+        value = level - slow.sum(0) - RUNDOWN * t + WANDER * np.sin(2 * np.pi * t / 3600 + drift) - (sag if shorted else 0) + g.normal(0, noise, n)
+        # at rest: every 0.25 s, and before each movement; a movement that begins now ends the step that was read
+        ready = (rest >= GRID) & ((since >= LOOK) | now_on & ~before)
+        if inrun or naive:
+            value = value - np.where(now_on & before, dip * power_ - (0 if naive else dip), 0)
+            ready = ready | now_on & before
+        rest, since, before = np.where(now_on, 0, rest + GRID), np.where(ready, 0, since) + GRID, now_on
+        amps = now_on * power_ * DOSE / volts + (sag / ohm if shorted else 0)
         slow = slow * keep + amps * r * (1 - keep)
-        last[j % median] = -slow.sum(0) - RUNDOWN * t + WANDER * np.sin(2 * np.pi * t / 3600 + phase) - (sag if shorted else 0) + g.normal(0, NOISE, n)
-        if j < median:
+        k = np.flatnonzero(ready)
+        if not len(k):
             continue
-        now = np.median(last, 0)
-        if j == median:
-            ref = now.copy()
-        ref = np.clip(now, ref - FOLLOW[0] * LOOK, ref + FOLLOW[1] * LOOK)
-        hit = (ref - now > limit) & (t >= hold)
+        last[count[k] % median, k] = value[k]
+        count[k] += 1
+        k = k[count[k] >= median]
+        if not len(k):
+            continue
+        now = np.median(last[:, k], 0)
+        fresh = np.isnan(ref[k])
+        dt = np.minimum(since[k], LOOK)
+        ref[k] = np.where(fresh, now, np.clip(now, ref[k] - FOLLOW[0] * LOOK, ref[k] + FOLLOW[1] * LOOK))
+        hit = (ref[k] - now > limit[k]) & (t >= hold[k])
         if shorted:
-            delay = np.where(hit & np.isnan(delay), t - on, delay)
-            if t > on + 120 or not np.isnan(delay).any():
-                return np.where(np.isnan(delay), np.inf, delay)
-        alarms += hit
-        ref, hold = np.where(hit, now, ref), np.where(hit, t + 60, hold)
-    return alarms.mean() / hours
+            delay[k] = np.where(hit & np.isnan(delay[k]), t - on, delay[k])
+            if not np.isnan(delay).any():
+                break
+        elif not step or off:
+            alarms[k] += hit
+        ref[k], hold[k] = np.where(hit, now, ref[k]), np.where(hit, t + 60, hold[k])
+    if short:
+        return np.where(np.isnan(delay), np.inf, delay)
+    return (alarms > 0).mean() if step else alarms.mean() / hours
 
 
-def case_sag(parts, scale={}, packs=(("full pack", 16.8, "75m", False), ("two stiff full packs", 16.8, "40m", True), ("two stiff packs", 13.5, "40m", True), ("two stiff packs", 10.5, "40m", True), ("weak pack", 10.5, "165m", False)), ohms=(1, 3), **how):
+PACK_SETS = (("full pack", 16.8, "75m", False), ("two stiff full packs", 16.8, "40m", True), ("two stiff packs", 13.5, "40m", True), ("two stiff packs", 10.5, "40m", True), ("weak pack", 10.5, "165m", False))
+
+
+def sags_of(parts, v, r, two, ohms, scale={}):
+    """From the circuit: [(ohm, sag by the short, sag in a dose, W in the short)], and the resistance of the packs."""
+    sags = []
+    for x in ohms:
+        t, s = run(parts, (pack("a", v) + "\n" + (pack("b", v) + "\n" if two else "")).replace("75m", r) + "\n" + BUTTON.format("1") + "\n" + PERM.format("1")
+                   + f"\nBdose vmot 0 I=(time>.45 && time<.512 ? {DOSE} : 0)/max(V(vmot),8)\nBshort vmot 0 I=(time>.6 ? V(vmot)/{x} : 0)", .7, "100u", ["V(vbus_sense)", "V(vmot)"], scale)
+        y = s["V(vbus_sense)"] * 5.7
+        rest, dose, end = (y[(t > a) & (t < b)].mean() for a, b in ((.4, .449), (.49, .511), (.65, .7)))
+        sags.append((x, rest - end, rest - dose, s["V(vmot)"][t > .65].mean() ** 2 / x))
+    return sags, float(r[:-1]) / 1e3 / (2 if two else 1)
+
+
+def case_sag(parts, scale={}, packs=PACK_SETS, ohms=(1, 3), **how):
     """`current` is run anyway and a soft short comes in operation: seen at the 2200 uF, compared with itself. The sags from the circuit, noise and drift assumed."""
     print("Soft short while the pump works, without the current reading: the 2200 uF compared with itself")
     for what, v, r, two in packs:
-        sags = []
-        for x in ohms:
-            t, s = run(parts, (pack("a", v) + "\n" + (pack("b", v) + "\n" if two else "")).replace("75m", r) + "\n" + BUTTON.format("1") + "\n" + PERM.format("1")
-                       + f"\nBdose vmot 0 I=(time>.45 && time<.512 ? {DOSE} : 0)/max(V(vmot),8)\nBshort vmot 0 I=(time>.6 ? V(vmot)/{x} : 0)", .7, "100u", ["V(vbus_sense)", "V(vmot)"], scale)
-            y = s["V(vbus_sense)"] * 5.7
-            rest, dose, end = (y[(t > a) & (t < b)].mean() for a, b in ((.4, .449), (.49, .511), (.65, .7)))
-            sags.append((x, rest - end, rest - dose, s["V(vmot)"][t > .65].mean() ** 2 / x))
-        ohm = float(r[:-1]) / 1e3 / (2 if two else 1)
+        sags, ohm = sags_of(parts, v, r, two, ohms, scale)
         for x, sag, dip, watt in sags:
-            late = max(watch(sag, dip, ohm, v, True, busy, 1, **how).max() for busy in (.01, None, .95))
+            late = max(watch(sag, dip, ohm, v, p, True, **how).max() for p in SINGLE.values())
             check(f"{what}, {v} V, {x} ohm, {watt:.0f} W: sag {sag:.3f} V, a dose {dip:.3f} V; the slowest of 600 alarms after", late, "at most 10 s", late <= 10, "s")
-        false = max(watch(0, sags[0][2], ohm, v, None, busy, **how) for busy in (.01, None, .95))
+        false = max(watch(0, sags[0][2], ohm, v, p, hours=2, **how) for p in SINGLE.values())
         check(f"{what}, {v} V, healthy: false alarms, 5 s dark each", false, "at most 0.1 an hour", false <= .1, "/h")
+
+
+def case_runs(parts, scale={}, packs=PACK_SETS, ohms=(1, 2, 3), only=None, **how):
+    """The same with a short that begins inside a run, where the motor doesn't rest and nothing is read."""
+    print("Soft short that begins while the motor turns in a reward, PRIME or PURGE; without the current reading")
+    worst, false, seen = {}, {}, {}
+    for what, v, r, two in packs:
+        sags, ohm = sags_of(parts, v, r, two, ohms, scale)
+        for name, (turns, long) in RUNS.items():
+            if only and name != only:
+                continue
+            for x, sag, dip, watt in sags:
+                for inrun in (False, True):
+                    d = watch(sag, dip, ohm, v, turns, True, inrun=inrun, **how)
+                    row = (d.max(), np.median(d), f"{what}, {v} V, {x} ohm")
+                    worst[name, inrun] = max(worst.get((name, inrun), row), row)
+                    heat = (watt * d.max() / 1e3, f"{what}, {v} V, {x} ohm, {watt:.0f} W")
+                    seen[name, inrun] = max(seen.get((name, inrun), heat), heat)
+            for inrun in (False, True):
+                false[name, inrun] = max(false.get((name, inrun), 0), watch(0, sags[0][2], ohm, v, turns, hours=.2, inrun=inrun, **how))
+    for name, (turns, long) in RUNS.items():
+        if (name, False) not in worst:
+            continue
+        (late, mid, who), (heat, whom) = worst[name, False], seen[name, False]
+        check(f"{name}: the slowest alarm after", late, f"at most {long + 6:.1f} s: the movements and 6 s; median {mid:.1f} s; {who}; heat up to {heat:.1f} kJ, {whom}", late <= long + 6, "s")
+        check("   healthy: false alarms", false[name, False], "at most 0.1 an hour", false[name, False] <= .1, "/h")
+        (late, mid, who), (heat, whom) = worst[name, True], seen[name, True]
+        print(f"  note    proposed, each dose of a run read too: after {late:.1f} s at the latest, median {mid:.1f} s; {who}; up to {heat:.2f} kJ; false alarms {false[name, True]:.2g} /h")
+
+
+def case_packoff(parts, scale={}, steps=(.05, .1, .2, .5, 1), **how):
+    """Healthy pump with two packs: the higher one is taken off while `current` is run anyway."""
+    print("The higher of two packs taken off, healthy pump, without the current reading")
+    for d in (.05, 1):
+        for name, load in (("at rest", "0"), ("in a dose", f"(time>.25 ? {DOSE} : 0)/max(V(vmot),8)")):
+            t, s = run(parts, pack("a", 14.4, "Vona ona 0 PWL(0 1 .3 1 .3000001 0)") + "\n" + pack("b", 14.4 - d) + "\n" + BUTTON.format("1") + "\n" + PERM.format("1") + f"\nBdose vmot 0 I={load}",
+                       .9, "100u", ["V(vpack_a)", "V(vpack_b)", "V(vbus_sense)"], scale)
+            y, k = s["V(vpack_a)"] * 142 / 22, s["V(vbus_sense)"] * 5.7
+            gone = when(t, y, 7, False, .3) - .3
+            check(f"{d} V higher, {name}: its reading is below 7 V after", gone, f"at most 0.5 s; the 2200 uF falls by {k[(t > .28) & (t < .3)].mean() - k[t > .85].mean():.2f} V, the other pack reads {s['V(vpack_b)'][-1] * 142 / 22:.1f} V", gone < .5, "s")
+    for what, v, r, two in (("stiff packs, 40 mohm", 16.8, "40m", False), ("weak packs, 165 mohm", 10.5, "165m", False)):
+        (_, sag, dip, _), = sags_of(parts, v, r, two, (3,), scale)[0]
+        ohm = float(r[:-1]) / 1e3
+        plans = {"single doses": SINGLE["240 a minute"], "rare doses": SINGLE["rare doses"], "rewards of 4 s": RUNS["rewards of 4 s, spread out"][0], "PRIME": RUNS["PRIME of 16 s"][0]}
+        shares = {(d, p): watch(0, dip, ohm, v, q, step=d, **how) for d in steps for p, q in plans.items()}
+        top = max(shares, key=shares.get)
+        check(f"{what}: sessions with a false alarm", shares[top] * 100, f"none; {', '.join(f'{d:g} V: {max(shares[d, p] for p in plans) * 100:.0f} %' for d in steps)}", shares[top] == 0, "%")
+        late = max(watch(sag, dip, ohm, v, q, True, **{k: x for k, x in how.items() if k != "know"}).max() for q in list(plans.values())[:2])
+        print(f"  note a short of 3 ohm that comes with no pack taken off is still found after {late:.1f} s")
 
 
 def case_packs(parts, scale={}):
@@ -667,7 +770,7 @@ def case_alloff(parts, scale={}):
             print(f"  note 3.3 V still at {s['V(3v3_mcu)'][-1]:.2f} V, 2200 uF at {s['V(vbus)'][-1]:.2f} V, {t[-1] - .3:.1f} s after the button")
 
 
-CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "softshort": case_softshort, "feel": case_feel, "loose": case_loose, "sag": case_sag, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
+CASES = {"on": case_on, "off": case_off, "rail": case_rail, "worst": case_worst, "shortcap": case_shortcap, "fall": case_fall, "railshort": case_railshort, "softshort": case_softshort, "feel": case_feel, "loose": case_loose, "sag": case_sag, "runs": case_runs, "packoff": case_packoff, "packs": case_packs, "plug": case_plug, "short": case_short, "reverse": case_reverse, "gap": case_gap, "push": case_push,
          "missing": case_missing, "alloff": case_alloff}
 
 
@@ -707,6 +810,9 @@ def plants(parts):
     stiff = (("two stiff full packs", 16.8, "40m", True),)
     yield "sag in operation: only 0.5 V counts", lambda: case_sag(parts, packs=stiff, ohms=(3,), floor=.5)
     yield "sag in operation: a single reading decides", lambda: case_sag(parts, packs=stiff, ohms=(3,), median=1)
+    yield "runs: the median of 96 readings", lambda: case_runs(parts, packs=stiff, ohms=(3,), only="PRIME of 16 s", median=96)
+    yield "runs: read while the motor turns, its own sag forgotten", lambda: case_runs(parts, packs=PACK_SETS[-1:], ohms=(3,), only="PRIME of 16 s", naive=True)
+    yield "a pack taken off: the pack readings not looked at", lambda: case_packoff(parts, steps=(.2,), know=False)
     yield "transistor of pack B missing", lambda: case_packs(cut(find("SQM120P04-04L", "pack_b", "vpacks"), "2"))
     yield "no 2 x 1 uF at the main gate", lambda: case_plug({r: v for r, v in parts.items() if not (v[0] == "C0805_1u_50V" and "gate_main" in v[2].values())})
     yield "no clamp at pack A", lambda: case_reverse(without(find("SMCJ20A", "pack_a", "0")))
