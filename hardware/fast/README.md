@@ -88,7 +88,7 @@ Symbols, footprints and the pin table: [`kicad/README.md`](kicad/README.md).
 |---|---|---|
 | `gen/gen_top.py` | Writes all sheets and the top sheet, `kicad/fast.kicad_sch`. One generator per sheet, `gen_sheet1.py` and so on; `sheetlib.py` places parts, `values.csv` has the order numbers of other resistor values | 1 s |
 | `gen/check_power.py` | Sheets 1 and 2 against `signals.csv`, a second list of their connections, and the voltage limits of every part; KiCad's check. `--selftest` plants 14 faults | 5 s |
-| `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 33 faults, `plant WORDS` only those with these words in their name | 45 min, 15 of them `feel`, 8 `loose`, 5 `sag`, 5 `runs`, 4 `packon` and `packlost`; `plant` 8 min |
+| `sim/power.py` | Sheets 1 and 2 simulated from KiCad's netlist; needs ngspice, no maker's model. `plant` plants 36 faults, `plant WORDS` only those with these words in their name | 45 min, 15 of them `feel`, 8 `loose`, 5 `sag`, 6 `runs`, 4 `packon`, `packlost` and `regular`; `plant` 8 min |
 | `gen/check_phase.py` | Sheet 3: every connection of both phases against a second list, the reading, voltages and heat. `--selftest` plants 12 faults | 3 s |
 | `gen/check_agree.py` | Sheet 4: connections, levels of the permissions, the truth table with every state of both chips, the load of `START_5V`. A broken chip may drive its own inputs too. `--reach` lists the inputs that the other chip can move; `--selftest` plants 12 faults | 2 s |
 | `gen/check_chips.py` | Sheets 5 and 6: every part, all 164 pins against both pin plans, the JTAG lines, the restart. Writes `pins/fpga.lpf` and `pins/pins.h` with `--write`. `--selftest` plants 34 faults | 3 s |
