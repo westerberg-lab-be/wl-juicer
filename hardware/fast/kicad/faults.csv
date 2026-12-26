@@ -40,6 +40,7 @@ Motor rail shorted to ground,VMOT VMOT_SENSE,SMCJ20A@VMOT C_470u_35V@VMOT SQM120
 "Same, but a soft short",VMOT VMOT_SENSE,R2512_1k@VMOT SMCJ20A@VMOT,the timed fall
 "Same, beginning while `current` is run anyway",VMOT IMOT VMOT_SENSE,INA180A2@IMOT_RAW,
 "Same, and the current reading is broken too",VMOT IMOT VMOT_SENSE,INA180A2@IMOT_RAW,only the next arming
+"Same, and the short takes one of two packs with it",VMOT VMOT_SENSE VPACK_A VPACK_B,INA180A2@IMOT_RAW,the test in the first pause of 10 s
 Motor permission stuck high,PERM_MOTOR VMOT_SENSE,STM32G081RBT6@PERM_MOTOR SQM120P04-04L@GATE_SW,
 Main switch or power button fails closed,PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
 "Same, fails open",PWR_BTN GATE_MAIN,SQM120P04-04L@GATE_MAIN B3B-XH-A@PWR_BTN,a person sees it
@@ -85,6 +86,7 @@ Sender never pauses,REQ_F,LCMXO2-1200HC@REQ_F,
 Fourth fiber (4.3.1) broken,FOURTH_F FOURTH_M,HFBR-2412TZ@FOURTH_RX,
 "Same, flickering or stuck at light",FOURTH_F FOURTH_M,HFBR-2412TZ@FOURTH_RX PRPC002SAAN-RC@FOURTH_RX,staff can pull the link
 Reward and stop fiber swapped,REQ_RX FOURTH_RX,HFBR-2412TZ@REQ_RX HFBR-2412TZ@FOURTH_RX,both receivers take the same plug
+The sync box's reward fiber in the stop port,FOURTH_RX FOURTH_F FOURTH_M,HFBR-2412TZ@FOURTH_RX,both receivers take the same plug
 An old or repeated message,FOURTH_F,LCMXO2-1200HC@FOURTH_F,logic
 FPGA restarts alone,HEARTBEAT,STM32G081RBT6@HEARTBEAT,
 Power or FPGA fails between shaft and counter,VBUS_SENSE HEARTBEAT,C_2200u_35V@VBUS,
